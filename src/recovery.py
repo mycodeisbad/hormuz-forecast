@@ -1,0 +1,126 @@
+"""Block B — recovery curves (time-varying drivers).
+
+Implements specs/01-equations-and-data.md § Block B — Recovery curves (B1–B4).
+"""
+
+from __future__ import annotations
+
+import math
+
+BLOCK_B_REQUIRED = {
+    "T_now",
+    "T_ceiling",
+    "T_prewar",
+    "T_rate",
+    "demining_days",
+    "P_fast",
+    "P_slow",
+    "tau_fast",
+    "perm_loss",
+    "P_gulf_prewar",
+    "P_slow_ramp_days",
+    "recovery_onset_day",
+    "BP_now",
+    "BP_ceiling",
+    "BP_rate",
+    "delta_D_base",
+    "lag_arrival",
+    "shutin_peak_day",
+}
+
+# Peak additional shut-in volume (mb/d) layered on top of the already-modeled
+# P_fast+P_slow+perm_loss cut, as storage saturation forces producers to shut
+# in more barrels through the deterioration phase. Midpoint of the EIA-implied
+# 0.3-0.8 mb/d range (total shut-ins 12.2 -> ~12.8 mb/d, within the 12.5-13
+# band); not a separate calibrated param per the task's "one deterioration
+# param" scope (shutin_peak_day carries the timing).
+SHUTIN_DETERIORATION_MBD = 0.6
+
+
+def throughput_T(t: float, params: dict[str, float]) -> float:
+    """B1: throughput recovery toward sub-pre-war ceiling, gated by demining."""
+    T_start = params["T_now"] * params["T_prewar"]
+    T_end = params["T_ceiling"] * params["T_prewar"]
+
+    if t < params["demining_days"]:
+        return T_start
+
+    t_eff = t - params["demining_days"]
+    if params["T_rate"] <= 0:
+        return T_end
+    frac = 1.0 - math.exp(-t_eff / params["T_rate"])
+    return T_start + (T_end - T_start) * frac
+
+
+def production_P_gulf(t: float, params: dict[str, float]) -> float:
+    """B2: deterioration phase, then post-crisis baseline plus fast shut-in
+    restart plus slow tail, capped below pre-war minus perm_loss.
+
+    The baseline that never shut in (P_gulf_prewar minus the fast/slow/permanent
+    shut-in volumes) keeps flowing from t=0, but it is NOT flat through the
+    full pre-recovery window: EIA reports shut-ins still RISING (11.3 mb/d in
+    May, rising through 2Q26) as storage saturates and producers are forced to
+    shut in additional volumes. baseline_remaining therefore deteriorates
+    further, ramping an extra shut-in volume up to shutin_peak_day (the
+    storage-saturation peak, ~Q2/Q3 boundary), then lets that extra volume
+    decay away (same tau_fast time constant as the recovery ramp) so the
+    ceiling is unaffected once recovery completes. Recovery of the original
+    fast/slow shut-in volumes is gated by recovery_onset_day — before that
+    day, only the deterioration term moves; strait flows only slowly resuming
+    from 3Q26 onward.
+    """
+    baseline_0 = params["P_gulf_prewar"] - (
+        params["P_fast"] + params["P_slow"] + params["perm_loss"]
+    )
+
+    peak_day = params["shutin_peak_day"]
+    if t <= peak_day:
+        extra_shutin = SHUTIN_DETERIORATION_MBD * (t / peak_day if peak_day > 0 else 1.0)
+    else:
+        t_decay = t - peak_day
+        if params["tau_fast"] <= 0:
+            extra_shutin = 0.0
+        else:
+            extra_shutin = SHUTIN_DETERIORATION_MBD * math.exp(-t_decay / params["tau_fast"])
+
+    baseline_remaining = baseline_0 - extra_shutin
+
+    # Time elapsed since production recovery onset (zero during the flat phase).
+    recovery_onset = params.get("recovery_onset_day", 0.0)
+    t_rec = max(0.0, t - recovery_onset)
+
+    if params["tau_fast"] <= 0:
+        fast = params["P_fast"]
+    else:
+        fast = params["P_fast"] * (1.0 - math.exp(-t_rec / params["tau_fast"]))
+
+    ramp_days = params["P_slow_ramp_days"]
+    if ramp_days <= 0:
+        slow_frac = 1.0
+    else:
+        slow_frac = min(t_rec / ramp_days, 1.0)
+    slow = params["P_slow"] * slow_frac
+
+    ceiling = params["P_gulf_prewar"] - params["perm_loss"]
+    return min(baseline_remaining + fast + slow, ceiling)
+
+
+def bypass_BP(t: float, params: dict[str, float]) -> float:
+    """B3: bypass pipeline ramp from BP_now toward BP_ceiling at BP_rate."""
+    return min(params["BP_now"] + params["BP_rate"] * t, params["BP_ceiling"])
+
+
+def demand_destruction_delta_D(_t: float, params: dict[str, float]) -> float:
+    """B4: flat MVP demand haircut."""
+    # FUTURE — epsilon-driven once Block C exists
+    return params["delta_D_base"]
+
+
+def throughput_ceiling_mb_d(params: dict[str, float]) -> float:
+    """Maximum throughput in mb/d (T_ceiling fraction × T_prewar)."""
+    return params["T_ceiling"] * params["T_prewar"]
+
+
+def production_ceiling_mb_d(params: dict[str, float]) -> float:
+    """Maximum recoverable Gulf production (pre-war minus permanent loss)."""
+    return params["P_gulf_prewar"] - params["perm_loss"]

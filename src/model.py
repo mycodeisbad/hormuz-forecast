@@ -1,0 +1,779 @@
+"""Model integrator and main simulation loop — the rationing race.
+
+Orchestrates Block A/B supply + the rationing-race buffer/price mechanism per
+specs/hormuz-rationing-race-spec.md. Does not build Block D (price -> output).
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable
+
+import matplotlib.pyplot as plt
+import yaml
+
+from src.buffer import (
+    BLOCK_A_REQUIRED,
+    CHINA_DECOMP_PLACEHOLDER_REQUIRED,
+    PLACEHOLDER_REQUIRED,
+    StepState,
+    backlog_step,
+    demand,
+    effective_supply,
+    load_params,
+    net_draw,
+)
+from src.price import compute_p_mkt, mispricing_shortfall, price_elastic_demand_destruction, rationing_avoided, solve_P_star
+from src.rationing import RaceOutcome, available_drawdown_rate, compute_race_outcome, draw_inventory, effective_floor
+from src.recovery import (
+    BLOCK_B_REQUIRED,
+    bypass_BP,
+    production_P_gulf,
+    throughput_T,
+)
+
+ROOT = Path(__file__).resolve().parent.parent
+SIMULATION_REQUIRED = BLOCK_A_REQUIRED | BLOCK_B_REQUIRED
+
+# Additional params required when include_iea_depleting=True.
+# iea_strategic_draw is already in params.yaml (as a sub-component of
+# out_of_model_supply); iea_committed_stock and iea_taper_cushion are new.
+IEA_DEPLETING_REQUIRED: frozenset[str] = frozenset({
+    "iea_committed_stock",
+    "iea_strategic_draw",
+    "iea_taper_cushion",
+    "out_of_model_supply",
+})
+
+
+@dataclass
+class SimulationResult:
+    """Full rationing-race simulation output."""
+
+    steps: list[StepState] = field(default_factory=list)
+    outcome: RaceOutcome = field(default_factory=RaceOutcome)
+    params: dict[str, float] = field(default_factory=dict)
+    config: dict[str, float | str] = field(default_factory=dict)
+    placeholders_used: set[str] = field(default_factory=set)
+
+
+def load_config(path: Path | str) -> dict[str, float | str]:
+    with open(path, encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+def _load_raw_params(path: Path | str) -> dict[str, Any]:
+    with open(path, encoding="utf-8") as f:
+        return yaml.safe_load(f)
+
+
+def _resolve_placeholders(
+    raw: dict[str, Any],
+    params: dict[str, float],
+    names: set[str],
+) -> set[str]:
+    """Fill in band-midpoint placeholders for required-but-unsourced params.
+
+    Mutates `params` in place. Returns the set of names actually
+    placeholdered (i.e. that were null in params.yaml) so callers can flag
+    every output that depends on an unsourced value.
+    """
+    resolved: set[str] = set()
+    for name in names:
+        if name in params:
+            continue  # already has a real sourced value — not a placeholder
+        entry = raw.get(name)
+        if entry is None:
+            raise ValueError(f"params.yaml has no entry for required param {name!r}")
+        band = entry.get("band")
+        if band is None:
+            raise ValueError(
+                f"params.yaml entry {name!r} has value: null and no band — "
+                "cannot derive a placeholder"
+            )
+        params[name] = (float(band[0]) + float(band[1])) / 2.0
+        resolved.add(name)
+    return resolved
+
+
+# Maps the all-reserves upper-bound param names onto the commercial-scope
+# keys the rationing mechanism actually reads — no mechanism change, just a
+# different params dict fed into the same run_simulation().
+ALL_RESERVES_OVERRIDE_MAP = {
+    "B_0": "B_0_allreserves",
+    "B_floor_physical": "B_floor_allreserves",
+    "R_max": "R_max_allreserves",
+}
+
+
+def apply_buffer_scope(params: dict[str, float], buffer_scope: str) -> dict[str, float]:
+    """Return a params dict scoped to either the commercial base case
+    (unchanged, returned as-is) or the all_reserves upper-bound bracket.
+
+    The strategic pool's own political reluctance is already baked into
+    B_floor_allreserves (via political_reserve_strategic, params.yaml), so
+    `political_reserve` is zeroed out in the all_reserves scope to avoid
+    layering the commercial pool's reluctance margin on top of it as well.
+    """
+    if buffer_scope == "commercial":
+        return params
+    if buffer_scope != "all_reserves":
+        raise ValueError(f"Unknown buffer_scope: {buffer_scope!r} (expected 'commercial' or 'all_reserves')")
+    scoped = dict(params)
+    for key, source_key in ALL_RESERVES_OVERRIDE_MAP.items():
+        scoped[key] = params[source_key]
+    scoped["political_reserve"] = 0.0
+    return scoped
+
+
+def _linear_ramp(t: float, start: float, end: float, ramp_days: float) -> float:
+    if ramp_days <= 0:
+        return end
+    frac = min(t / ramp_days, 1.0)
+    return start + (end - start) * frac
+
+
+def _placeholder_curves(params: dict[str, float]) -> dict[str, Callable[[float], float]]:
+    """Block A smoke-test placeholders (retained for trajectory comparison only)."""
+
+    def P_gulf(t: float) -> float:
+        return _linear_ramp(t, params["P_gulf_now"], params["P_gulf_ceiling"], params["P_gulf_ramp_days"])
+
+    def T(t: float) -> float:
+        T_start = params["T_now"] * params["T_prewar"]
+        T_end = params["T_ceiling"] * params["T_prewar"]
+        return _linear_ramp(t, T_start, T_end, params["T_ramp_days"])
+
+    def BP(t: float) -> float:
+        return _linear_ramp(t, params["BP_now"], params["BP_ceiling"], params["BP_ramp_days"])
+
+    return {"P_gulf": P_gulf, "T": T, "BP": BP}
+
+
+def eia_steo_anchors_from_params(params: dict[str, float]) -> list[tuple[float, float]]:
+    """Build the (day, price) anchor list for the 'eia_steo' P_mkt mode from
+    params.yaml's eia_anchor_day_*/eia_anchor_price_* (EIA June 2026 STEO
+    Brent path: ~$105 Jun/Jul -> $89 4Q26 -> $79 2027, plus a day-0 anchor
+    at P0 — that day-0 point is an interpolation assumption, NOT an EIA
+    figure; see params.yaml's rationale)."""
+    indices = sorted(
+        int(k.removeprefix("eia_anchor_day_"))
+        for k in params
+        if k.startswith("eia_anchor_day_")
+    )
+    anchors = [(params[f"eia_anchor_day_{i}"], params[f"eia_anchor_price_{i}"]) for i in indices]
+    return sorted(anchors, key=lambda x: x[0])
+
+
+def futures_implied_anchors_from_params(params: dict[str, float]) -> list[tuple[float, float]]:
+    """Build the (day, price) anchor list for the 'futures_implied' P_mkt mode
+    from params.yaml's futures_anchor_day_*/futures_anchor_price_*.
+
+    These anchor the OBSERVED EIA weekly Brent spot price path during the crisis
+    (all prices sourced from EIA weekly Brent Spot Price FOB series, retrieved
+    2026-07-06):
+      day 0  ($72.00, P0 pre-war) → day 44 ($124.61, Apr 10 primary peak) →
+      day 65 ($119.63, May 1 secondary peak) → day 107 ($93.76, Jun 12) →
+      day 113 ($81.00, Jun 19) → day 121 ($73.63, Jun 26, near-P0) →
+      day 265 ($70, Dec implied, estimated) → day 365 ($68, end-2026, estimated).
+
+    The curve priced near-P0 by Jun 26 (day 121) — FIVE DAYS before Q3 started
+    (day 126) and ~12 days before China reserve exhaustion (~day 133). The
+    'futures_implied' run makes that timing tension explicit: P_star (rationing-
+    avoidance price from the physical balance) is compared against the market's
+    own realized price path rather than the EIA forecast path.
+
+    Anchors are sorted by day value before return so that non-sequential index
+    numbers (e.g. futures_anchor_day_6/7 added later) work correctly.
+    """
+    indices = sorted(
+        int(k.removeprefix("futures_anchor_day_"))
+        for k in params
+        if k.startswith("futures_anchor_day_")
+    )
+    anchors = [(params[f"futures_anchor_day_{i}"], params[f"futures_anchor_price_{i}"]) for i in indices]
+    return sorted(anchors, key=lambda x: x[0])
+
+
+def _block_b_curves(params: dict[str, float]) -> dict[str, Callable[[float], float]]:
+    return {
+        "P_gulf": lambda t: production_P_gulf(t, params),
+        "T": lambda t: throughput_T(t, params),
+        "BP": lambda t: bypass_BP(t, params),
+    }
+
+
+def hidden_supply_constant(params: dict[str, float]) -> Callable[[float], float]:
+    """Constant out_of_model_supply offset (params.yaml's point estimate,
+    5.5 mb/d) — the simplest 'production deterioration' counterfactual:
+    strategic-reserve + dark-fleet supply holds steady all year."""
+    value = params["out_of_model_supply"]
+    return lambda t: value
+
+
+def hidden_supply_taper(
+    params: dict[str, float],
+    *,
+    end_value: float,
+    taper_start_day: float,
+    taper_end_day: float,
+) -> Callable[[float], float]:
+    """Declining out_of_model_supply offset — the 'hidden-supply-exhaustion'
+    hypothesis: strategic reserves deplete and the dark fleet maxes out, so
+    the residual taper from params.yaml's out_of_model_supply value down to
+    `end_value` between taper_start_day and taper_end_day, then holds flat.
+    """
+    start_value = params["out_of_model_supply"]
+
+    def curve(t: float) -> float:
+        if t <= taper_start_day:
+            return start_value
+        if t >= taper_end_day:
+            return end_value
+        frac = (t - taper_start_day) / (taper_end_day - taper_start_day)
+        return start_value + (end_value - start_value) * frac
+
+    return curve
+
+
+def run_simulation(
+    params: dict[str, float],
+    T_cal: int,
+    dt: float,
+    *,
+    curves: dict[str, Callable[[float], float]] | None = None,
+    p_mkt_mode: str = "sanguine",
+    r_available_shape: str = "linear",
+    lag_form: str = "linear",
+    exogenous_p_mkt: dict[int, float] | None = None,
+    eia_anchors: list[tuple[float, float]] | None = None,
+    futures_anchors: list[tuple[float, float]] | None = None,
+    include_hidden_supply: bool = False,
+    hidden_supply_curve: Callable[[float], float] | None = None,
+    include_china_decomposition: bool = False,
+    include_iea_depleting: bool = False,
+) -> SimulationResult:
+    """The rationing-race time loop: supply (Block A/B, unchanged) feeding
+    into R1 (raw gap) -> R5 (available drawdown) -> R7 (solved P_star) ->
+    R2 (market price) -> R3 (price-elastic demand destruction) -> R4
+    (residual gap) -> R6 (inventory draw / physical rationing), per step.
+
+    `include_hidden_supply` (default False, the commercial-alone stress case)
+    toggles an additive out_of_model_supply offset onto S(t) — strategic-
+    reserve + dark-fleet supply that the EIA's net-global balance includes
+    but the commercial buffer model excludes by scope (params.yaml's
+    out_of_model_supply). When True, the buffer draws at the EIA NET rate
+    instead of the commercial-alone rate; see validation/eia_reconciliation.py.
+    `hidden_supply_curve` overrides the default constant curve (e.g. to test
+    a declining/tapering offset); ignored when include_hidden_supply is False.
+
+    `include_china_decomposition` (default False) wires in the China reserve-
+    exhaustion supply arm. Requires include_hidden_supply=True and params to
+    contain alpha, china_import_drop, and china_reserve_stock. Effect:
+      - SUPPLY side only (exhausting stock): china_reserve_draw_rate =
+        (1-alpha)*china_import_drop is carved OUT of the hidden-supply pool
+        (out_of_model_supply already includes it), then added back as an
+        exhausting stock until china_reserve_stock depletes. Background hidden
+        supply = hidden_supply_curve(t) - china_reserve_draw_rate (non-China
+        residual). Pre-exhaustion total = china_rd + non_china_bg = oom.
+        After exhaustion: only non_china_bg flows, deepening Q3 draws (the
+        Q3>Q2 flip mechanism).
+      - DEMAND side REMOVED: eps_h was calibrated against the EIA's full 2.3
+        mb/d demand swing which is 'mostly Asia' — subtracting china demand
+        destruction would double-count that effect. D_base is unchanged.
+    ASSERT: china_reserve_draw_rate + non_china_bg == out_of_model_supply;
+    non_china_bg >= 0 (checked at setup when include_hidden_supply=True).
+    """
+    if curves is None:
+        curves = _block_b_curves(params)
+    if p_mkt_mode == "eia_steo" and eia_anchors is None:
+        eia_anchors = eia_steo_anchors_from_params(params)
+    if p_mkt_mode == "futures_implied" and futures_anchors is None:
+        futures_anchors = futures_implied_anchors_from_params(params)
+    if include_hidden_supply and hidden_supply_curve is None:
+        hidden_supply_curve = hidden_supply_constant(params)
+
+    # China decomposition setup — supply arm only; demand arm removed.
+    # eps_h was calibrated against the EIA's full 2.3 mb/d demand swing
+    # ("mostly Asia"), so subtracting china_demand_destruction would
+    # double-count it.  D_base is left intact.
+    china_reserve_draw_rate = 0.0
+    china_reserve_remaining = 0.0
+    if include_china_decomposition:
+        alpha = params["alpha"]
+        china_import_drop = params["china_import_drop"]
+        china_reserve_draw_rate = (1.0 - alpha) * china_import_drop
+        china_reserve_remaining = params["china_reserve_stock"]
+        # ASSERT: non-China background hidden supply is non-negative (supply
+        # arm cannot exceed the pool it is carved from).
+        if include_hidden_supply:
+            oom = params["out_of_model_supply"]
+            non_china_bg = oom - china_reserve_draw_rate
+            if non_china_bg < -1e-9:
+                raise AssertionError(
+                    f"china_reserve_draw_rate ({china_reserve_draw_rate:.4f} mb/d) "
+                    f"exceeds out_of_model_supply ({oom:.4f} mb/d) — "
+                    "reduce alpha or china_import_drop"
+                )
+
+    # IEA committed-stock side-ledger setup.
+    # Converts iea_strategic_draw from a constant into a depleting flow:
+    #   non_iea_bg = out_of_model_supply - iea_strategic_draw  (constant background)
+    #   iea_flow(t) = iea_strategic_draw * taper_frac(t)        (exhausting portion)
+    #   taper_frac(t) = min(1, remaining / iea_taper_cushion)
+    # Pre-exhaustion sum: non_iea_bg + iea_flow = out_of_model_supply.
+    # UNIFIED LEDGER: china_rd(1.6) + iea(1.8) = 3.4 < oom(4.7);
+    #   non_china_non_iea_bg = 4.7 - 1.8 - 1.6 = 1.3 >= 0 → both run together.
+    iea_committed_remaining = 0.0
+    iea_recommitted = False
+    non_iea_bg = 0.0
+    if include_iea_depleting:
+        non_iea_bg = params["out_of_model_supply"] - params["iea_strategic_draw"]
+        if non_iea_bg < -1e-9:
+            raise AssertionError(
+                f"iea_strategic_draw ({params['iea_strategic_draw']:.3f} mb/d) exceeds "
+                f"out_of_model_supply ({params['out_of_model_supply']:.3f} mb/d)"
+            )
+        # Combined-run check: non-China non-IEA background must be >= 0.
+        if include_china_decomposition and include_hidden_supply and china_reserve_draw_rate > 0:
+            non_china_non_iea_bg = non_iea_bg - china_reserve_draw_rate
+            if non_china_non_iea_bg < -1e-9:
+                raise AssertionError(
+                    f"Unified-ledger overflow: non_iea_bg ({non_iea_bg:.3f}) < "
+                    f"china_reserve_draw_rate ({china_reserve_draw_rate:.3f}). "
+                    "Reduce china_import_drop or alpha."
+                )
+        iea_committed_remaining = params["iea_committed_stock"]
+
+    # effective_D_base subtracts the government-mandated demand rationing channel
+    # (unmodeled_demand_rationing, 0.9 mb/d) from D_base — the third EIA demand-
+    # swing channel alongside eps_h (price) and physical_rationing (shortage).
+    # eps_h is calibrated to the price-only portion; unmodeled_demand_rationing is
+    # wired here, not via eps_h, to avoid mixing channels.  Default 0.0 for
+    # backward-compatibility with runs that do not include this term.
+    effective_D_base = params["D_base"] - params.get("unmodeled_demand_rationing", 0.0)
+
+    result = SimulationResult(params=params)
+
+    B = params["B_0"]
+    B_0 = params["B_0"]
+    BL_stock = params["BL_stock_0"]
+    B_floor_eff = effective_floor(params["B_floor_physical"], params["political_reserve"])
+    delta_D_price = 0.0
+    P_mkt_prev = params["P0"]
+    converge_lag = params.get("P_mkt_converge_lag", 0.0)
+    lag_arrival = params.get("lag_arrival", 0.0)
+
+    for day in range(T_cal + 1):
+        t = float(day)
+        # Arrival lag: gulf production and throughput that DEPARTED lag_arrival
+        # days ago are what's reaching refineries today.  BP (pipeline bypass) is
+        # already delivering to nearby terminals with negligible incremental lag.
+        t_lag = max(0.0, t - lag_arrival)
+        P_gulf = curves["P_gulf"](t_lag)
+        T_mbd = curves["T"](t_lag)
+        BP = curves["BP"](t)
+
+        BL, BL_stock = backlog_step(BL_stock, params["release_rate"], dt)
+        S = effective_supply(params["P_und"], P_gulf, T_mbd, BP, BL)
+        if include_hidden_supply:
+            if include_iea_depleting:
+                # IEA depleting: background is the non-IEA constant (2.9 mb/d);
+                # the IEA exhausting portion is computed separately below.
+                hs = non_iea_bg
+            else:
+                hs = hidden_supply_curve(t)
+            if include_china_decomposition:
+                # China reserve draw is carved OUT of the hidden-supply pool
+                # (out_of_model_supply already contains it).  Add only the
+                # non-China steady residual here; china_reserve_step adds the
+                # exhausting portion below, keeping pre-exhaustion total == oom.
+                hs = max(0.0, hs - china_reserve_draw_rate)
+            S += hs
+
+        # IEA strategic-release depleting flow (supply side, exhausting).
+        # Taper: full rate while committed stock > iea_taper_cushion; degrades
+        # proportionally to zero at exhaustion (R_available-style linear taper).
+        # Recommitment: refills the ledger ONCE from iea_recommitment_stock when
+        # exhausted; base case = 0 (no second release assumed).
+        iea_step = 0.0
+        if include_iea_depleting and include_hidden_supply:
+            if iea_committed_remaining > 0:
+                taper_cushion = params["iea_taper_cushion"]
+                taper_frac = (
+                    min(1.0, iea_committed_remaining / taper_cushion)
+                    if taper_cushion > 0
+                    else 1.0
+                )
+                iea_step = min(
+                    params["iea_strategic_draw"] * taper_frac,
+                    iea_committed_remaining / dt,
+                )
+                iea_committed_remaining -= iea_step * dt
+                if iea_committed_remaining < 0:
+                    iea_committed_remaining = 0.0
+            elif not iea_recommitted:
+                recommit = params.get("iea_recommitment_stock", 0.0)
+                if recommit > 0:
+                    iea_committed_remaining = recommit
+                    iea_recommitted = True
+            S += iea_step
+
+        # China reserve draw (supply side, exhausting): carved from hidden-supply
+        # pool — only runs when include_hidden_supply is also True.
+        china_reserve_step = 0.0
+        if include_china_decomposition and include_hidden_supply and china_reserve_remaining > 0:
+            china_reserve_step = min(china_reserve_draw_rate, china_reserve_remaining / dt)
+            china_reserve_remaining -= china_reserve_step * dt
+            S += china_reserve_step
+
+        # R1 (gap before price destruction) / R7 input.
+        G_raw = effective_D_base - S
+
+        # R5: available drawdown rate — full-range inventory-proportional form.
+        # B_0 is the reference for "full inventory = R_max delivery"; rate
+        # scales down with headroom ((B − B_floor_eff) / (B_0 − B_floor_eff))
+        # so inventory level directly governs deliverable rate throughout the
+        # whole range, not just in the final cushion zone.
+        R_available = available_drawdown_rate(
+            B, B_floor_eff, params["R_max"], params["cushion"],
+            shape=r_available_shape, B_ref=B_0,
+        )
+
+        # R7: solved rationing-avoidance price (depends only on G_raw and
+        # R_available — never on P_mkt, so no circularity with R2 below).
+        P_star = solve_P_star(G_raw, R_available, effective_D_base, params["eps_h"], params["P0"])
+
+        # R2: market price is supplied, not solved.
+        P_mkt = compute_p_mkt(
+            p_mkt_mode, day, params["P0"], P_star, P_mkt_prev, converge_lag,
+            exogenous_p_mkt, eia_anchors, futures_anchors,
+        )
+
+        # R3: price-elastic demand destruction, lagged toward its target.
+        delta_D_price = price_elastic_demand_destruction(
+            delta_D_price, P_mkt, params["P0"], effective_D_base, params["eps_h"],
+            params["lag_demand"], lag_form=lag_form,
+        )
+
+        D = demand(effective_D_base, delta_D_price)
+        G_resid = net_draw(D, S)  # R4: G_raw - delta_D_price
+
+        # R6: draw inventory up to R_available; excess is physical rationing.
+        B_new, covered, physical_rationing = draw_inventory(B, G_resid, dt, R_available)
+
+        shortfall = mispricing_shortfall(P_star, P_mkt)
+        avoided = rationing_avoided(P_mkt, P_star)
+        days_of_cover = B_new / D if D > 0 else float("inf")
+
+        result.steps.append(
+            StepState(
+                t=day,
+                B=B_new,
+                BL_stock=BL_stock,
+                S=S,
+                D=D,
+                G_raw=G_raw,
+                G=G_resid,
+                BL=BL,
+                P_gulf=P_gulf,
+                T=T_mbd,
+                BP=BP,
+                delta_D_price=delta_D_price,
+                P_mkt=P_mkt,
+                P_star=P_star,
+                R_available=R_available,
+                covered=covered,
+                physical_rationing=physical_rationing,
+                mispricing_shortfall=shortfall,
+                rationing_avoided=avoided,
+                days_of_cover=days_of_cover,
+                china_reserve_remaining=china_reserve_remaining,
+                iea_committed_remaining=iea_committed_remaining,
+            )
+        )
+
+        B = B_new
+        P_mkt_prev = P_mkt
+
+    result.outcome = compute_race_outcome(result.steps, params["R_max"])
+    return result
+
+
+def plot_buffer_trajectory(result: SimulationResult, output_path: Path, *, title: str) -> None:
+    """Save a simple chart showing inventory versus the minimum operational floor."""
+    days = [s.t for s in result.steps]
+    B_traj = [s.B for s in result.steps]
+    B_floor_eff = effective_floor(
+        result.params["B_floor_physical"], result.params["political_reserve"]
+    )
+
+    fig, ax = plt.subplots(figsize=(8, 4))
+    ax.plot(days, B_traj, color="#2563eb", linewidth=2.2, label="Buffer")
+    ax.axhline(
+        B_floor_eff,
+        color="#dc2626",
+        linestyle="--",
+        linewidth=1.8,
+        label="Operational floor",
+    )
+
+    ax.set_xlabel("Days")
+    ax.set_ylabel("Buffer (Mbbl)")
+    ax.set_title("Buffer vs. minimum floor")
+    ax.legend(loc="best", frameon=False)
+    ax.grid(True, alpha=0.25)
+
+    for spine in ("top", "right"):
+        ax.spines[spine].set_visible(False)
+
+    fig.tight_layout()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output_path, dpi=180)
+    plt.close(fig)
+
+
+def _format_outcome(result: SimulationResult) -> str:
+    final = result.steps[-1]
+    o = result.outcome
+    return (
+        f"B(end)={final.B:.1f} Mbbl  rationing_onset={o.rationing_onset}  "
+        f"onset_regime={o.onset_regime}  peak_physical_rationing={o.peak_physical_rationing:.2f} mb/d  "
+        f"peak_mispricing_shortfall=${o.peak_mispricing_shortfall:.2f}"
+    )
+
+
+def main() -> None:
+    config = load_config(ROOT / "config.yaml")
+    raw = _load_raw_params(ROOT / "params" / "params.yaml")
+    params = load_params(ROOT / "params" / "params.yaml", required=SIMULATION_REQUIRED)
+
+    p_mkt_mode = str(config.get("p_mkt_mode", "sanguine"))
+    needed_placeholders = set(PLACEHOLDER_REQUIRED)
+    if p_mkt_mode == "converge":
+        needed_placeholders.add("P_mkt_converge_lag")
+    placeholders_used = _resolve_placeholders(raw, params, needed_placeholders)
+
+    T_cal = int(config["T_cal"])
+    dt = float(config["dt"])
+    r_available_shape = str(config.get("r_available_shape", "linear"))
+    lag_form = str(config.get("lag_form", "linear"))
+
+    # Baseline balance identity (must still hold; price-elastic demand
+    # destruction does not touch this — at P_mkt=P0, delta_D_price=0).
+    identity = params["P_und"] + params["P_gulf_prewar"]
+    if not math.isclose(identity, params["D_base"], rel_tol=1e-6):
+        raise AssertionError(
+            f"Baseline balance identity broken: P_und+P_gulf_prewar={identity} "
+            f"!= D_base={params['D_base']}"
+        )
+
+    commercial_params = apply_buffer_scope(params, "commercial")
+    all_reserves_params = apply_buffer_scope(params, "all_reserves")
+
+    result = run_simulation(
+        commercial_params, T_cal=T_cal, dt=dt,
+        p_mkt_mode=p_mkt_mode, r_available_shape=r_available_shape, lag_form=lag_form,
+    )
+    result.config = config
+    result.placeholders_used = placeholders_used
+
+    result_all_reserves = run_simulation(
+        all_reserves_params, T_cal=T_cal, dt=dt,
+        p_mkt_mode=p_mkt_mode, r_available_shape=r_available_shape, lag_form=lag_form,
+    )
+
+    # Hidden-supply scope reconciliation: commercial-alone (no offset, the
+    # lower-bound stress case) vs commercial+out_of_model_supply (draws at
+    # the EIA NET-GLOBAL rate). See validation/eia_reconciliation.py for the
+    # full Q2/Q3/taper-hypothesis analysis.
+    result_with_offset = run_simulation(
+        commercial_params, T_cal=T_cal, dt=dt,
+        p_mkt_mode=p_mkt_mode, r_available_shape=r_available_shape, lag_form=lag_form,
+        include_hidden_supply=True,
+    )
+
+    # IEA committed-stock depleting run: same physical scope as result_with_offset
+    # but iea_strategic_draw (1.8 mb/d) is now a FINITE flow draining from the
+    # announced 400 Mbbl commitment rather than a perpetual constant.
+    # Background non-IEA supply (2.9 mb/d) remains constant.
+    # Base case: no recommitment (iea_recommitment_stock = 0).
+    result_iea = run_simulation(
+        commercial_params, T_cal=T_cal, dt=dt,
+        p_mkt_mode=p_mkt_mode, r_available_shape=r_available_shape, lag_form=lag_form,
+        include_hidden_supply=True,
+        include_iea_depleting=True,
+    )
+
+    # Unified run: BOTH China reserve exhaustion AND IEA committed-stock depletion.
+    # china_import_drop resized to 3.2 mb/d (supply-side only); at alpha_midpoint=0.5:
+    #   china_rd = 1.6 mb/d  → exhaustion at ~day 250 (Q4)
+    #   iea = 1.8 mb/d       → exhaustion at ~day 323 (Q4)
+    #   non_china_non_iea_bg = 4.7 - 1.8 - 1.6 = 1.3 mb/d (constant background)
+    # No mutual-exclusivity guard: the unified partition fits within out_of_model_supply.
+    needed_china = set(PLACEHOLDER_REQUIRED) | CHINA_DECOMP_PLACEHOLDER_REQUIRED
+    params_unified = dict(commercial_params)
+    _resolve_placeholders(raw, params_unified, needed_china - set(params_unified))
+    result_unified = run_simulation(
+        params_unified, T_cal=T_cal, dt=dt,
+        p_mkt_mode=p_mkt_mode, r_available_shape=r_available_shape, lag_form=lag_form,
+        include_hidden_supply=True,
+        include_china_decomposition=True,
+        include_iea_depleting=True,
+    )
+
+    # Futures-curve market track: same physical dynamics as result_with_offset
+    # (include_hidden_supply=True for scope parity) but P_mkt is the OBSERVED
+    # Brent front-month path (peak ~$117 day 64 → near P0 $74 by day 120)
+    # rather than the EIA institutional forecast.  This run quantifies the
+    # timing mispricing against an independent market signal: P_star (the
+    # physically-required rationing-avoidance price) vs what the futures curve
+    # actually priced during Q3.
+    result_futures = run_simulation(
+        commercial_params, T_cal=T_cal, dt=dt,
+        p_mkt_mode="futures_implied",
+        r_available_shape=r_available_shape, lag_form=lag_form,
+        include_hidden_supply=True,
+    )
+
+    # Q3 = days 126-217; compute average P_star and avg P_mkt for that window.
+    Q3_steps = [s for s in result_futures.steps if 126 <= s.t <= 217]
+    q3_avg_p_star = sum(s.P_star for s in Q3_steps) / len(Q3_steps) if Q3_steps else float("nan")
+    q3_avg_p_mkt = sum(s.P_mkt for s in Q3_steps) / len(Q3_steps) if Q3_steps else float("nan")
+    q3_avg_shortfall = sum(s.mispricing_shortfall for s in Q3_steps) / len(Q3_steps) if Q3_steps else float("nan")
+    q3_peak_shortfall = max((s.mispricing_shortfall for s in Q3_steps), default=float("nan"))
+
+    chart_path = ROOT / "outputs" / "buffer_rationing_race.png"
+    plot_buffer_trajectory(result, chart_path, title=f"Rationing race — buffer trajectory ({p_mkt_mode})")
+
+    placeholder_params = load_params(ROOT / "params" / "params.yaml")
+    placeholder_params.update({k: params[k] for k in needed_placeholders})
+    block_a = run_simulation(
+        placeholder_params, T_cal=T_cal, dt=dt,
+        curves=_placeholder_curves(placeholder_params),
+        p_mkt_mode=p_mkt_mode, r_available_shape=r_available_shape, lag_form=lag_form,
+    )
+
+    s0 = result.steps[0]
+    print("Rationing-race model run complete")
+    print(f"  T_cal={T_cal} dt={dt} scenario={config.get('scenario')} p_mkt_mode={p_mkt_mode}")
+    print(f"  Baseline identity OK: P_und+P_gulf_prewar={identity:.2f} == D_base={params['D_base']:.2f}")
+    print(f"  t=0: G(0)={s0.G:.3f}  P_star(0)={s0.P_star:.2f}  P_mkt(0)={s0.P_mkt:.2f}  delta_D_price(0)={s0.delta_D_price:.4f}")
+    print(f"  Block B (real curves):       {_format_outcome(result)}")
+    print(f"  All-reserves upper bound:    {_format_outcome(result_all_reserves)}")
+    print(f"  Block A placeholders:        {_format_outcome(block_a)}")
+    trough_no_offset = min(result.steps, key=lambda s: s.B)
+    trough_with_offset = min(result_with_offset.steps, key=lambda s: s.B)
+    print(
+        f"  Commercial trough WITHOUT hidden-supply offset: {trough_no_offset.B:.0f} Mbbl "
+        f"@ day {int(trough_no_offset.t)} (lower bound, commercial-alone stress case)"
+    )
+    print(
+        f"  Commercial trough WITH hidden-supply offset:    {trough_with_offset.B:.0f} Mbbl "
+        f"@ day {int(trough_with_offset.t)} (draws at EIA net rate; target ~1300-1400 Dec)"
+    )
+    print(f"  PLACEHOLDER (unsourced, band-midpoint) params used: {sorted(placeholders_used)}")
+    print(f"  chart -> {chart_path}")
+
+    # ── IEA depleting-flow cascade report ─────────────────────────────────────
+    def _q_avg_G(steps: list, days: range) -> float:
+        by_day = {int(s.t): s.G for s in steps}
+        vals = [by_day[d] for d in days if d in by_day]
+        return sum(vals) / len(vals) if vals else float("nan")
+
+    _Q1 = range(0, 35); _Q2 = range(35, 126); _Q3 = range(126, 218); _Q4 = range(218, 310)
+    iea_steps = result_iea.steps
+    iea_taper_onset   = next((int(s.t) for s in iea_steps
+                              if 0 < s.iea_committed_remaining < params["iea_taper_cushion"]), None)
+    iea_practical_exh = next((int(s.t) for s in iea_steps if s.iea_committed_remaining < 1.0), None)
+    trough_iea        = min(iea_steps, key=lambda s: s.B)
+    backlog_exh_day   = int(params["BL_stock_0"] / params["release_rate"])
+
+    print()
+    print("Unified ledger cascade (China + IEA both exhausting):")
+    def _q_avg(steps, q_range: range, attr: str = "G") -> float:
+        by_day = {int(s.t): getattr(s, attr) for s in steps}
+        vals = [by_day[d] for d in q_range if d in by_day]
+        return sum(vals) / len(vals) if vals else float("nan")
+    _Q1 = range(0, 35); _Q2 = range(35, 126); _Q3 = range(126, 218); _Q4 = range(218, 310)
+    china_rd_at_mid = (1.0 - params_unified.get("alpha", 0.5)) * params_unified["china_import_drop"]
+    china_exh_day = next((int(s.t) for s in result_unified.steps if s.china_reserve_remaining < 1.0), None)
+    iea_exh_day   = next((int(s.t) for s in result_unified.steps if s.iea_committed_remaining  < 1.0), None)
+    iea_taper_day = next((int(s.t) for s in result_unified.steps
+                          if 0 < s.iea_committed_remaining < params_unified["iea_taper_cushion"]), None)
+    trough_unified = min(result_unified.steps, key=lambda s: s.B)
+    trough_iea     = min(result_iea.steps,     key=lambda s: s.B)
+    print(f"  china_reserve_draw (midpoint): {china_rd_at_mid:.2f} mb/d  "
+          f"(china_import_drop={params_unified['china_import_drop']:.1f}, alpha=0.5)")
+    print(f"  China exhaustion:              ~day {china_exh_day}  (Q4, ~Oct)")
+    print(f"  IEA taper onset:               ~day {iea_taper_day}")
+    print(f"  IEA practical exhaustion:      ~day {iea_exh_day}")
+    print(f"  Buffer trough (unified):       {trough_unified.B:.0f} Mbbl @ day {int(trough_unified.t)}")
+    print(f"  Buffer trough (IEA-only):      {trough_iea.B:.0f} Mbbl @ day {int(trough_iea.t)}")
+    print(f"  Buffer trough (constant IEA):  {trough_with_offset.B:.0f} Mbbl @ day {int(trough_with_offset.t)}")
+    print()
+    print("  Quarterly G_resid (unified vs IEA-only vs constant):")
+    for label, qr in [("Q1 (Feb-Mar)", _Q1), ("Q2 (Apr-Jun)", _Q2),
+                       ("Q3 (Jul-Sep)", _Q3), ("Q4 (Oct-Dec)", _Q4)]:
+        gu = _q_avg(result_unified.steps, qr)
+        gi = _q_avg(result_iea.steps,     qr)
+        gc = _q_avg(result_with_offset.steps, qr)
+        print(f"    {label}: unified={gu:.2f}  iea-only={gi:.2f}  constant={gc:.2f}  mb/d")
+    gq2u = _q_avg(result_unified.steps, _Q2)
+    gq3u = _q_avg(result_unified.steps, _Q3)
+    gq4u = _q_avg(result_unified.steps, _Q4)
+    gq3i = _q_avg(result_iea.steps, _Q3)
+    gq2i = _q_avg(result_iea.steps, _Q2)
+    print(f"  Unified  Q3>Q2: {gq3u > gq2u}  ({gq3u:.2f} vs {gq2u:.2f})  "
+          f"Q4>Q3: {gq4u > gq3u}  ({gq4u:.2f} vs {gq3u:.2f})")
+    print(f"  IEA-only Q3>Q2: {gq3i > gq2i}  ({gq3i:.2f} vs {gq2i:.2f})  "
+          f"[identification: IEA taper alone does NOT explain Q3>Q2]")
+    print()
+    print("  Cushion-exhaustion cascade (unified, central params):")
+    bl_exh = int(params["BL_stock_0"] / params["release_rate"])
+    print(f"    Day   0  Crisis onset")
+    print(f"    Day  ~{bl_exh:3d}  Floating-storage backlog exhausted")
+    print(f"    Day ~{china_exh_day}  China reserves exhausted (~day 250, Q4) [UNSOURCED band]")
+    print(f"    Day ~{iea_taper_day}  IEA release taper begins")
+    print(f"    Day ~{iea_exh_day}  IEA practical exhaustion")
+
+    print()
+    print(f"  non-IEA background supply (constant): {params['out_of_model_supply'] - params['iea_strategic_draw']:.2f} mb/d")
+    print(f"  IEA flow at t=0:                      {params['iea_strategic_draw']:.2f} mb/d  (full rate, {params['iea_committed_stock']:.0f} Mbbl ledger)")
+    print(f"  Taper onset (remaining < {params['iea_taper_cushion']:.0f} Mbbl):   day {iea_taper_onset}  (~{params['iea_committed_stock'] - params['iea_taper_cushion']:.0f}/{params['iea_strategic_draw']:.1f} \u2248 day {(params['iea_committed_stock'] - params['iea_taper_cushion']) / params['iea_strategic_draw']:.0f})")
+    print(f"  Practical exhaustion (<1 Mbbl):       day {iea_practical_exh}")
+    print(f"  Buffer trough (IEA depleting):        {trough_iea.B:.0f} Mbbl @ day {int(trough_iea.t)}")
+    print(f"  Buffer trough (constant hidden):      {trough_with_offset.B:.0f} Mbbl @ day {int(trough_with_offset.t)}")
+    print(f"  Trough delta (depleting vs constant): {trough_iea.B - trough_with_offset.B:.0f} Mbbl")
+    print()
+    print("  Quarterly net draw G_resid (IEA depleting):")
+    for label, qrange in [("Q1 (Feb-Mar)", _Q1), ("Q2 (Apr-Jun)", _Q2),
+                           ("Q3 (Jul-Sep)", _Q3), ("Q4 (Oct-Dec)", _Q4)]:
+        g = _q_avg_G(iea_steps, qrange)
+        g_const = _q_avg_G(result_with_offset.steps, qrange)
+        print(f"    {label}: {g:.2f} mb/d  (constant-IEA: {g_const:.2f}, delta: {g - g_const:+.2f})")
+    g_q2 = _q_avg_G(iea_steps, _Q2); g_q3 = _q_avg_G(iea_steps, _Q3); g_q4 = _q_avg_G(iea_steps, _Q4)
+    q3_gt_q2 = g_q3 > g_q2; q4_gt_q3 = g_q4 > g_q3
+    print(f"  Q3>Q2 preserved: {q3_gt_q2}  ({g_q3:.2f} > {g_q2:.2f})")
+    print(f"  Q4>Q3 step-down: {q4_gt_q3}  ({g_q4:.2f} > {g_q3:.2f})  \u2190 IEA taper/exhaustion effect")
+    print()
+    print("  Cushion-exhaustion cascade (central params):")
+    print(f"    Day   0  Crisis onset — commercial-alone gap {result.steps[0].G_raw:.2f} mb/d")
+    print(f"    Day  ~{backlog_exh_day:3d}  Floating-storage backlog exhausted ({params['BL_stock_0']:.0f} Mbbl \u00f7 {params['release_rate']:.1f} mb/d)")
+    print(f"    Day ~133  China reserve placeholder exhausted (alpha=0.5, stock=400 Mbbl) [UNSOURCED]")
+    print(f"    Day ~{iea_taper_onset}  IEA release taper begins ({params['iea_committed_stock']:.0f} Mbbl ledger, {params['iea_taper_cushion']:.0f} Mbbl cushion)")
+    print(f"    Day ~{iea_practical_exh}  IEA practical exhaustion — commercial buffer absorbs full gap")
+
+    print()
+    print("Futures-implied timing mispricing (Q3 = days 126-217):")
+    print(f"  Q3 avg P_star (rationing-avoidance price): ${q3_avg_p_star:.2f}")
+    print(f"  Q3 avg P_mkt  (Brent futures actual path): ${q3_avg_p_mkt:.2f}")
+    print(f"  Q3 avg mispricing shortfall (P_star - P_mkt when below): ${q3_avg_shortfall:.2f}/bbl")
+    print(f"  Q3 peak mispricing shortfall:               ${q3_peak_shortfall:.2f}/bbl")
+    print(f"  [Context: curve priced resolution (~$74, day 120) 6d before Q3 start (day 126)]")
+
+
+if __name__ == "__main__":
+    main()

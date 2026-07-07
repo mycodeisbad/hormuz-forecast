@@ -1,0 +1,28 @@
+# Project: Hormuz reserve-depletion model
+
+## Source of truth
+- `specs/` defines this model. Implement what the specs say; do not deviate
+  from a spec without stopping and flagging the conflict.
+- Build ONE module at a time, only the module requested. No scope creep into
+  other blocks. Preserve each module's input/output contract so modules compose.
+
+## Numbers
+- ALL constants come from `params/params.yaml`. Never hardcode a magic number.
+- If a needed value is missing, add it to params.yaml with
+  value/unit/band/source/as_of/rationale/confidence, and flag that you did.
+
+## Tests & structure
+- Write the spec's sanity-check assertions as tests that FAIL LOUDLY
+  (negative stocks, supply above capacity ceilings, elasticity out of range).
+- Small, documented functions, each traceable to a spec section.
+- Don't add dependencies without noting them in the commit.
+
+## Data discipline
+- Use the as_of / vintage convention. For any pre-freeze calibration, never
+  use revised data — only data reported as_of <= the freeze date.
+
+## Validation — hard rules (do not violate)
+- NEVER tune parameters to improve in-sample fit or to "make the backtest pass."
+- Parameters come only from params.yaml.
+- Report held-out error honestly, even when it is bad.
+- You run the validation; you do not grade it. Surface results; the human judges.

@@ -1,0 +1,20 @@
+[project]
+name = "hormuz-model"
+version = "0.1.0"
+description = "Hormuz reserve-depletion model — buffer, recovery, price, and output"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "pandas",
+    "matplotlib",
+    "pyyaml",
+    "pytest",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

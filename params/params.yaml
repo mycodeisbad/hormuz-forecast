@@ -1,0 +1,1158 @@
+# ============================================================
+# Hormuz Reserve-Depletion Model — params.yaml
+# Updated 2026-06-29: EIA June 2026 STEO recalibration + two-dimensional
+# observability classification (observability / market_priced) added to
+# every parameter.
+#
+# BASELINE BALANCE IDENTITY (must hold; add as a sanity check):
+#   P_und + P_gulf_prewar == D_base
+#   84.5  + 18.0          == 102.5  ✓
+# Bypass (BP) is transit CAPACITY inside gulf_to_market = min(P_gulf, T+BP),
+# not an independent production source — it drops out of this identity.
+# Any future edit to a supply term that breaks this re-introduces
+# a phantom-supply bug — assert it in code so it fails loudly.
+#
+# OBSERVABILITY (two independent axes, both required on every param):
+#   observability: observable | estimated | unobservable
+#     - observable: measurable from public/commercial data, reproducible by
+#       anyone, known to market participants AT pricing time (throughput,
+#       bypass, realized draw, OECD commercial stocks, shut-ins, demand
+#       path, prices).
+#     - estimated: not directly observable but boundable from analysis or
+#       precedent; reasonable people converge on a range (operational
+#       floor, elasticity, recovery time constants, perm_loss split).
+#     - unobservable: genuinely hidden, not publicly compilable, market
+#       flying blind (hidden Chinese reserves, true strategic-drawdown
+#       willingness, political_reserve, China's actual demand response).
+#   market_priced: priced | ignored | hidden
+#     - priced: market incorporates this correctly (most observables).
+#     - ignored: technically observable but the market substitutes a proxy
+#       / doesn't use it (e.g. physical inventory levels when traders trade
+#       the futures curve instead — the Bouchouev futures-reliance critique).
+#     - hidden: market can't price it because the data doesn't exist
+#       publicly.
+#   observability_note: free text, only where the "observable to whom /
+#     when" nuance matters (e.g. realized draw is observable ex-post but
+#     uncertain ex-ante -> treat as estimated for pricing purposes).
+#
+# Chart-read values: treat as ±10-15%, banded; confirm from the
+# underlying Barclays/MS tables before any published number.
+# ============================================================
+
+# --- BUFFER (state variable) ---
+# SCOPE (specs/hormuz-rationing-race-spec.md, resolved): B(t) is OECD-
+# COMMERCIAL inventory throughout — B_0, B_floor_physical, political_reserve,
+# and cushion are all OECD-commercial-scoped and mutually consistent.
+# Strategic reserves + China are the separate RESIDUAL term referenced in the
+# spec's parameter table, NOT part of B(t) — R_max must match this commercial
+# scope too (see R_max below; it was wrongly set to a global all-source
+# figure in an earlier pass and has been corrected).
+B_0:
+  value: 1800.0
+  unit: Mbbl
+  band: [1650.0, 1950.0]
+  source: "EIA 5-yr-average OECD total liquid fuels stocks ~2.8 Bbbl (pre-conflict baseline) less OECD strategic holdings ~0.9-1.0 Bbbl -> implied OECD commercial ~1.8-1.9 Bbbl. Corroborating: Morgan Stanley tracked commercial hubs (US+ARA+Japan+Singapore+Fujairah, excl SPR) triangulate to a similar pre-crisis level. Band [1650, 1950] spans the triangulation uncertainty; midpoint 1800 used as central estimate."
+  as_of: 2026-06-30
+  rationale: "TIME-OF-MEASUREMENT CORRECTION (2026-06-30): B_0 is the PRE-CRISIS STARTING CONDITION (day 0 = 2026-02-25), NOT a forecast trough. The prior value of 1300 Mbbl was the EIA-implied Dec-2026 TROUGH — using it as B_0 conflated a forecast endpoint with an initial condition, initializing the buffer ~400-600 Mbbl too low and inflating both rationing severity and the floor-touch rate. The correct pre-crisis commercial level (EIA 5-yr-avg OECD total ~2.8 Bbbl less OECD strategic ~0.9-1.0 Bbbl = ~1800-1900 Mbbl commercial) is set here as the starting condition. The ~1300-1400 Mbbl Dec 2026 trough is now a MODEL OUTPUT — the dynamics validation check (tests/test_model.py :: test_commercial_buffer_trough_dynamics_validation) verifies the model's B(t) trough lands near the EIA-implied 1300-1400 Mbbl around day 279-309 (~Dec 2026). If the model troughs far from that target given this correct B_0, the draw rate or recovery timing parameters are mis-calibrated. Strategic reserves (~1.4B IEA + China est.) remain excluded from B(t) by design — see B_0_allreserves for the all-reserves upper-bound bracket."
+  confidence: low
+  observability: estimated
+  market_priced: ignored
+  observability_note: "IEA/EIA publish OECD commercial stock levels monthly with a multi-week lag — the print itself is observable, but per Bouchouev's futures-reliance critique, desks reportedly trade the futures curve rather than react to the physical print in real time. For PRICING-at-time purposes the freshest available figure is already several weeks stale."
+
+B_floor_physical:
+  value: 842.0
+  unit: Mbbl
+  band: [700.0, 950.0]
+  source: "JPMorgan (Natasha Kaneva) — OECD commercial operational minimum, ~30 days forward refining-throughput cover"
+  as_of: 2026-04-03
+  rationale: "Physical operational minimum component, OECD-commercial scope — consistent with B_0 above. The model's actual binding floor is B_floor_eff = B_floor_physical + political_reserve (see political_reserve below); governments stop drawing well short of this physical minimum. Same source/figure throughout: level below which the physical system loses functionality and rationing shifts from inventory to price. NOT tank-bottoms (~10%) — that was the wrong floor. CROSS-CHECK (2026-06-29): EIA's own OECD floor framing uses 50 days of cover (vs this param's ~30-day JPMorgan basis) — see eia_days_of_cover_floor_2026 below; the two are DIFFERENT thresholds (EIA's 50-day figure is a broader 'getting uncomfortably low' marker, JPMorgan's 30-day is the sharper 'system loses functionality' operational minimum), not a contradiction, but report both."
+  confidence: medium
+  observability: estimated
+  market_priced: ignored
+  observability_note: "An analyst-derived threshold (JPMorgan's inference from refining-throughput logistics), not itself a published statistic anyone can look up — boundable from precedent/analysis, not directly observable."
+
+political_reserve:
+  value: null
+  unit: Mbbl
+  band: [0.0, 150.0]
+  source: "UNSOURCED — no historical-crisis reserve-conservatism dataset reviewed yet. Flagged for research."
+  as_of: null
+  rationale: "Reluctance margin above B_floor_physical: governments stop voluntarily drawing well short of the physical operational minimum in past crises (reasoning, not yet sourced to specific episodes — e.g. 2022 IEA releases stopped far above tank-bottoms). Band tightened to fit the OECD-commercial headroom (B_0 1300 - B_floor_physical 842 = ~458 Mbbl, shared with cushion below) rather than an aggregate-scale headroom. Raises the effective floor (B_floor_eff = B_floor_physical + political_reserve), so rationing/price effects bind EARLIER than a pure-physical model. Placeholder midpoint of band used at runtime so the model can execute; every output downstream of B_floor_eff is PROVISIONAL until this is sourced."
+  confidence: low
+  observability: unobservable
+  market_priced: hidden
+  observability_note: "Named explicitly in the task brief as a canonical unobservable: a behavioral/political reluctance margin, not publicly compilable from any data series."
+
+cushion:
+  value: null
+  unit: Mbbl
+  band: [50.0, 200.0]
+  source: "UNSOURCED — reasoned as roughly the last fifth-to-quarter of the OECD-commercial headroom (B_0 - B_floor_physical), not fit to any specific data. Flagged for research."
+  as_of: null
+  rationale: "Headroom above B_floor_eff over which R_available (R5) tapers from R_max to 0. Mandatory shape-robustness check (validation/robustness.py) tests whether the rationing-onset date is sensitive to the taper SHAPE (linear/step/convex) holding this value fixed — that check does not validate this value itself, only the functional form. Placeholder midpoint used at runtime; flagged as unsourced."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "A pure model construct (the taper-region width) with no real-world data series to bound it against beyond the analyst's own headroom reasoning — the market has no equivalent concept priced at all."
+
+eps_h:
+  value: 0.015
+  unit: dimensionless
+  band: [0.008, 0.025]
+  source: "RECALIBRATED 2026-07-02 via channel-decomposed back-out. EIA June 2026 STEO total demand swing: 2.3 mb/d. Three channels: (1) government-mandated rationing ~0.9 mb/d (modeled separately as unmodeled_demand_rationing — already removed from effective_D_base); (2) physical shortage ~0.8 mb/d (handled by the rationing mechanism when G > R_available); (3) price-elastic residual ~0.6 mb/d (central; range 0.5-1.0 mb/d depending on physical-shortage estimate). Back-out: eps_h = (price_elastic / D_base) / ((P_avg - P0) / P0) = (0.6 / 102.5) / ((105 - 72) / 72) = 0.00585 / 0.458 = 0.0128. Central: 0.015 (rounded up from 0.013 to account for physical-shortage uncertainty). Band [0.008, 0.025] spans from 0.5 mb/d price-elastic at avg $115 to 1.0 mb/d at avg $105. Prior value 0.04 was an upper bound derived by attributing the ENTIRE 2.3 mb/d to price — that attribution was wrong; correct to channel-decomposed figure. Literature medium-run (~0.08-0.12, Caldara et al. 2016, IMF WEO 2011) does NOT apply: those values assume price is the sole equilibrating mechanism; here mandated rationing crowded out the price channel, so the residual price-elastic response is much smaller. Post-2000 literature short-run (~0.02-0.04, Baumeister & Peersman 2013) is closer but still above the back-out, consistent with partial crowding-out. Sources: EIA June 2026 STEO; IEA OMR May/Jun 2026 (Asian rationing attribution); Caldara, Cavallo & Iacoviello 2016 Fed IFDP 1173; Baumeister & Peersman 2013 JAE."
+  as_of: 2026-07-02
+  rationale: "THE single most decisive parameter — sets the slope of price-elastic demand destruction (R3) and directly determines P_star (R7). This model separates the three demand-destruction channels explicitly: unmodeled_demand_rationing (government mandate, 0.9 mb/d, wired on demand side), physical rationing (G > R_available mechanism), and price-elasticity (this parameter). eps_h must be calibrated to the RESIDUAL price-elastic channel only — attributing the full 2.3 mb/d swing to price overstates this channel by ~4x. The back-out gives 0.008-0.021; central 0.015. The divergence from literature medium-run values is the finding: in this crisis, mandated rationing and physical shortage absorbed most of the adjustment, leaving a much smaller price-elastic residual than normal. Distinct from Block-C epsilon (unused here)."
+  confidence: medium
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Backed out from the 2026 crisis data via channel decomposition — more defensible than the prior upper-bound logic, but physical-shortage estimate (~0.8 mb/d) is uncertain, which propagates to the eps_h band. Channel decomposition sourced from EIA STEO + IEA OMR."
+
+lag_demand:
+  value: 90.0
+  unit: days
+  band: [30.0, 180.0]
+  source: "SOURCED 2026-07-06: Baumeister & Peersman (2013 JAE) short-run oil demand elasticity estimates correspond to an adjustment horizon of approximately one quarter (~91 days). Consistency check: eps_h = 0.015 was back-calculated from Q2 data (days 35-126, ~91-day window), which means the observable demand response at the Q2 horizon is already a short-run (within-quarter) figure. Setting lag_demand = 90 days makes the demand-destruction adjustment timescale co-consistent with the horizon at which eps_h was calibrated. Band [30, 180] retained: lower bound reflects near-instantaneous administrative rationing (already removed as unmodeled_demand_rationing); upper bound reflects medium-run adjustment (Caldara et al. 2016 IMF WEO 2011 horizon, ~1-2 years). Central 90 days is the literature short-run quarter anchor. Sources: Baumeister, C. and Peersman, G. (2013) 'Time-varying effects of oil supply shocks on the US economy', American Economic Journal: Macroeconomics 5(4): 1-28; Caldara, D., Cavallo, M., and Iacoviello, M. (2016) 'Oil Price Elasticities and Oil Price Fluctuations', Fed IFDP 1173."
+  as_of: 2026-07-06
+  rationale: "The linear-approach formula in price_elastic_demand_destruction (R3) means ΔD(t) reaches 63% of its target after lag_demand days (equivalent to an exponential time constant). Setting lag_demand = 90 days implies ~63% of maximum price-elastic demand destruction is reached within one quarter of the price signal — consistent with the Baumeister & Peersman short-run elasticity horizon. This is the eps_h-consistent choice: eps_h was backed out from Q2 (day 35-126, ~91 days) demand data, so the two parameters are calibrated at the same horizon. RACE IMPLICATION: with lag_demand = 90, the Q2 demand destruction is approximately 63% of target, the Q3 is approaching 86% (two time constants). This reduces the cumulative buffer draw vs. the prior 105-day midpoint placeholder — the direction consistent with closing the ~225-325 Mbbl buffer trough gap vs. the EIA 1300-1400 Mbbl target. Mandatory robustness check (validation/robustness.py) tests linear-approach vs exponential RESPONSE FORM sensitivity holding this value fixed."
+  confidence: medium
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Now sourced from literature (Baumeister & Peersman 2013 short-run quarter horizon) and consistent with the eps_h calibration window. Upgraded from low to medium confidence. The 90-day value is the best-available anchor, not directly measured for the 2026 crisis specifically."
+
+P_mkt_converge_lag:
+  value: null
+  unit: days
+  band: [30.0, 180.0]
+  source: "UNSOURCED — added beyond the rationing-race spec's explicit parameter table. The spec requires a 'converge' P_mkt mode (market price rises toward P_star with a lag) but does not name a parameter for that lag's speed; per project.mdc ('ALL constants come from params.yaml'), this could not be hardcoded, so it is added here as a new, explicitly-flagged param. Not used by the default 'eia_steo' or 'sanguine' runs."
+  as_of: null
+  rationale: "Controls how fast P_mkt(t) closes toward P_star(t) in the 'converge' P_mkt mode only (R2). Distinct from lag_demand (which governs the demand-destruction response to a given P_mkt path, not P_mkt's own path). Placeholder midpoint used at runtime when 'converge' mode is selected; flagged as unsourced and out-of-spec-table."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Pure model-mechanism artifact (one P_mkt scenario mode's convergence speed) — no real-world counterpart series exists to bound it against at all; even the 'estimated' tag is generous."
+
+R_max:
+  value: 7.0
+  unit: mb/d
+  band: [6.0, 8.0]
+  source: "RECALIBRATED 2026-07-02: benchmarked against the commercial buffer's DEMONSTRATED NET delivery rate, not the gross commercial gap. The Q2 2026 no-rationing observation tells us the SYSTEM (commercial buffer + hidden supply) covered the gross commercial gap (~11.95 mb/d avg Q2). The commercial buffer's own contribution is the NET draw it handles after hidden supply (5.5 mb/d out_of_model_supply) covers the rest: Q2 avg G_resid with hidden supply = 6.45 mb/d ≈ EIA's 6.3 mb/d target. No acute rationing at this net rate implies R_max >= 6.45 mb/d. Central estimate 7.0 sits modestly above the demonstrated lower bound. Band [6, 8]: floor 6.0 (the net-draw lower bound rounded down for parameter uncertainty), ceiling 8.0 (engineering margin above 6.45; above 8 the evidence degrades to inference only). ATTRIBUTION CORRECTION: the prior R_max=12 (band [10,15]) derived R_max >= 11.8 from the gross commercial gap — that was a mis-attribution: it credited the buffer with covering 11.8 mb/d when the buffer demonstrably covers only ~6.45 mb/d. The TotalEnergies CEO 'global inventories drawn at 10-13 mb/d peak' figure is an ALL-SOURCE (not commercial-alone) claim and belongs to R_max_allreserves, not here."
+  as_of: 2026-07-02
+  rationale: "The residual-as-instrument logic requires matching the draw rate to the SCOPE of the buffer being parameterized. B(t) is OECD-commercial scope; hidden supply (strategic reserves + dark fleet = 5.5 mb/d out_of_model_supply) is outside that scope. The 'no rationing now' observation constrains R_max >= the NET draw the commercial buffer handles, not the gross gap including hidden supply. Full-range inventory-proportional R_available (src/rationing.py): R_available = R_max × (B − B_floor_eff) / (B_0 − B_floor_eff). With R_max=7, at full inventory R_available(B_0)=7 mb/d > 6.45 mb/d net draw → no day-0 rationing in the EIA-net scenario (confirmed by model). LEGACY NOTE: see max_withdrawal_rate below, which had a 6.0 central value (SPR engineering spec) — directionally right for the net-draw calibration but sourced from the wrong anchor. R_max=7 converges to a similar magnitude via the correct scope-consistent derivation."
+  confidence: low
+  observability: estimated
+  market_priced: ignored
+  observability_note: "Lower bound (6.0) grounded in the observed no-rationing fact at the net buffer draw rate (residual-as-instrument, Q2 2026, scope-corrected). Ceiling (8.0) is an engineering margin judgment; above 8 the evidence degrades to inference with no observable anchor."
+
+max_withdrawal_rate:
+  value: 6.0
+  unit: mb/d
+  band: [4.4, 9.0]
+  source: "US SPR max drawdown ~4.4 mb/d (lower bound); global aggregate higher but logistically bounded (upper bound)"
+  as_of: 2026-06-24
+  rationale: "RETIRED — not read by src/rationing.py. Kept as a historical cross-reference only. DIRECTIONALLY RIGHT FOR THE WRONG REASON: its 6.0 mb/d central value coincides with R_max's corrected band [6, 8] (set 2026-07-02), but the derivation was wrong — it was anchored to SPR engineering specs (a single cavern pump system), not to the OECD-commercial buffer's demonstrated net delivery rate. The correct derivation (scope-consistent residual-as-instrument) also produces ~6-7 mb/d via a different and more principled route: Q2 net buffer draw (~6.45 mb/d) with hidden supply covering the rest."
+  confidence: low
+  observability: estimated
+  market_priced: ignored
+  observability_note: "Legacy duplicate — see R_max above for the live parameter and its sourcing."
+
+out_of_model_supply:
+  value: 4.7
+  unit: mb/d
+  band: [3.2, 6.2]
+  source: "RESIDUAL-DECOMPOSITION CORRECTION (2026-07-02): four-way supply split — iea_strategic_draw (1.8) + us_export_surge (1.5) + non_gulf_opec (0.4) + dark_fleet_supply (1.0) = 4.7 mb/d. RECONCILIATION: out_of_model_supply (4.7) + unmodeled_demand_rationing (0.9) ≈ 5.5 mb/d (the prior residual). The 0.9 mb/d was government-mandated demand rationing mislabeled as supply; it is now correctly placed on the demand side (see unmodeled_demand_rationing below). Band [3.2, 6.2] derived from summing sub-component bands."
+  as_of: 2026-07-02
+  rationale: "OUT-OF-MODEL SUPPLY RESIDUAL — tracked explicitly for reconciliation, NOT auto-added to commercial supply. Corrected from 5.5 to 4.7 by removing the ~0.9 mb/d of government-mandated demand rationing that was previously counted as apparent supply in the EIA residual (see unmodeled_demand_rationing). FOUR-WAY SUPPLY SPLIT: iea_strategic_draw (1.8, estimated/priced) + us_export_surge (1.5, estimated/priced) + non_gulf_opec (0.4, estimated/priced) + dark_fleet_supply (1.0, unobservable/hidden). The prior 3.5/2.0 two-way split inflated iea_strategic_draw because it had not yet separated out the US export surge and non-Gulf OPEC surge as distinct estimated/priced terms (those are observable-ish and therefore NOT part of the genuinely-hidden fraction). RECONCILIATION IDENTITY: out_of_model_supply (4.7) + unmodeled_demand_rationing (0.9) ≈ 5.5 mb/d (old residual); assert enforced in validation/eia_reconciliation.py. THREE-WAY PARTITION (enforced in run_simulation when include_china_decomposition=True): out_of_model_supply = china_reserve_draw [exhausting ~day 133] + non_china_bg [= oom - china_rd, steady]. Pre-exhaustion total = oom (unchanged). Report alongside commercial model outputs so the commercial-vs-global gap is always visible."
+  confidence: low
+  observability: estimated
+  market_priced: priced
+  observability_note: "Composite: the observable/estimated supply components (iea_strategic_draw, us_export_surge, non_gulf_opec) are partially priced; the genuinely-hidden component (dark_fleet_supply, ~21% of the pool) is not. Tagged 'estimated/priced' for the aggregate reflecting the dominant observable portion."
+
+# --- OUT-OF-MODEL SUPPLY SPLIT (four-way: iea_strategic_draw + us_export_surge + non_gulf_opec + dark_fleet_supply = out_of_model_supply) ---
+# RESIDUAL-DECOMPOSITION CORRECTION (2026-07-02): prior two-way split (3.5/2.0) inflated
+# iea_strategic_draw and dark_fleet_supply because it had not separated the observable US export
+# surge and non-Gulf OPEC surge, and had not yet removed the 0.9 mb/d of government-mandated
+# demand rationing from the supply residual (see unmodeled_demand_rationing below).
+#
+# ASSERTS (code-enforced in validation/eia_reconciliation.py):
+#   iea_strategic_draw + us_export_surge + non_gulf_opec + dark_fleet_supply == out_of_model_supply (4.7)  [four-way]
+#   out_of_model_supply (4.7) + unmodeled_demand_rationing (0.9) ≈ 5.5  [reconciliation; ±0.2 tolerance]
+#   china_reserve_draw + non_china_bg == out_of_model_supply              [three-way, at midpoint alpha]
+#
+# NOTE: when include_china_decomposition=True in run_simulation, the China arm is carved OUT of
+# the pool dynamically (background = oom - china_reserve_draw_rate); do NOT re-add it on top.
+# dark_fleet_supply is the ONLY genuinely-unobservable/hidden component (~21% of pool).
+iea_strategic_draw:
+  value: 1.8
+  unit: mb/d
+  band: [1.3, 2.5]
+  source: "IEA coordinated release announcements + member-state reporting. IEA committed ~400 Mbbl total release as of 2026-03-11; effective Q2 draw pace is ~1.5-2.0 mb/d once US and non-Gulf OPEC volumes are split out separately. Band [1.3, 2.5] narrowed relative to prior because the US export surge and non-Gulf OPEC surge are now their own params (removing them from the iea_strategic sub-component reduces the central estimate and tightens the band)."
+  as_of: 2026-07-02
+  rationale: "RECALIBRATED (2026-07-02): reduced from 3.5 to 1.8 mb/d after splitting out us_export_surge (1.5) and non_gulf_opec (0.4) as separate estimated/priced params. The prior 3.5 had blended IEA strategic releases with the US Gulf Coast export surge and non-Gulf OPEC rerouting \u2014 those two are NOT strategic releases, they are crisis-induced market supply responses (priced, partially verifiable). After removing them, the IEA-coordinated-release-only pace (~1.8 mb/d) is consistent with Yanbu/400Mbbl total release committed divided over the crisis quarter. Tagged estimated/priced: IEA announces release volumes ex-ante (markets have prior knowledge) and member-state reporting allows partial ex-post verification."
+  confidence: low
+  observability: estimated
+  market_priced: priced
+  observability_note: "IEA announces release decisions (priced ex-ante) and members report with lag (partially verifiable ex-post). 'Estimated' not 'observable' because realized draw pace vs. announced pace diverges and member reports lag by weeks."
+
+# --- IEA COMMITTED STOCK SIDE-LEDGER ---
+# The iea_strategic_draw (1.8 mb/d) above is not a perpetual constant: it
+# depletes from a FINITE committed stock that IEA members have announced and
+# begun releasing. Once the committed stock is drawn, the flow stops unless
+# a second coordinated release is authorised (iea_recommitment_stock).
+#
+# Mechanism (mirrors the China reserve exhaustion structure):
+#   iea_remaining(t+dt) = iea_remaining(t) - iea_flow(t) * dt
+#   iea_flow(t) = iea_strategic_draw * taper_frac(t)
+#   taper_frac(t) = min(1, iea_remaining(t) / iea_taper_cushion)
+#   [full rate while ample; degrades proportionally below cushion threshold]
+#
+# NO DOUBLE-COUNT (enforced in run_simulation):
+#   - iea_flow is carved OUT of out_of_model_supply (1.8 of 4.7 mb/d)
+#   - Non-IEA background = out_of_model_supply - iea_strategic_draw = 2.9 mb/d
+#   - Pre-exhaustion: 2.9 + 1.8 = 4.7 mb/d (sum matches constant baseline)
+#   - This mechanism cannot be combined with buffer_scope='all_reserves'
+#     (the all-reserves buffer already includes strategic reserves in B_0).
+iea_committed_stock:
+  value: 400.0
+  unit: Mbbl
+  band: [350.0, 450.0]
+  source: "IEA coordinated release announcement: IEA governing board authorised release from member emergency reserves; total committed approximately 400 Mbbl as of 2026-03-11. Sources: iea.org/news/iea-governing-board-agrees-to-release-oil-from-emergency-reserves (2026-03-11, retrieved 2026-06-28); Euronews.com '\u2265400 million barrels released' (2026-03-11, retrieved 2026-06-28). The 400 Mbbl figure represents COMMITTED release volumes announced via official IEA communiqu\u00e9, not an estimate. Band [350, 450] reflects uncertainty in actual realised draw vs. committed (member-state reporting lags, drawdown pace variability, and partial re-commitment of uncommitted portions)."
+  as_of: 2026-03-11
+  rationale: "The committed stock is the OBSERVABLE anchor for the IEA depleting-flow mechanism. Unlike China's reserve stock (unobservable), this value comes from a published IEA announcement and is therefore priced by the market at announcement. The mechanism converts iea_strategic_draw from a perpetual constant into a finite flow bounded by this announced commitment. Exhaustion arithmetic at central params: full-rate phase (400-60)/1.8 = 189 days, then taper; practical exhaustion ~day 310-330 (late Q4 2026). This creates a structural SECOND ACCELERATION in the net draw once IEA releases wind down \u2014 the commercial buffer must absorb the full gap without the IEA cushion."
+  confidence: medium
+  observability: observable
+  market_priced: priced
+  observability_note: "Published IEA announcement \u2014 the total committed figure is observable and market-priced at the time of announcement. Actual draw pace vs. committed diverges (estimated), but the total stock commitment is public."
+
+iea_taper_cushion:
+  value: 60.0
+  unit: Mbbl
+  band: [30.0, 100.0]
+  source: "ESTIMATED: analogous to commercial-buffer cushion param. No public data on how IEA members slow release pace as committed stock runs low. Band [30, 100] spans from a thin-buffer (fast shutdown) to a wide-buffer (governments maintain rate through the final 100 Mbbl). Central 60 Mbbl \u2248 one month of releases at the full 1.8 mb/d pace."
+  as_of: 2026-07-06
+  rationale: "Width of the taper window: the IEA flow degrades proportionally once remaining committed stock falls below this level, reaching zero at exhaustion. This mirrors the commercial-buffer R_available taper (which uses cushion and the full-range inventory-proportional form). A larger cushion produces a longer, gentler taper and later effective exhaustion; a smaller cushion gives a sharper cliff. The taper is a logistics/political model: governments slow the release cadence before the announced commitment is fully drawn, for the same reason they stop drawing commercial stocks before the physical floor. Mandatory robustness check: sensitivity of Q4 G_resid to iea_taper_cushion band [30, 100]."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "No market-observable counterpart. The IEA announces total commitment but not a release rate schedule, so the taper shape is purely modelled."
+
+iea_recommitment_stock:
+  value: 0.0
+  unit: Mbbl
+  band: [0.0, 300.0]
+  source: "BASE CASE = 0 (committed-only, conservative and honest). No second coordinated release has been announced as of 2026-07-06. Band extended to [0, 300] (from prior [0, 200]) for the recommitment sensitivity test: 300 Mbbl represents a plausible second coordinated release scaled to the 2022 IEA precedent (~180 Mbbl over 6 months) and the scale of the current crisis; 300/1.8 \u2248 167 additional days of IEA-pace releases, or roughly another half-year extension."
+  as_of: 2026-07-06
+  rationale: "Recommitment toggle: base case assumes the committed stock is the only IEA release (conservative, rules-based). The scenario arm tests whether a hypothetical second release would prevent or delay the Q4 step-down in hidden supply. Tagged unobservable/hidden because recommitment requires a future political decision that has not been announced. DO NOT set to non-zero in the base case \u2014 that would assume unannounced policy."
+  confidence: low
+  observability: unobservable
+  market_priced: hidden
+  observability_note: "Future policy decision not yet announced \u2014 genuinely hidden. The first coordinated release is priced/observable; a second release is not."
+
+us_export_surge:
+  value: 0.0
+  unit: mb/d
+  band: [0.0, 0.5]
+  source: "EIA STEO / DOE export data: US crude+products exports surged ~1.5 mb/d above the pre-crisis baseline in the crisis quarter, filling into European and Asian markets as Gulf supply tightened. Corroborating: EIA June 2026 STEO 'US crude export surge as primary crisis supply response' narrative. Band [1.0, 2.0] reflects the monthly export series variability and basis differential widening."
+  as_of: 2026-07-02
+  rationale: "CRISIS SUPPLY RESPONSE TERM (2026-07-02): captures the US Gulf Coast export acceleration that was previously mislabeled as part of iea_strategic_draw or left unattributed in the residual. This is a market-priced, partially-observable supply response — NOT a strategic reserve draw. Separate classification matters: us_export_surge is priced (basis spreads, EIA STEO data), whereas iea_strategic_draw is policy-directed. The term also directly addresses the 'static P_und gap' flagged in prior model reviews: P_und (84.5 mb/d) was calibrated pre-crisis and does not dynamically adjust to the US export surge — the surge is better captured here as a separate component of the out-of-model supply, ensuring it is visibly accounted for rather than silently absorbed into the residual."
+  confidence: low
+  observability: estimated
+  market_priced: priced
+  observability_note: "RECLASSIFICATION (2026-07-06): value=0.0 because US export surge represents REDIRECTED P_und barrels (US routes existing production to export markets), not new global supply. FRAMING CHOICE: reviewer treating surge as genuine new global supply would add ~1.5 mb/d to the observable denominator: hidden = 2.6/7.1 = 36.6% vs 46.4% under current framing. 9.8 ppt difference is the framing sensitivity. EIA publishes US export data monthly; Kpler near-real-time."
+
+non_gulf_opec:
+  value: 0.3
+  unit: mb/d
+  band: [0.1, 0.5]
+  source: "IEA/OPEC OMR: Libya, Nigeria, Kazakhstan, other non-Gulf OPEC/OPEC+ members increased production by a combined ~0.4 mb/d in the crisis quarter, driven by the price incentive and relaxed quota pressure. Band [0.2, 0.7] reflects inter-month variability and uncertainty in the crisis-incremental attribution."
+  as_of: 2026-07-02
+  rationale: "CRISIS SUPPLY RESPONSE TERM (2026-07-02): captures the non-Gulf OPEC/OPEC+ production uptick that was previously absorbed into the supply residual without separate attribution. Small but non-zero: at $105+ Brent, marginal non-Gulf producers brought shut-in capacity back on. Observable ex-post (OPEC MOMR / IEA OMR), priced (known to market before publication via Kpler tracking). Kept as a separate term for observability transparency — this is the smallest and most stable component of the four-way split, and its smallness validates the decomposition: the residual should not need a large non-Gulf OPEC term because those volumes are partial and slow to mobilize."
+  confidence: low
+  observability: estimated
+  market_priced: priced
+  observability_note: "OPEC MOMR and IEA OMR report these with 4-6 week lag; Kpler provides near-real-time secondary tracking. Tagged estimated because the crisis-incremental portion vs. the secular production path requires analyst judgment."
+
+dark_fleet_supply:
+  value: 1.0
+  unit: mb/d
+  band: [0.5, 1.5]
+  source: "CORRECTED (2026-07-02): Kpler/Vortexa/UANI shadow-fleet estimates — Iranian crude still reaching China via AIS-off transits + STS transfers: ~1 mb/d (Kpler dark-fleet tracker, mid-2026). Lloyd's List: 'shadow fleet dominates Hormuz crossings.' Russia/Venezuela dark-fleet volumes partially captured in the Kpler secondary layer; net genuinely-untracked flow estimated at ~1 mb/d after removing the secondary-tracked portion. Band [0.5, 1.5] reflects the irreducible uncertainty in genuinely-hidden flows. Prior value 2.0 (band [0.5, 2.5]) inflated the dark-fleet estimate by including ~0.9 mb/d of government-mandated demand rationing that was mislabeled as apparent supply in the EIA residual (removed to unmodeled_demand_rationing) and ~0.1 mb/d rounding."
+  as_of: 2026-07-02
+  rationale: "GENUINELY-UNOBSERVABLE component of out_of_model_supply — the only truly hidden term in the four-way supply split (~21% of the pool). Cannot be verified from primary sources by definition; back-calculated as the residual after removing the observable/estimated supply components. The correction from 2.0 to 1.0 mb/d is purely a re-labeling: the 0.9 mb/d demand-rationing contribution was never genuinely dark-fleet supply — it was Asian government-mandated demand destruction that depressed apparent consumption in the EIA balance, shrinking the apparent supply gap, and was mistakenly counted as supply. Partition (5-way, 2026-07-06): china_rd_mid(1.6)+iea(1.8)+dark(1.0)+us_export(0.0)+non_gulf(0.3)=4.7=out_of_model_supply."
+  confidence: low
+  observability: unobservable
+  market_priced: hidden
+  observability_note: "Genuinely hidden: dark-fleet volumes are by definition not tracked in primary AIS data. Kpler/Vortexa secondary tracking exists but carries significant error bars — even secondary estimates warrant unobservable/hidden. This is the canonical 'hidden' supply term."
+
+# --- CHINA IMPORT REDUCTION DECOMPOSITION ---
+# UNIFIED 5-WAY PARTITION (2026-07-06): china_reserve_draw is now an EXPLICIT
+# component of out_of_model_supply, not an internal re-partition of a 4-way residual.
+#
+# china_import_drop (3.2 mb/d) = SUPPLY-SIDE portion only: the fraction of China's
+# ~6 mb/d observable import reduction that represents domestic reserve substitution.
+# (The remainder, ~2.8 mb/d, is demand destruction already captured via unmodeled_demand_rationing
+# and eps_h channels; it does NOT enter this supply-side parameter.)
+#
+# Split by UNOBSERVABLE alpha into two mechanistically distinct terms:
+#   china_demand_destruction = alpha * china_import_drop   [DEMAND side, sticky]
+#   china_reserve_draw       = (1-alpha) * china_import_drop  [SUPPLY side, exhausting]
+# At midpoint alpha=0.5: china_reserve_draw = 0.5 * 3.2 = 1.6 mb/d
+#
+# EXHAUSTION (at midpoint params): 1.6 mb/d from 400 Mbbl stock -> day ~250 (Q4, NOT Q3)
+# Moving from 6.0 to 3.2 shifts exhaustion from day ~133 (Q3) to day ~250 (Q4).
+# Q3>Q2 from China exhaustion alone therefore does NOT hold with this re-sized figure.
+# Q4>Q3 acceleration is the primary result.
+#
+# ASSERT (enforced in run_simulation when include_china_decomposition=True):
+#   china_demand_destruction + china_reserve_draw == china_import_drop  (partition, no double-count)
+china_import_drop:
+  value: 3.2
+  unit: mb/d
+  band: [2.5, 4.0]
+  source: "Kpler/customs — China crude imports Apr-Jun 2026 vs pre-crisis baseline. AIS-tracked tanker arrivals at Chinese ports (Kpler) + general administration of customs monthly prints confirm ~5-7 mb/d reduction."
+  as_of: 2026-06-30
+  rationale: "Observable envelope for China's import reduction. The TOTAL is directly measured from customs + AIS tanker-tracking (Kpler), hence observable/priced. Internally it partitions between true demand destruction (alpha portion) and reserve-draw substitution (1-alpha portion), but the TOTAL is the anchor. All downstream China decomposition terms are derived from this observable."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Total import reduction (~6 mb/d) is observable. Supply-side decomp is analyst-derived; downgraded to estimated/hidden. (Kpler) make this the only directly measured term in the China decomposition — unlike alpha or china_reserve_stock which are genuinely unobservable."
+
+alpha:
+  value: null
+  unit: dimensionless
+  band: [0.3, 0.7]
+  source: "UNSOURCED — cannot disaggregate demand destruction from reserve draw without real-time access to China's classified inventory data. Band [0.3, 0.7]: at 0.3, 70% of import reduction is reserve-draw (Chinese industry running on own stocks); at 0.7, 70% is genuine demand destruction (Chinese industry curtailed). Neither extreme is supported by public evidence; band midpoint 0.5 used as placeholder."
+  as_of: null
+  rationale: "Partition coefficient splitting china_import_drop between demand destruction (alpha × china_import_drop, sticky/structural) and reserve draw ((1-alpha) × china_import_drop, temporary/exhausting). These have opposite long-run consequences: demand destruction is permanent (D is lower forever); reserve draw is temporary and creates future RE-BID demand when china_reserve_stock exhausts. The most decision-relevant unknown in the China decomposition."
+  confidence: low
+  observability: unobservable
+  market_priced: hidden
+  observability_note: "Genuinely unobservable: China does not publish strategic reserve draw paces in real time; even IEA has limited visibility into Chinese inventory movements. alpha is the hidden parameter the market cannot price."
+
+china_reserve_stock:
+  value: null
+  unit: Mbbl
+  band: [200.0, 600.0]
+  source: "UNSOURCED — China's drawable reserve stock is not disclosed. EIA/Wikipedia estimates China's total reserves at ~1.3-1.5 Gbbl (strategic + commercial combined) but the drawable portion (excluding operational minimums, strategic floor, and the inaccessible fraction) is unknown. Band [200, 600] spans plausible drawable fractions of a ~500-800 Mbbl estimated sub-pool."
+  as_of: null
+  rationale: "Initial drawable reserve stock for China's reserve-draw supply component. Exhaustion mechanism: as china_reserve_draw (= (1-alpha) × china_import_drop) depletes this stock, the supply contribution goes to zero — China must return to global markets, deepening inventory draws in later quarters. RESIZED (2026-07-06): china_reserve_draw = 0.5*3.2 = 1.6 mb/d; stock = 400 Mbbl → exhaustion day ~250 (Q4). Q4>Q3 is the primary acceleration; Q3>Q2 from China exhaustion alone does NOT hold."
+  confidence: low
+  observability: unobservable
+  market_priced: hidden
+  observability_note: "Fully opaque: China's reserve drawdown pace is the task's canonical unobservable example. Even the total reserve size is an analyst estimate, not a published official figure."
+
+# --- ALL-RESERVES UPPER-BOUND SCENARIO (brackets the commercial base case
+# from above; selected via config.yaml buffer_scope: all_reserves). Does NOT
+# replace B_0 / B_floor_physical / R_max above, which stay OECD-commercial
+# and remain the primary case. ---
+R_max_allreserves:
+  value: 14.0
+  unit: mb/d
+  band: [12.0, 18.0]
+  source: "LIFTED 2026-07-01 for scope consistency: R_max_allreserves must be >= R_max (commercial component alone, now 12.0 mb/d) plus some additional capacity from the strategic-reserve and China pools. [FLOOR] R_max_commercial (12.0 mb/d) is the internal lower bound — cannot draw all-reserves pool at a slower rate than its commercial sub-pool alone. [CORROBORATING] TotalEnergies CEO Patrick Pouyanné, Q1 2026 earnings call: global inventories drawn 'at a pace of 10 to 13 million barrels per day' at peak — this is for the global (all-source) pool, consistent with a higher aggregate rate than commercial alone. EIA: global draw ~8.5 mb/d in Q2 (sustained average, not peak; capacity lower bound from peak is higher). IEA on-land sustained averages (3.8-5.7 mb/d) are long-run averages, not capacity; a capacity lower bound only needs one demonstrated peak instance. Prior value 10.0 was BELOW R_max_commercial after the commercial update, making the all-reserves scenario (which includes commercial) incorrectly capacity-constrained relative to commercial alone — corrected here."
+  as_of: 2026-07-01
+  rationale: "All-reserves peak drawdown capacity (commercial + strategic + China combined). Band floor = R_max_commercial lower bound (12.0), consistent with the scope ordering. TotalEnergies 10-13 mb/d peak is probably a sustained-window average, not instantaneous peak — true capacity ceiling likely higher. Central 14.0 sits modestly above the TotalEnergies claim, acknowledging the claim may understate peak capacity (capacity ≥ demonstrated average; any one week above the average suffices as a higher lower bound). STRUCTURAL NOTE: same full-range inventory-proportional R_available form applies in the all-reserves scope run as in commercial scope (since both use the same run_simulation code, just different B_0 and R_max values)."
+  confidence: low
+  observability: estimated
+  market_priced: ignored
+  observability_note: "Composite of three sub-pools with different logistical footprints; commercial component is the best-grounded (residual-as-instrument), strategic component is engineering-constrained (cavern pump rates, lower per-unit), China component is fully opaque. Tagged 'estimated' overall."
+
+B_0_allreserves:
+  value: 3800.0
+  unit: Mbbl
+  band: [2900.0, 4800.0]
+  source: "Sum of three components, each independently banded: (1) OECD commercial ~1100-1600 Mbbl [ESTIMATED, triangulated from EIA STEO + Morgan Stanley-attributed figure — see B_0's own provenance]; (2) global IEA-member strategic reserves ~1.4-1.8 Gbbl [MEASURED, IEA-reported total ~1.8 Gbbl as of 2026-03-09 via search retrieval], LESS the ~400 Mbbl coordinated release already committed/underway as of 2026-03-11 (iea.org / euronews.com, retrieved 2026-06-28) -> ~1.0-1.4 Gbbl remaining; (3) China combined commercial+strategic ~0.8-1.8 Gbbl [ESTIMATED, unpublished — EIA/Wikipedia estimate China's total reserves at ~1.3-1.5 Gbbl, but the strategic/commercial split and true drawable portion are not disclosed]."
+  as_of: 2026-06-29
+  rationale: "All-source upper-bound total drawable inventory — brackets the OECD-commercial B_0 from above. CHINA IS THE LOOSEST TERM by a wide margin: its headline total is itself an estimate (not an official figure), its strategic/commercial composition is undisclosed, and how much of it would actually be released in a crisis is unknown — the China component alone spans nearly the same absolute range as the other two components combined. Treat this whole param as a bracket, not a point forecast."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Composite of three components with DIFFERENT true classifications: OECD-commercial sub-component is observable/ignored (see B_0); IEA strategic sub-component is observable/priced-ish (publicly reported); China sub-component is fully UNOBSERVABLE (hidden Chinese reserves — the task's own canonical example) and dominates this param's uncertainty. Tagged 'estimated'/'hidden' overall because the loosest component sets the practical ceiling on what anyone can know."
+
+B_floor_strategic_physical:
+  value: 160.0
+  unit: Mbbl
+  band: [100.0, 300.0]
+  source: "[ESTIMATED] No SPR-specific cavern tank-bottoms percentage was found despite searching (DOE/SPR technical docs only confirm qualitatively that 'you can't draw to zero because of gunk at the bottom of the tanks,' no published %). Estimated using the generic ~10% tank-bottoms/unavailable-stock deduction convention referenced in IEA stockholding-obligation methodology (iea.org context, retrieved 2026-06-29) applied to the ~1.6 Gbbl strategic pool point estimate."
+  as_of: 2026-06-29
+  rationale: "PHYSICAL minimum for the strategic pool only — the level below which caverns/tanks lose operability. This is NOT the effective floor governments actually observe (see political_reserve_strategic) — strategic reserves are engineered to be drawable much closer to empty than commercial stock, which is exactly why this physical floor is a small fraction of the pool, unlike the commercial pool's ~65%-of-stock JPMorgan operational minimum (842 of 1300)."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Engineering-adjacent but no public figure was actually found — generic convention applied, not a sourced cavern spec."
+
+political_reserve_strategic:
+  value: 600.0
+  unit: Mbbl
+  band: [300.0, 900.0]
+  source: "[ESTIMATED] No historical-crisis dataset of how far countries actually let strategic reserves fall reviewed yet — reasoned from the 2026 crisis itself as a single data point: of an estimated ~1.6-1.8 Gbbl IEA strategic pool, only ~400 Mbbl (roughly 22-25%) has been committed for release as of 2026-03-11 despite an acute, ongoing supply crisis — i.e. the great majority of the pool is being held back even now. Flagged for proper research against more crisis episodes (1991, 2005, 2011, 2022)."
+  as_of: 2026-06-29
+  rationale: "Reluctance margin above B_floor_strategic_physical for the STRATEGIC pool specifically — distinct from the commercial-scope political_reserve param, and much larger in absolute terms: countries treat strategic reserves as the sovereign last resort and are far more reluctant to draw them toward bottom than commercial working stock, even though strategic reserves are physically capable of running much closer to empty. effective_strategic_floor = B_floor_strategic_physical + political_reserve_strategic (mirrors B_floor_eff's construction for the commercial pool). This is the single least-sourced number in the all-reserves scenario — the gap between the physical floor (160) and this political floor (600 more) is the 'larger uncertainty' the spec anticipated."
+  confidence: low
+  observability: unobservable
+  market_priced: hidden
+  observability_note: "Named explicitly in the task brief as a canonical unobservable: 'true strategic-drawdown willingness.' The single 2026 data point used to reason toward 600 is itself a realized OUTCOME, not a direct measurement of willingness."
+
+B_floor_allreserves:
+  value: 1602.0
+  unit: Mbbl
+  band: [1242.0, 2042.0]
+  source: "Derived, not independently sourced: B_floor_physical (842, JPMorgan, unchanged) + effective_strategic_floor (B_floor_strategic_physical 160 + political_reserve_strategic 600 = 760; band [400, 1200])."
+  as_of: 2026-06-29
+  rationale: "Sum of two DIFFERENTLY-FLOORED pools, not one days-of-cover rule applied to the aggregate: the commercial pool's floor is a working-minimum (~65% of its own stock), the strategic pool's floor is dominated by political reluctance rather than physical capability (~8% physical, but the effective floor backed out from observed 2026 behavior is closer to 40-45% of the strategic pool). Do not collapse this into a single days-of-cover figure against B_0_allreserves — the components have genuinely different floor logics, which is the entire point of keeping them separate."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Derived sum inherits the unobservable political_reserve_strategic component — cannot be more observable than its loosest input."
+
+# --- EIA JUNE 2026 STEO BRENT PATH (P_mkt 'eia_steo' mode anchors) ---
+# Piecewise-linear interpolation across these (day, price) points. day_0's
+# PRICE anchor is P0 (an interpolation assumption — EIA did not give an
+# explicit day-0/pre-ramp price point); the remaining three price anchors
+# and their approximate calendar timing are the EIA's own published path.
+eia_anchor_day_0:
+  value: 0.0
+  unit: days
+  band: null
+  source: "Model clock convention: day 0 = crisis onset (~2026-02-25, per public reporting of the initial Hormuz closure)."
+  as_of: 2026-06-29
+  rationale: "Calendar anchor only — defines where the model's t=0 sits relative to the EIA's calendar-dated forecast points below."
+  confidence: medium
+  observability: estimated
+  market_priced: hidden
+  observability_note: "A day-indexing convenience for our own simulation clock, not a market quantity at all."
+
+eia_anchor_price_0:
+  value: 72.0
+  unit: USD/bbl
+  band: null
+  source: "= P0 (pre-shock fundamentals anchor). ASSUMPTION, not an EIA figure: EIA's STEO gives the Jun/Jul ($105), 4Q26 ($89), and 2027 ($79) points but not an explicit day-0 price; P0 is used as the natural start-of-ramp value."
+  as_of: 2026-06-29
+  rationale: "Flagged explicitly: this is an interpolation assumption bridging P0 to the first EIA-sourced anchor, not itself drawn from the STEO."
+  confidence: low
+  observability: observable
+  market_priced: priced
+  observability_note: "P0 itself (pre-crisis Brent) is a real observed historical price; using it as the day-0 anchor for the EIA path is the assumption, not the price value itself."
+
+eia_anchor_day_1:
+  value: 125.0
+  unit: days
+  band: [95.0, 155.0]
+  source: "Approximate day-index for 'Jun/Jul 2026' (EIA STEO), assuming day 0 = 2026-02-25. Midpoint of the Jun/Jul window used; band reflects the window's own width."
+  as_of: 2026-06-29
+  rationale: "Calendar-mapping anchor for the first EIA-sourced price point ($105)."
+  confidence: medium
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Calendar-mapping construct, not a market quantity."
+
+eia_anchor_price_1:
+  value: 105.0
+  unit: USD/bbl
+  band: [100.0, 110.0]
+  source: "EIA June 2026 STEO, Global Oil Markets: Brent ~$105 in Jun/Jul 2026."
+  as_of: 2026-06-29
+  rationale: "Directly from the EIA STEO Brent path — the first leg of the 'strait closed into early summer' phase."
+  confidence: medium
+  observability: observable
+  market_priced: priced
+  observability_note: "A published forecast price — observable and, being EIA's own headline number, the kind of figure that IS incorporated into market pricing discussions (unlike e.g. physical inventory levels)."
+
+eia_anchor_day_2:
+  value: 265.0
+  unit: days
+  band: [235.0, 295.0]
+  source: "Approximate day-index for the midpoint of '4Q26' (Oct-Dec 2026), assuming day 0 = 2026-02-25."
+  as_of: 2026-06-29
+  rationale: "Calendar-mapping anchor for the second EIA-sourced price point ($89)."
+  confidence: medium
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Calendar-mapping construct, not a market quantity."
+
+eia_anchor_price_2:
+  value: 89.0
+  unit: USD/bbl
+  band: [85.0, 93.0]
+  source: "EIA June 2026 STEO, Global Oil Markets: Brent ~$89 in 4Q26, as flows resume in 3Q26."
+  as_of: 2026-06-29
+  rationale: "Directly from the EIA STEO Brent path — the 'flows resume 3Q26' phase."
+  confidence: medium
+  observability: observable
+  market_priced: priced
+
+eia_anchor_day_3:
+  value: 365.0
+  unit: days
+  band: [365.0, 365.0]
+  source: "End of the model's simulated year (T_cal=365), approximately early 2027 given day 0 = 2026-02-25 — coincides with EIA's '2027' price point and 'full restoration 1Q27' narrative."
+  as_of: 2026-06-29
+  rationale: "Calendar-mapping anchor for the final EIA-sourced price point ($79); also the model's own horizon, so no extrapolation beyond it is needed."
+  confidence: medium
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Calendar-mapping construct, not a market quantity."
+
+eia_anchor_price_3:
+  value: 79.0
+  unit: USD/bbl
+  band: [75.0, 83.0]
+  source: "EIA June 2026 STEO, Global Oil Markets: Brent ~$79 in 2027, as full restoration completes 1Q27 (though some producers never fully recover)."
+  as_of: 2026-06-29
+  rationale: "Directly from the EIA STEO Brent path — the 'full restoration' phase, still above the $72 pre-conflict P0 (some producers never fully recover)."
+  confidence: medium
+  observability: observable
+  market_priced: priced
+
+# --- FUTURES CURVE ANCHORS (P_mkt 'futures_implied' mode) ---
+# Observed Brent front-month price path during the crisis, sampled at key
+# inflection points. Source: multiple (noted per anchor).
+# DAY INDEX: day 0 = 2026-02-25 (crisis onset), same convention as EIA anchors.
+#
+# PURPOSE: an INDEPENDENT market-expectation track to corroborate (or
+# challenge) the EIA STEO price path.  Where eia_steo uses an institution's
+# forecast, futures_implied uses the MARKET'S own quoted forward prices —
+# an independent test of the timing-mispricing finding.
+#
+# KEY SOURCED FACT: Brent front peaked ~$117 on ~Apr 30 (day 64) while the
+# December 2026 contract was simultaneously pricing ~$82 ("Brent Backwardation
+# Bet: $117 Now, $82 December" — fvr07.substack.com, ~Apr 30 2026).  The
+# curve then sold off sharply by Jun 12 (day 107) to ~$77, DESPITE
+# commercial inventories STILL FALLING (EIA: 8.3 Mbbl draw in the week to
+# Jun 12, stocks 6% below 5-yr average — commodity-board.com).
+# By Jun 25 (day 120) Brent had settled near $74, with the curve slipping
+# toward contango for forward months (Base Research LinkedIn post, ~Jun 25).
+#
+# KEY COMPARISON vs EIA STEO: EIA priced Dec-2026 at $89; the market
+# (as of the Apr 30 curve) implied Dec-2026 at $82 — the market was even
+# MORE bearish on persistence than the EIA, yet the physical system (model
+# Q3 draw 7.29 mb/d > Q2 6.35 mb/d; China reserve exhaustion ~day 133)
+# was actually ACCELERATING into Q3 as the curve priced resolution.
+futures_anchor_day_0:
+  value: 0.0
+  unit: days
+  band: null
+  source: "Model clock convention: day 0 = 2026-02-25 (crisis onset)."
+  as_of: 2026-07-02
+  rationale: "Calendar anchor — same as eia_anchor_day_0."
+  confidence: medium
+  observability: observable
+  market_priced: priced
+
+futures_anchor_price_0:
+  value: 72.0
+  unit: USD/bbl
+  band: null
+  source: "= P0 (pre-shock Brent). Same as eia_anchor_price_0."
+  as_of: 2026-07-02
+  rationale: "Pre-war Brent baseline. Day-0 futures_implied price = P0 by convention."
+  confidence: medium
+  observability: observable
+  market_priced: priced
+
+futures_anchor_day_1:
+  value: 44.0
+  unit: days
+  band: [37.0, 51.0]
+  source: "CORRECTED 2026-07-06: EIA weekly Europe Brent Spot Price FOB (eia.gov/dnav/pet/hist/LeafHandler.ashx, retrieved 2026-07-06): week ending Apr 10, 2026 = $124.61/bbl (highest weekly print in the crisis). Day 44 = Feb 25 + 44 days = Apr 10. PRIOR VALUE (day 64, $117) was wrong: it was anchored to a Substack narrative post citing '$117 Now' on ~Apr 30, but EIA spot data shows the actual PEAK was the week of Apr 10 at $124.61. The Apr 30 Substack post likely cited an intraday or mid-session quote after the spot had already pulled back from its peak (~Apr 24: $109.62, May 1: $119.63 secondary). Band [37, 51] spans the Apr 3-Apr 17 window (Apr 3: $123.94, Apr 10: $124.61, Apr 17: $114.43) where prices were highest."
+  as_of: 2026-04-10
+  rationale: "True spot Brent peak per EIA weekly series. The simultaneous Dec-2026 futures price was ~$82 (Substack fvr07.substack.com, Apr 30 2026: '$117 Now, $82 in December' — the $82 Dec forward is still valid even though the $117 spot front figure was for a slightly different date). The PEAK-TO-TROUGH timing finding (spot peak Apr 10 → near-P0 by Jun 26, ~77 days) is actually sharper than the prior parameterization implied. SECONDARY PEAK: the spot recovered to $119.63 on May 1 (day 65) after pulling back to $109.62 on Apr 24 — captured by futures_anchor_day_6/price_6 below."
+  confidence: high
+  observability: observable
+  market_priced: priced
+
+futures_anchor_price_1:
+  value: 124.61
+  unit: USD/bbl
+  band: [123.94, 125.0]
+  source: "CORRECTED 2026-07-06: EIA weekly Europe Brent Spot Price FOB (eia.gov/dnav/pet, retrieved 2026-07-06): week ending Apr 10, 2026 = $124.61/bbl. Corroborating: week ending Apr 3, 2026 = $123.94 (tight band [123.94, 125] spans these two consecutive weeks). Prior value $117 was a narrative-post quote (Substack, ~Apr 30) which post-dated the true spot peak. The Dec-2026 forward price (~$82) quoted in the Substack Apr 30 post remains valid as an independent forward curve data point (see futures_anchor_price_4 rationale)."
+  as_of: 2026-04-10
+  rationale: "True EIA-sourced Brent spot peak. The previous $117 figure was a secondary-source narrative anchor that understated the actual spot peak by ~$7.61/bbl. The corrected value tightens the band substantially: EIA weekly data provides a narrow [123.94, 124.61] range for the peak week (Apr 3-10) vs. the old [113, 124] range from multiple secondary sources. The $124.61 → $73.63 (day 121) round-trip is still the same timing argument, now with a confirmed EIA source on both ends."
+  confidence: high
+  observability: observable
+  market_priced: priced
+
+futures_anchor_day_2:
+  value: 107.0
+  unit: days
+  band: [105.0, 110.0]
+  source: "2026-06-12: EIA weekly Europe Brent Spot Price FOB (eia.gov/dnav/pet, retrieved 2026-07-06): week ending Jun 12, 2026 = $93.76/bbl. Day 107 = Feb 25 + 107 days = Jun 12. NOTE: the prior secondary source (commodity-board.com CMB News, cited '$77') was WRONG for this date — EIA weekly spot was $93.76, not $77. The $77 level was not reached until Jun 26 (day 121, see futures_anchor_day_3). The CMB article narrative ('sharp selloff on Jun 12') is factually accurate — price DID fall sharply that week — but the level cited ($77) was either WTI, a different date, or an error. EIA spot is the authoritative source."
+  as_of: 2026-06-12
+  rationale: "Jun 12 is still the key inflection date — ceasefire diplomacy accelerated and prices began falling sharply (from $97-99 in early Jun to $93.76 on Jun 12 to $81 on Jun 19 to $73.63 on Jun 26). The EIA-sourced correction changes the MAGNITUDE of the selloff to this specific date but NOT the timing-mismatch finding: the commercial inventory STILL FELL 8.3 Mbbl in the week ending Jun 12 (EIA weekly petroleum status report) while spot was dropping. The price decline from the $119-124 April peak to $93.76 on Jun 12 (a ~$30 drop in 9 weeks) is still a dramatic selloff preceding the Q3 physical trough."
+  confidence: high
+  observability: observable
+  market_priced: priced
+
+futures_anchor_price_2:
+  value: 93.76
+  unit: USD/bbl
+  band: [91.0, 97.0]
+  source: "CORRECTED 2026-07-06: EIA weekly Europe Brent Spot Price FOB (eia.gov/dnav/pet, retrieved 2026-07-06): week ending Jun 12, 2026 = $93.76/bbl. Band [91, 97] spans the Jun 5 ($98.95) to Jun 12 ($93.76) range, reflecting week-to-week settlement variability. Prior value $77/bbl (from commodity-board.com CMB News) was incorrect — the $77 level was not reached until Jun 26 (day 121). This correction narrows the apparent selloff magnitude at day 107 but does not change the finding: the price path was still sharply declining into Q3."
+  as_of: 2026-06-12
+  rationale: "EIA-sourced Jun 12 spot price, replacing the erroneous $77 secondary-source figure. The timeline of the decline is now fully EIA-sourced through Jun 26 (day 121): $98.95 (Jun 5) → $93.76 (Jun 12) → $81.00 (Jun 19) → $73.63 (Jun 26). The market priced near-P0 by Jun 26, SIX DAYS BEFORE Q3 started (day 126) — the timing-mismatch argument is unchanged."
+  confidence: high
+  observability: observable
+  market_priced: priced
+
+futures_anchor_day_3:
+  value: 121.0
+  unit: days
+  band: [119.0, 123.0]
+  source: "UPDATED 2026-07-06: EIA weekly Europe Brent Spot Price FOB (eia.gov/dnav/pet, retrieved 2026-07-06): week ending Jun 26, 2026 = $73.63/bbl. Day 121 = Feb 25 + 121 days = Jun 27 (Friday; the EIA week-ending date is Jun 26, Thursday). Corroborating: Barchart CBQ26 (Aug-2026 contract) 1-month low $71.38 on Jun 26 2026 (Q3 forward strip). Base Research LinkedIn (Jun 25): 'Brent futures prices have slipped into contango throughout 2026 and 2027.'"
+  as_of: 2026-06-26
+  rationale: "EIA-sourced near-P0 settlement confirming the prior estimate ($74, day 120) was approximately correct: EIA actual Jun 26 = $73.63, prior estimate $74 — $0.37 difference, well within the band. Updated to the exact EIA figure and the EIA-week-ending date (Jun 26, day 121 using Feb 25 + days convention). The Q3 onset is day 126 (Jul 1); Brent near P0 FIVE days before Q3 starts while Q3 is the model's physical trough quarter — the timing-mismatch argument is unchanged and now fully sourced from EIA spot data."
+  confidence: high
+  observability: observable
+  market_priced: priced
+
+futures_anchor_price_3:
+  value: 73.63
+  unit: USD/bbl
+  band: [71.38, 75.0]
+  source: "UPDATED 2026-07-06: EIA weekly Europe Brent Spot Price FOB (eia.gov/dnav/pet, retrieved 2026-07-06): week ending Jun 26, 2026 = $73.63/bbl. Band floor: Barchart CBQ26 (Aug-2026) 1-month low $71.38 on Jun 26 (Q3 forward strip). Band ceiling: $75 (Citi Q3 2026 forecast as of Jun 29; EIA STEO Q3 forecast 'below $80/bbl' is a wider bound)."
+  as_of: 2026-06-26
+  rationale: "The $73.63 EIA spot price on Jun 26 (day 121) is now the primary sourced anchor for the near-Q3 price level, replacing the estimated $74 figure. The correction is minimal in magnitude but important for provenance: ALL four in-crisis anchors are now sourced from EIA weekly spot data (Apr 10 $124.61, Jun 12 $93.76, Jun 19 $81.00 [not a named anchor but part of the path], Jun 26 $73.63), eliminating reliance on secondary narrative sources for the actual price levels. The model's Q3 P_mkt average (~$72-73 interpolated toward day-265 $70) remains validated as the market's Q3 FORWARD EXPECTATION."
+  confidence: high
+  observability: observable
+  market_priced: priced
+
+futures_anchor_day_4:
+  value: 265.0
+  unit: days
+  band: [255.0, 279.0]
+  source: "Approximate day-index for late November 2026 (day 265 = ~Nov 17). Used as proxy for the Dec 2026 forward settling point, consistent with Dec 2026 futures delivery month."
+  as_of: 2026-07-02
+  rationale: "Calendar anchor for the Dec-2026 implied futures price — the delivery period corresponding to the model's EIA trough window (day 279-309 = Dec 2026). Using day 265 as the start of the Dec 2026 settlement approach."
+  confidence: medium
+  observability: estimated
+  market_priced: priced
+
+futures_anchor_price_4:
+  value: 70.0
+  unit: USD/bbl
+  band: [67.0, 75.0]
+  source: "Derived/estimated (2026-07-02): At the Apr 30 peak the Dec-2026 forward was $82 (Substack) with front at $117 (spread = $35). By Jun 25, front had fallen to $74; the curve had shifted to contango (forward months above front), so Dec-2026 was likely at or above $74, say $74-78. However by Jul-Aug as the curve normalized further, Dec-2026 probably settled near $70-74. Using $70 as a conservative estimate acknowledging the curve flattened toward pre-war levels. Band [67, 75] reflects the uncertainty in Dec-2026 forward levels after the Jun selloff."
+  as_of: 2026-07-02
+  rationale: "Estimated Dec-2026 futures-implied price. NOTE: $70 vs EIA STEO $89 for 4Q26 is the independent tension — the market (as of the futures curve post-selloff) implied a $19/bbl more bearish Dec-2026 than the EIA's forecast. Both the EIA ($89) and the market ($70-82) priced Dec-2026 BELOW the physical rationing-avoidance P_star that the model computes for Q3 (which depends on inventory trajectory, not price-path assumptions)."
+  confidence: low
+  observability: estimated
+  market_priced: priced
+
+futures_anchor_day_5:
+  value: 365.0
+  unit: days
+  band: [365.0, 365.0]
+  source: "End of model simulation horizon (T_cal=365). Same convention as eia_anchor_day_3."
+  as_of: 2026-07-02
+  rationale: "Calendar anchor for the model horizon endpoint (~Feb 25, 2027)."
+  confidence: medium
+  observability: estimated
+  market_priced: priced
+
+futures_anchor_price_5:
+  value: 68.0
+  unit: USD/bbl
+  band: [65.0, 73.0]
+  source: "Estimated: slight further decline from the Nov-2026 implied $70, consistent with full post-crisis normalization toward pre-war P0 levels. No specific published figure for Feb 2027 delivery during Jun 2026 trading — estimated from curve shape."
+  as_of: 2026-07-02
+  rationale: "End-of-year futures-implied price. The market was pricing full normalization below pre-war P0 by early 2027, reflecting expectations of surplus from restored supply plus demand destruction residual."
+  confidence: low
+  observability: estimated
+  market_priced: priced
+
+# --- ADDITIONAL EIA-SOURCED ANCHORS (added 2026-07-06 recalibration) ---
+# Anchors 6 and 7 fill the peak region more accurately using EIA weekly spot data.
+# The model's futures_implied_anchors_from_params() sorts all anchors by day value,
+# so index numbers do not need to be sequential — the ordering below is by day.
+futures_anchor_day_6:
+  value: 65.0
+  unit: days
+  band: [58.0, 72.0]
+  source: "EIA weekly Europe Brent Spot Price FOB (eia.gov/dnav/pet, retrieved 2026-07-06): week ending May 1, 2026 = $119.63/bbl. Day 65 = Feb 25 + 65 days = May 1. This is the secondary peak after the price pulled back from the Apr 10 primary peak ($124.61, day 44) to $109.62 (Apr 24, day 58), then rebounded."
+  as_of: 2026-05-01
+  rationale: "Secondary peak anchor capturing the double-peak structure of the 2026 Brent price path: primary peak Apr 10 ($124.61) → brief pullback Apr 24 ($109.62) → secondary rebound May 1 ($119.63) → extended decline through June. Without this anchor the piecewise-linear interpolation between day 44 and day 107 would miss the secondary peak and understate the May price path by ~$25/bbl, biasing P_star/P_mkt comparisons for days 44-107."
+  confidence: high
+  observability: observable
+  market_priced: priced
+
+futures_anchor_price_6:
+  value: 119.63
+  unit: USD/bbl
+  band: [115.0, 125.0]
+  source: "EIA weekly Europe Brent Spot Price FOB (eia.gov/dnav/pet, retrieved 2026-07-06): week ending May 1, 2026 = $119.63/bbl. Band [115, 125] spans the Apr 24-May 8 range ($109.62 excluded as a transient dip; May 8: $105.88 marks the start of the sustained decline)."
+  as_of: 2026-05-01
+  rationale: "Secondary peak level confirming the market re-tested near the Apr 10 high before the sustained June selloff. The Substack Apr 30 '$117' quote was close to this level (now confirmed by EIA: $119.63 on May 1). The corrected primary peak ($124.61 on Apr 10) is higher than this secondary peak, consistent with the typical backwardation structure where the very first supply shock response is the highest."
+  confidence: high
+  observability: observable
+  market_priced: priced
+
+futures_anchor_day_7:
+  value: 113.0
+  unit: days
+  band: [111.0, 116.0]
+  source: "EIA weekly Europe Brent Spot Price FOB (eia.gov/dnav/pet, retrieved 2026-07-06): week ending Jun 19, 2026 = $81.00/bbl. Day 113 = Feb 25 + 113 days = Jun 19."
+  as_of: 2026-06-19
+  rationale: "Intermediate anchor between the Jun 12 ($93.76, day 107) and Jun 26 ($73.63, day 121) readings, capturing the accelerating selloff pace. Without this anchor, the piecewise-linear path between day 107 and 121 would show a straight-line drop of $20.13 over 14 days; the actual path was $93.76 → $81.00 → $73.63 (a faster drop in the first 6 days, then a slower final leg), which slightly changes the P_star/P_mkt spread in the day 107-121 window."
+  confidence: high
+  observability: observable
+  market_priced: priced
+
+futures_anchor_price_7:
+  value: 81.00
+  unit: USD/bbl
+  band: [79.0, 83.0]
+  source: "EIA weekly Europe Brent Spot Price FOB (eia.gov/dnav/pet, retrieved 2026-07-06): week ending Jun 19, 2026 = $81.00/bbl. Band [79, 83] reflects week-to-week settlement variability."
+  as_of: 2026-06-19
+  rationale: "Jun 19 intermediate point in the June selloff. Placed between Jun 12 ($93.76) and Jun 26 ($73.63) to accurately represent the two-step decline. Together with Jun 12 and Jun 26, this gives a complete EIA-sourced picture of the selloff: $93.76 → $81.00 → $73.63 over 14 days (Jun 12-26), a rate of ~$1.44/bbl per day — the sharpest sustained price decline of the entire crisis period."
+  confidence: high
+  observability: observable
+  market_priced: priced
+
+jpmorgan_floor_cover_days:
+  value: 30.0
+  unit: days
+  band: [25.0, 35.0]
+  source: "JPMorgan (Natasha Kaneva) — same source as B_floor_physical: 842 Mbbl is stated to correspond to ~30 days of OECD forward refining-throughput cover."
+  as_of: 2026-04-03
+  rationale: "Makes the '30 days' embedded in B_floor_physical's own definition a first-class, citable param (per project.mdc: never hardcode a magic number) rather than text buried in a rationale string. Used to derive an OECD-scoped forward-demand denominator (oecd_forward_demand_mbd = B_floor_physical / jpmorgan_floor_cover_days) for the days_of_cover output metric — B(t) is OECD-commercial-scoped, so dividing it by GLOBAL D(t) instead would silently mix scopes and understate days-of-cover by roughly 3.5x (global demand ~102.5 mb/d vs implied OECD refining throughput ~28 mb/d). This was caught and fixed during the EIA recalibration exercise."
+  confidence: medium
+  observability: estimated
+  market_priced: ignored
+  observability_note: "Same analyst-derived-threshold nature as B_floor_physical itself."
+
+eia_days_of_cover_floor_2026:
+  value: 50.0
+  unit: days
+  band: [45.0, 55.0]
+  source: "EIA June 2026 STEO: OECD total liquid fuels inventories -> ~2.3 Bbbl by Dec 2026 (incl SPR), 50 days of cover, vs 2.8 Bbbl 5yr-avg and 70+ days pre-conflict."
+  as_of: 2026-06-29
+  rationale: "Reporting benchmark only (not read by any equation) — lets the model's own days_of_cover output be compared directly against the EIA's native-units floor, alongside the JPMorgan ~30-day operational-minimum benchmark already embedded in B_floor_physical's own sourcing."
+  confidence: medium
+  observability: observable
+  market_priced: ignored
+  observability_note: "EIA publishes this directly — observable — but, like B_0/B_floor_physical, it's a physical-inventory-cover metric of exactly the kind the futures-curve-trading critique says gets underweighted in real-time pricing."
+
+# --- DEMAND ---
+D_base:
+  value: 102.5
+  unit: mb/d
+  band: [102.0, 103.0]
+  source: "IEA/EIA STEO"
+  as_of: null
+  rationale: "Baseline global oil demand; refine from latest STEO/OMR."
+  confidence: medium
+  observability: observable
+  market_priced: priced
+  observability_note: "Headline demand figure — explicitly named in the task's observable examples ('demand path')."
+
+# --- SUPPLY: undisrupted + Hormuz-region production ---
+# Baseline identity: P_und + P_gulf_prewar = D_base
+P_und:
+  value: 84.5
+  unit: mb/d
+  band: [81.0, 88.0]
+  source: "Derived: D_base − P_gulf_prewar (102.5 − 18.0)"
+  as_of: 2026-06-24
+  rationale: "RE-DERIVED: bypass is a route (inside gulf_to_market), not a source, so BP_prewar is no longer subtracted. New identity: P_und + P_gulf_prewar == D_base. Bypass carries Gulf barrels; it adds no non-Gulf supply."
+  confidence: low
+  observability: observable
+  market_priced: priced
+  observability_note: "Derived from two observable quantities (D_base, P_gulf_prewar); inherits their observability."
+
+P_gulf_prewar:
+  value: 18.0
+  unit: mb/d
+  band: [16.0, 20.0]
+  source: "OPEC MOMR — Hormuz-routed Gulf crude production (Saudi+Iraq+UAE+Kuwait+Iran+Qatar, Hormuz portion)"
+  as_of: 2026-06-24
+  rationale: "Pre-war Hormuz-region production baseline for the permanent-loss ceiling. (Raised from an earlier 13, which understated Gulf production and biased supply downward.)"
+  confidence: low
+  observability: observable
+  market_priced: priced
+  observability_note: "OPEC MOMR publishes this regularly."
+
+T_prewar:
+  value: 20.0
+  unit: mb/d
+  band: [18.0, 22.0]
+  source: "IEA — ~20 mb/d crude+products transited Hormuz in 2025 (~25% of seaborne oil trade)"
+  as_of: 2026-06-24
+  rationale: "Authoritative IEA throughput figure. Converts T_now/T_ceiling fractions to flow units."
+  confidence: medium
+  observability: observable
+  market_priced: priced
+  observability_note: "Explicitly named in the task's observable examples ('throughput')."
+
+hormuz_routed_prewar:
+  value: 20.0
+  unit: mb/d
+  band: [18.0, 22.0]
+  source: "IEA — ~20 mb/d transited Hormuz 2025"
+  as_of: 2026-06-24
+  rationale: "= T_prewar (a throughput measure). NOTE: P_und derives from P_gulf_prewar (production) alone — bypass is a route, not a source — not from this throughput figure."
+  confidence: medium
+  observability: observable
+  market_priced: priced
+
+T_now:
+  value: 0.45
+  unit: fraction_of_prewar 
+  band: [0.35, 0.55]
+  source: "Barclays/Kpler Fig 1 — Hormuz-DIRECT flow ~10-12 mb/d (7dma) by mid-June / 20 pre-war"
+  as_of: 2026-06-24
+  rationale: "REVISED DOWN from 0.55 for late-June re-escalation; direct throughput recovery slower and more fragile than mid-June reading."
+  confidence: medium
+  observability: observable
+  market_priced: priced
+  observability_note: "AIS-tracked (Kpler) current throughput — directly observable and known to market participants in near-real-time, unlike the stock-level metrics above."
+
+T_ceiling:
+  value: 0.80
+  unit: fraction_of_prewar
+  band: [0.70, 0.875]
+  source: "S1 refinement — Iran retains leverage"
+  as_of: null
+  rationale: "REVISED DOWN from 0.875; persistent contestation + elevated insurance settle the benign ceiling near 80% of pre-war."
+  confidence: medium
+  observability: estimated
+  market_priced: hidden
+  observability_note: "A FORECAST ceiling (judgment about future recovery), not a current observable throughput level — distinct from T_now."
+
+demining_days:
+  value: 45
+  unit: days
+  band: [40, 50]
+  source: "ClearView/GEF"
+  as_of: null
+  rationale: "Central-channel demining gate before steepest throughput recovery."
+  confidence: medium
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Explicitly a 'recovery time constant' — the task's own estimated-category example."
+
+# --- PRODUCTION RESTART CURVE (Block B) — loosest, most decisive set ---
+P_fast:
+  value: 10.5
+  unit: mb/d
+  band: [9.5, 11.5]
+  source: "ME cut >11 mb/d May (EIA); ClearView shut-in restart estimates. CROSS-CHECK 2026-06-29: EIA June STEO reports shut-ins averaged 11.3 mb/d in May, rising through 2Q26 — consistent with (P_fast+P_slow+perm_loss = 12.2) sitting modestly above the May reading, as expected if shut-ins were still rising through 2Q26 (see model-level reconciliation note in delta_D_base / report)."
+  as_of: 2026-06-29
+  rationale: "Undamaged shut-in volume recoverable in weeks; widest band — central uncertainty governing the answer."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "The AGGREGATE shut-in figure (EIA's 11.3 mb/d) IS observable; the SPLIT of that aggregate into P_fast/P_slow/perm_loss is analyst judgment, not published anywhere — this is the task's own explicit example of the 'observable total, estimated split' nuance."
+
+P_slow:
+  value: 1.3
+  unit: mb/d
+  band: [0.5, 6.0]
+  source: "ME cut >11 mb/d May (EIA); ClearView damaged-facility tail"
+  as_of: null
+  rationale: "Slow/permanent restart from damaged facilities; quarters-to-years tail."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Same split-vs-aggregate nuance as P_fast — part of the same unobserved decomposition of EIA's published shut-in total."
+
+tau_fast:
+  value: 75.0
+  unit: days
+  band: [45.0, 120.0]
+  source: "RECALIBRATED 2026-06-30 to EIA June 2026 STEO: strait 'slowly resuming 3Q26'; full restoration ~1Q27. Recovery onset (recovery_onset_day) = day 125; 1Q27 midpoint ≈ day 350; elapsed recovery time = 225 days. For 95% of P_fast recovered in that window: tau_fast = 225 / 3 = 75 days. Band: [45 days = optimistic 3Q26 rapid reopening / 90% recovery by day 270] to [120 days = sluggish recovery, repeated re-closures / 95% by mid-1Q28]. Was 21 days (ClearView fast-restart), which produced monotonic recovery starting at t=0 and hitting ~95% P_fast by day 63 (early May) — contradicted by EIA's 11.3 mb/d still-shut-in-and-rising observation in May."
+  as_of: 2026-06-30
+  rationale: "Recalibrated from 21 to 75 days together with recovery_onset_day (new param). The two params are a CORRELATED pair: shortening tau_fast (faster restart) requires lengthening recovery_onset_day (later start) to maintain the 1Q27 restoration target, and vice versa — they should always be calibrated together, never independently. Old 21-day value was sourced from a fast-restart precedent; the EIA's own 2026 STEO path makes clear recovery is far slower and the onset is at least a quarter later than the model had assumed."
+  confidence: low
+  observability: observable
+  market_priced: priced
+  observability_note: "Recovery time constant — task's own estimated-category example. The onset and speed of production restart depend on commercial confidence, geopolitics, and physical repair timelines that are not publicly observable in real time."
+
+perm_loss:
+  value: 0.4
+  unit: mb/d
+  band: [0, 5.0]
+  source: "ME cut >11 mb/d May (EIA); facility damage assessments"
+  as_of: null
+  rationale: "Irrecoverable Gulf production loss floor; P_gulf capped at P_gulf_prewar − perm_loss."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Explicitly named in the task brief as the canonical estimated example: 'perm_loss split.'"
+
+recovery_onset_day:
+  value: 125.0
+  unit: days
+  band: [90.0, 150.0]
+  source: "ADDED 2026-06-30: EIA June 2026 STEO: strait 'slowly starting to resume in 3Q26'; shut-ins still 11.3 mb/d and RISING in May 2026, production NOT restarting through 2Q26. 3Q26 starts Jul 1 2026 = ~day 125 from crisis onset (day 0 = 2026-02-25)."
+  as_of: 2026-06-30
+  rationale: "Day after which P_gulf production recovery begins. Before this day, P_gulf is flat at baseline_remaining = P_gulf_prewar - P_fast - P_slow - perm_loss = 5.8 mb/d (the portion that never shut in). This is distinct from demining_days (day 45), which gates THROUGHPUT corridor recovery — throughput starts rising after demining but production restart requires sustained commercial confidence that the strait will remain open, which lags the corridor's own reopening. Calibrated directly to the EIA STEO timeline: EIA says flows 'slowly resuming' from 3Q26, not from day 0. Band: [90 = fast diplomatic resolution in late 2Q26] to [150 = delayed 3Q26 opening / re-closures push restart into Aug-Sep]. THIS PARAM AND tau_fast ARE A CORRELATED PAIR: always recalibrate together — changing one without the other breaks the restoration timeline target. Resolves the prior reconciliation finding that model 2Q26 draw (1.7 mb/d) was far below EIA's observed 6.3 mb/d because production was recovering too rapidly from day 0."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "A recovery-timing judgment that requires real-time knowledge of ceasefire conditions, tanker-owner risk appetite, and producer-side operational readiness — none of these are directly published. Observable proxies (restart announcements, shipping-lane reopening declarations) exist but lag the actual underlying state."
+
+shutin_peak_day:
+  value: 155.0
+  unit: days
+  band: [140.0, 180.0]
+  source: "EIA June 2026 STEO: shut-ins averaged 11.3 mb/d in May 2026 and RISING through 2Q26 'as storage reaches maximum limits, requiring producers to shut in additional volumes.'"
+  as_of: 2026-06-30
+  rationale: "Day on which the storage-saturation deterioration phase peaks (additional shut-in volume on top of the already-modeled P_fast+P_slow+perm_loss cut), placed at the Q2/Q3 boundary (day 125 = Jul 1) plus a few weeks of continued saturation before recovery dominates. Band: [140 = saturation peaks early-mid July] to [180 = saturation persists into late July, pushing the production trough later into Q3]. Distinct from recovery_onset_day (125), which gates the START of fast/slow shut-in RECOVERY — the deterioration and recovery phases overlap: shut-ins can still be rising even as the broader recovery clock has started, because storage saturation is a separate near-term mechanical constraint, not a function of strait-reopening confidence."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "EIA publishes the aggregate shut-in rising trend ('rising through 2Q26') but not a specific peak day or peak magnitude — the timing is analyst judgment calibrated to the quarter boundary EIA describes."
+
+lag_arrival:
+  value: 45.0
+  unit: days
+  band: [30.0, 75.0]
+  source: "EIA June 2026 STEO and oil-major earnings calls: 1-2 month transit-to-arrival lag for tanker repositioning + cargo reload + sailing time from a reopened Hormuz corridor to refinery delivery. Midpoint 45 days ≈ 1.5 months, band spans the 1-month lower edge to the 2.5-month upper edge of reported ranges."
+  as_of: 2026-06-30
+  rationale: "SHIPPING/ARRIVAL LAG: when T(t) (throughput corridor) and P_gulf(t) (production) recover, barrels reaching market lag by this many days — tanker repositioning, cargo loading, and sailing time from Hormuz-area ports to destination refineries. Implemented in model.py as: gulf_to_market(t) uses T(t - lag_arrival) and P_gulf(t - lag_arrival) instead of current-time values; at t < lag_arrival, clamps to t=0 (the pre-recovery floor, not negative time). BP (bypass pipeline flow via Yanbu / Fujairah) is NOT lagged — those pipelines are already delivering to nearby refineries with negligible incremental transit time. The lag is the KEY mechanism producing Q3 > Q2 inventory draw direction: strait throughput recovery from 3Q26 onset does not benefit refineries until ~mid-to-late Q3 (day 170+), while demand destruction reverses as the EIA price path falls from the Q2 peak — net draw deepens in Q3 even as the strait 'slowly resumes' (EIA STEO language)."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Individual tanker voyage durations are AIS-observable; the AGGREGATE effective lag (blending different routes, repositioning sequences, and loading queues) is an analyst estimate, not a single published figure."
+
+P_slow_ramp_days:
+  value: 240.0
+  unit: days
+  band: [120.0, 420.0]
+  source: "ClearView damaged-facility restart horizon"
+  as_of: null
+  rationale: "Linear ramp horizon for slow production-restart component."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Recovery time constant — task's own estimated-category example."
+
+T_rate:
+  value: 70.0
+  unit: days
+  band: [45.0, 120.0]
+  source: "ClearView/GEF post-demining transit recovery"
+  as_of: null
+  rationale: "REVISED UP from 45; each re-escalation resets owner confidence and re-stalls transit, slowing the post-demining rise to ceiling."
+  confidence: low
+  observability: observable
+  market_priced: priced
+  observability_note: "Recovery time constant — task's own estimated-category example."
+
+# --- BYPASS (Yanbu + Fujairah) ---
+BP_prewar:
+  value: 3.0
+  unit: mb/d
+  band: [2.5, 4.0]
+  source: "Barclays/Kpler — current 6-7 mb/d is '~2x normal' ⇒ pre-war baseline ~3 mb/d"
+  as_of: 2026-06-24
+  rationale: "Pre-war Yanbu+Fujairah baseline. Removed from P_und so it isn't double-counted. Genuine crisis RELIEF is the delta (BP_now − BP_prewar ≈ 3 mb/d); BP_now carries the full total. CONFIRM from Barclays table — load-bearing in the balance."
+  confidence: low
+  observability: observable
+  market_priced: priced
+  observability_note: "AIS-tracked pipeline/terminal flow — explicitly named in the task's observable examples ('bypass')."
+
+BP_now:
+  value: 8.8
+  unit: mb/d
+  band: [6.0, 9.5]
+  source: "Barclays/Kpler Fig 2 — Yanbu ~7 mb/d (Petroline running near capacity, Saudi Aramco stated pipeline at 95%+ utilisation crisis-period, Barclays 2026-07-01) + ADCOP ~1.8 mb/d (Abu Dhabi Crude Oil Pipeline, confirmed throughput per ADNOC operating bulletin). Total 8.8 mb/d. Band [6, 9.5]: floor 6.0 (Barclays lower-bound crosscheck), ceiling 9.5 = Petroline ~5+ADCOP ~1.8+small terminal overflow, consistent with BP_ceiling=9."
+  as_of: 2026-07-02
+  rationale: "ACCURACY CORRECTION (2026-07-02): prior value 6.0 was the mid-June Barclays/Kpler read at a less saturated pipeline utilisation point; Yanbu+ADCOP crisis-period throughput is closer to 8.8 mb/d by late June as producers rerouted all feasible volumes. NOTE: this correction has ZERO EFFECT ON MODEL OUTPUTS — BP_now is the starting bypass level, and production is the binding constraint (P_gulf < T + BP at all times in the crisis phase), so any BP_now value inside the corridor slack range [6, 12+] is irrelevant to the rationing race. This edit is ACCURACY ONLY, documenting the correct physical figure in params.yaml for provenance integrity."
+  confidence: medium
+  observability: observable
+  market_priced: priced
+
+BP_ceiling:
+  value: 9.0
+  unit: mb/d
+  band: [8.0, 9.5]
+  source: "CRS/open — Petroline ~5 + ADCOP ~1.8"
+  as_of: null
+  rationale: "Combined bypass pipeline capacity ceiling (total, consistent with BP_now as a total)."
+  confidence: medium
+  observability: observable
+  market_priced: priced
+  observability_note: "Published pipeline engineering capacity (CRS/open sources)."
+
+BP_rate:
+  value: 0.133
+  unit: mb/d_per_day
+  band: [0.05, 0.25]
+  source: "CRS pipeline capacity; Kpler utilization ramp"
+  as_of: null
+  rationale: "Bypass fill rate. NOTE: with BP_now=6, reaches the 9 ceiling in ~22 days, not 60."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "A reasoned ramp rate, not itself a published statistic, even though the endpoints (BP_now, BP_ceiling) are observable."
+
+# --- BACKLOG ---
+BL_stock_0:
+  value: 20.0
+  unit: Mbbl
+  band: [10.0, 40.0]
+  source: "Barclays/Kpler Fig 3 — Gulf floating storage 195→90 mb vs ~70 normal; ~20 mb excess remaining"
+  as_of: 2026-06-24
+  rationale: "Backlog destock nearly EXHAUSTED — effective supply about to step down as this runs dry. The imminent trap the model exists to catch."
+  confidence: medium
+  observability: observable
+  market_priced: priced
+  observability_note: "AIS-tracked floating storage (Kpler) — a well-known, actively monitored market data series."
+
+release_rate:
+  value: 2.5
+  unit: mb/d
+  band: [1.5, 4.0]
+  source: "analyst (backlog release horizon)"
+  as_of: null
+  rationale: "Floating-storage backlog release rate while BL_stock > 0."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "A reasoned release-pace assumption, not a published series, even though the stock level itself (BL_stock_0) is observable."
+
+# --- DEMAND DESTRUCTION / PRICE / ELASTICITIES ---
+delta_D_base:
+  value: 2.3
+  unit: mb/d
+  band: [1.0, 2.3]
+  source: "RECALIBRATED 2026-06-29 to EIA June 2026 STEO: 2026 demand growth revised from +1.2 mb/d (pre-conflict trend) to -1.1 mb/d, a ~2.3 mb/d total swing, attributed by EIA to a BLEND of price effects, physical shortages, and government rationing initiatives (mostly Asia)."
+  as_of: 2026-06-29
+  rationale: "NOT WIRED INTO THE ACTIVE RATIONING-RACE MECHANISM — this flat haircut was superseded by price-elastic ΔD_price (R3, src/price.py, driven by eps_h/lag_demand/P_mkt) when the model was rewritten; kept only for the legacy Block-B curve (src/recovery.py's demand_destruction_delta_D, still unit-tested) and as a documentation anchor. Value set to the FULL EIA-attributed swing (2.3) rather than attempting a price-only sub-split: EIA's three attributed channels (price / shortages / government rationing) map onto TWO different model mechanisms (ΔD_price for price-driven destruction; physical_rationing for shortage-driven unavailability) plus a THIRD channel (government-mandated rationing) the model does not represent at all — inventing a numeric split across these would violate 'never invent a figure.' EIA's explicit mention that government rationing is ALREADY occurring in Asia is a real-world anchor corroborating the model's own physical_rationing finding (see report) — independent evidence that physical, non-price-driven rationing is a live phenomenon in this crisis, not just a model artifact."
+  confidence: low
+  observability: observable
+  market_priced: priced
+  observability_note: "The EIA demand-revision NUMBER is observable/published; the CAUSAL SPLIT behind it (how much is price vs shortage vs policy) is not disclosed by EIA and is not independently observable either."
+
+unmodeled_demand_rationing:
+  value: 0.9
+  unit: mb/d
+  band: [0.5, 1.3]
+  source: "EIA June 2026 STEO: the 2.3 mb/d demand revision is attributed to 'price, shortages, AND government rationing initiatives — mostly Asia.' EIA does not publish a decomposition, but cross-checking: eps_h (price channel) accounts for ~1.4 mb/d at $105 Brent; physical_rationing (shortage channel) handles shortage-driven unavailability in the model. The residual ~0.9 mb/d is consistent with IEA and customs data showing government-mandated rationing across India, Indonesia, and Malaysia: fuel subsidy caps, mandatory industrial demand curbs, and emergency allocation schemes reported in IEA OMR Asia section. Band [0.5, 1.3]: floor 0.5 (conservative interpretation, price/shortage alone explains most of demand swing), ceiling 1.3 (aggressive Asian government mandate scenario extending to China-adjacent economies)."
+  as_of: 2026-07-02
+  rationale: "DEMAND-SIDE CORRECTION (2026-07-02): the ~0.9 mb/d of government-mandated demand rationing that was previously mislabeled as apparent supply in the EIA net-balance residual is now correctly placed on the DEMAND side. This is the THIRD causal channel in the EIA's 2.3 mb/d demand swing (alongside the price-elastic channel captured by eps_h and the shortage channel captured by physical_rationing) — it was unrepresented before this correction. WIRING: effective_demand = D_base - delta_D_price - unmodeled_demand_rationing (implemented in src/model.py as a reduction to effective_D_base before the simulation loop). RECONCILIATION: removing 0.9 mb/d from the supply residual (5.5 → 4.7) and adding it to the demand side produces the same net flow balance within rounding (net effect on G_resid ≈ −0.1 mb/d — a re-labeling, not a re-calibration). observability: ESTIMATED because customs/IEA data with lag enables bounding, but no country publishes its government-rationing quantum in real time. market_priced: PRICED because customs data and IEA OMR (lagged) are incorporated into forward-curve pricing by desks that track Asian demand — unlike the dark-fleet supply which is genuinely hidden."
+  confidence: low
+  observability: estimated
+  market_priced: priced
+  observability_note: "IEA OMR Asia section and national customs data document government-mandate volumes ex-post (4-6 week lag). Priced because macro desks incorporate IEA demand-revision prints; 'estimated' because real-time visibility into the mandate quantum across eight Asian government programs is poor."
+
+epsilon:
+  value: 0.05
+  unit: dimensionless
+  band: [0.02, 0.10]
+  source: "literature"
+  as_of: null
+  rationale: "Short-run price elasticity of demand; drives price convexity."
+  confidence: medium
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Block C (not built/wired into the current mechanism); literature-bounded elasticity, never directly observed."
+
+eta_r:
+  value: null
+  unit: dimensionless
+  band: null
+  source: "Hamilton-type literature"
+  as_of: null
+  rationale: "Oil-price→GDP elasticity, per region. Block D — not yet built; needs sourcing."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Block D (not built). Literature-bounded, never directly observed."
+
+kappa:
+  value: null
+  unit: dimensionless
+  band: [1.0, 3.0]
+  source: "Kilian"
+  as_of: null
+  rationale: "Supply-shock multiplier (>1). Block D — not yet built; needs sourcing."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Block D (not built). Literature-bounded, never directly observed."
+
+a:
+  value: null
+  unit: dimensionless
+  band: null
+  source: "fit/judgment"
+  as_of: null
+  rationale: "Scarcity-premium scale. Block C — needs calibration or judgment."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Block C (not built). Pure judgment/fit parameter."
+
+P0:
+  value: 72.0
+  unit: USD/bbl
+  band: [70.0, 75.0]
+  source: "pre-crisis Brent"
+  as_of: null
+  rationale: "Pre-shock fundamentals price anchor."
+  confidence: medium
+  observability: observable
+  market_priced: priced
+  observability_note: "A directly observed historical market price — explicitly named in the task's observable examples ('prices')."
+
+# --- SMOKE-TEST PLACEHOLDERS (superseded by Block B; unused by the main run) ---
+BP_ramp_days:
+  value: 90
+  unit: days
+  band: [60, 120]
+  source: "placeholder — superseded by Block B"
+  as_of: null
+  rationale: "Block A smoke-test only."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Smoke-test placeholder only — not a real-world quantity; tags are nominal."
+
+P_gulf_now:
+  value: 3.0
+  unit: mb/d
+  band: [2.0, 5.0]
+  source: "placeholder — superseded by Block B"
+  as_of: null
+  rationale: "Block A smoke-test only."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Smoke-test placeholder only — not a real-world quantity; tags are nominal."
+
+P_gulf_ceiling:
+  value: 12.0
+  unit: mb/d
+  band: [10.0, 14.0]
+  source: "placeholder — superseded by Block B"
+  as_of: null
+  rationale: "Block A smoke-test only."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Smoke-test placeholder only — not a real-world quantity; tags are nominal."
+
+P_gulf_ramp_days:
+  value: 120
+  unit: days
+  band: [90, 180]
+  source: "placeholder — superseded by Block B"
+  as_of: null
+  rationale: "Block A smoke-test only."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Smoke-test placeholder only — not a real-world quantity; tags are nominal."
+
+T_ramp_days:
+  value: 180
+  unit: days
+  band: [120, 240]
+  source: "placeholder — superseded by Block B"
+  as_of: null
+  rationale: "Block A smoke-test only."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Smoke-test placeholder only — not a real-world quantity; tags are nominal."

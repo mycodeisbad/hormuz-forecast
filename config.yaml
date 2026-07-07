@@ -1,0 +1,16 @@
+T_cal: 365
+dt: 1
+seed: 42
+scenario: benign
+# Rationing-race mechanism (specs/hormuz-rationing-race-spec.md):
+p_mkt_mode: eia_steo     # P_mkt(t) pluggable input: sanguine | converge | fundamentals | exogenous | eia_steo
+                         # eia_steo = EIA June 2026 STEO Brent path ($105 Jun/Jul -> $89 4Q26 -> $79 2027),
+                         # piecewise-interpolated from params.yaml's eia_anchor_day_*/eia_anchor_price_*.
+r_available_shape: linear  # R5 taper shape: linear | step | convex (robustness-checked, see validation/robustness.py)
+lag_form: linear          # R3 demand-adjustment response form: linear | exponential (robustness-checked)
+buffer_scope: commercial # B(t) scope: commercial (primary case, OECD-commercial only) | all_reserves (upper-bound bracket, adds strategic+China)
+include_hidden_supply: false # toggle: when true, effective supply S(t) += out_of_model_supply (params.yaml),
+                              # so the commercial buffer draws at the EIA NET-GLOBAL rate instead of the
+                              # commercial-alone rate. Default off (commercial-alone stress case). See
+                              # validation/eia_reconciliation.py for the scope-reconciliation run that
+                              # compares both settings against the EIA Q2/Q3 targets and the Dec trough.

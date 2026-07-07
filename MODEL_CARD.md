@@ -444,23 +444,32 @@ residual (within ±0.2 tolerance). FOUR-WAY supply split sums exactly to out_of_
 Both asserts GREEN.
 
 **Trough dynamics** (test: `test_commercial_buffer_trough_dynamics_validation`): **RED —
-partially resolved with mechanism.** Cape routing supply pulse (Block B extension,
-290 Mbbl over Q3, `include_cape_routing=True`) resolves the Q3 magnitude miss
-(June vintage: Q3 = 2.23 mb/d vs EIA 2.2, +0.03 mb/d) but does NOT close the trough
-gap (trough 1,021 Mbbl with Cape, vs EIA 1,300–1,400; gap persists at ~279 Mbbl).
+open structural limitation (trough gap not closed).** Cape routing supply pulse
+(`include_cape_routing=True`) was updated to the independently-sourced Kpler volume
+(93 Mbbl non-Iranian stranded crude; 165 Mbbl including Iranian cargoes, Kpler June 17,
+2026). The prior 290 Mbbl was circular (sized from the June-vintage Q3 miss). Results:
 
-Why the trough gap persists despite Cape supply: by the time Cape barrels arrive
-(day 125+, Q3), the OECD commercial buffer is already rate-limited. R_available ≈
-0.6–2 mb/d at Q3 buffer levels (B ≈ 1,000–1,100 Mbbl), well below the 3.2 mb/d Cape
-supply. When R_available < G_resid, Cape reduces PHYSICAL RATIONING but not buffer
-draw. The trough gap requires supply arriving in Q1–Q2 when R_available is still high
-(7 mb/d at full buffer), not Q3 when the mechanism is already rate-constrained.
+- **July vintage (OOM=6.18) + 165 Mbbl Kpler**: Q3 G_resid = 2.11 mb/d vs EIA 2.2
+  (−0.09 mb/d — RECONCILES). This is the vintage that reconciles.
+- **June vintage (OOM=4.7) + 165 Mbbl Kpler**: Q3 = 3.52 mb/d (miss +1.32 — does NOT
+  reconcile). June vintage needs ~290 Mbbl to reconcile Q3, but 290 was circular.
+- **Q3 grade corrected**: July overcorrection (−1.38) was the real grade from the July
+  vintage. The June 'exact match' was a tautology. June vintage cannot be reconciled
+  with a physically-sourced Cape volume.
+- **Trough gap persists regardless**: MC with July vintage + Cape [160, 380] band,
+  N=1000: p5–p95 trough = [857, 1150] Mbbl. Only 1.1% of draws reach ≥1300 Mbbl.
+  Even the maximum Kpler volume (165 Mbbl) adds only ~20 Mbbl to the trough (rate-limited).
 
-Leading hypotheses for the remaining ~280 Mbbl trough gap: (a) additional Q1–Q2
-supply not captured (front-loaded IEA releases, additional non-Gulf OPEC uplift,
-US SPR releases not in OOM decomposition); (b) B_0 slightly understated (EIA may
-imply a pre-crisis commercial level above 1,800 Mbbl). Do NOT tune central params.
-Test is intentionally kept RED; Cape routing resolves Q3 direction but not the trough.
+Rate-limited buffer mechanism (new finding, 2026-07-07): late supply (Q3+) cannot
+refill a rate-limited buffer. At Q3 buffer levels (~1,000 Mbbl), R_available ≈
+0.7 mb/d regardless of G_resid or Cape supply. Cape routing reduces physical
+rationing but the buffer draw = covered = R_available ≈ 0.7, unchanged. Troughs
+are determined by Q1–Q2 supply timing and total volume, NOT by Q3 supply. The
+trough gap requires a front-loaded Q1–Q2 supply term, not a Q3 pulse.
+
+Leading hypotheses: (a) additional Q1–Q2 supply (US SPR releases, non-Gulf OPEC
+uplift not in OOM decomposition); (b) B_0 understated (EIA may imply pre-crisis
+commercial stocks > 1,800 Mbbl). Do NOT tune central params.
 
 **Robustness** (`validation/robustness.py`): rationing-onset date stable across
 taper shapes (linear/step/convex) at fixed cushion. Documented.
@@ -469,11 +478,12 @@ taper shapes (linear/step/convex) at fixed cushion. Documented.
 
 ## Pending Items
 
-1. **Trough gap partially resolved with mechanism:** Cape routing supply pulse (290 Mbbl,
-   Q3 days 125–215) closes the Q3 magnitude miss in June vintage (model Q3 = 2.23 vs
-   EIA 2.2 mb/d, +0.03 miss). Trough gap NOT closed (1,021 vs EIA 1,300–1,400) because
-   the buffer is rate-limited when Cape arrives. Remaining gap (~279 Mbbl) requires
-   a Q1–Q2 supply term or a higher B_0. See `cape_routing_flow()` in `src/recovery.py`.
+1. **Trough gap — open structural limitation:** Cape routing updated to Kpler-sourced
+   93 Mbbl (non-Iranian) / 165 Mbbl (total). July vintage + 165 Mbbl reconciles Q3
+   (2.11 vs EIA 2.2). Trough gap NOT closed by Cape: MC [160-380 Mbbl], N=1000,
+   p5–p95 trough [857, 1150] Mbbl — only 1.1% reach ≥1,300. Rate-limited mechanism
+   confirmed: Q3 supply cannot improve trough because buffer is already rate-limited
+   (R_available ≈ 0.7 mb/d) at Q3 levels. See `cape_routing_flow()` in `src/recovery.py`.
 2. **China alpha sourcing**: `alpha` (demand/reserve split) is the model's highest-leverage
    unobservable. Sources to pursue: IEA OMR China section, CNPC internal estimates via
    Reuters, satellite thermal readings of Chinese tank-farm fill levels.

@@ -1010,16 +1010,16 @@ BL_stock_0:
 # Tagged observable/priced: tanker tracking can identify Cape-rerouted ships.
 # NOT double-counted with OOM, BL_stock, or gulf_to_market — see src/recovery.py.
 cape_routing_mbbl:
-  value: 290.0
+  value: 93.0
   unit: Mbbl
-  band: [200.0, 380.0]
-  source: "DERIVED 2026-07-07: sized from the convergence of two independent gaps: (1) model Q3 magnitude miss vs June-vintage EIA (5.35 vs 2.2 mb/d = 3.15 mb/d × 92 days = 290 Mbbl), and (2) trough gap (model ~1,001 Mbbl vs EIA 1,300-1,400 Mbbl, delta ~290 Mbbl). Band [200, 380] spans Kpler-trackable Cape-rerouting uncertainty. Corroborating: July STEO stranded-tanker language; Gulf loading ~5.8 mb/d during crisis window × 90 days × ~55% Cape fraction ≈ 290 Mbbl."
-  as_of: 2026-07-07
-  rationale: "Central 290 Mbbl = crisis-window (days 35-125 = 90 days) × avg Gulf-route production (5.8 mb/d) × Cape fraction (~55%). The same volume independently closes both the Q3 miss and the trough gap in the June vintage, providing independent triangulation. In the July vintage (OOM=6.18, Q3=3.94), 290 Mbbl overcorrects Q3 (3.94-3.22=0.72 vs EIA 2.2) while closing the trough gap (1,070+290=1,360 Mbbl, within [1,300,1,400]). The tension is reported honestly: see MODEL_CARD trough-gap disclosure."
+  band: [75.0, 165.0]
+  source: "INDEPENDENTLY SOURCED 2026-07-07 from Kpler (Muyu Xu, Senior Crude Oil Analyst), 'Returning Persian Gulf barrels risk a short-term supply glut', June 17, 2026: '93 mb of stranded non-Iranian crude' (Saudi 42.5 + UAE 18.4 + Iraq 15 + others) on water inside the Persian Gulf at time of partial reopening. Upper bound 165 mb: includes 72 mb of Iranian cargoes west of Chabahar (Kpler same source). PRIOR VALUE 290 mb was CIRCULAR: sized from the June-vintage Q3 miss, not from physical measurement. Kpler figure is independently published. Band [75, 165] reflects: floor=non-Iranian lower estimate, ceiling=total including Iranian."
+  as_of: 2026-06-17
+  rationale: "Central 93 Mbbl = Kpler's directly measured non-Iranian stranded crude inside the Gulf. At 165 Mbbl (non-Iranian + Iranian), the JULY VINTAGE reconciles: Q3 = 3.94 - 165/90 = 3.94 - 1.83 = 2.11 mb/d vs EIA July 2.2 mb/d (miss -0.09, essentially zero). June vintage does NOT reconcile at 165 mb (3.52 vs 2.2). MECHANISM NOTE: these barrels are stranded INSIDE the Gulf (not Cape-routed); they were released when Hormuz partially reopened in June/July 2026 and arrive at destinations with a ~45-day lag (arriving in Q3). The 'cape_routing_flow' term in the code models this correctly as a Q3 supply pulse regardless of the specific route. PRIOR 290 mb WAS CIRCULAR — the exact match to June vintage is a tautology (290 = June miss × 92 days), not an independent confirmation. The Kpler 93-165 mb is the honest sourced range."
   confidence: low
   observability: estimated
   market_priced: priced
-  observability_note: "The EXISTENCE of Cape-rerouting is observable (Kpler can track individual ship routes). The TOTAL VOLUME requires integrating across all rerouted ships over the crisis window — an analytical exercise, not a published series. Tagged estimated/priced: market can observe the tanker flows; total volume is analyst-estimated."
+  observability_note: "KPLER SOURCE (June 17, 2026): crude oil on water in Persian Gulf by origin — a directly tracked Kpler metric from AIS data. The non-Iranian 93 mb is observable/sourced; the Iranian 72 mb estimate carries higher uncertainty (AIS-dark Iranian vessels). Total [75-165] band reflects this two-tier uncertainty."
 
 cape_arrival_start_day:
   value: 125.0

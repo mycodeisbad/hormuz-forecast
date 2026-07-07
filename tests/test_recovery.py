@@ -13,7 +13,9 @@ from src.buffer import PLACEHOLDER_REQUIRED, load_params
 from src.model import SIMULATION_REQUIRED, _load_raw_params, _resolve_placeholders, run_simulation, load_config
 from src.recovery import (
     BLOCK_B_REQUIRED,
+    CAPE_ROUTING_REQUIRED,
     bypass_BP,
+    cape_routing_flow,
     demand_destruction_delta_D,
     production_P_gulf,
     production_ceiling_mb_d,
@@ -180,4 +182,106 @@ def test_shut_in_decomposition_within_peak_band(params: dict[str, float]) -> Non
     assert 11.0 <= shut_in_total <= 14.0, (
         f"Shut-in decomposition out of band: P_fast+P_slow+perm_loss={shut_in_total:.2f} "
         "not in [11, 14]"
+    )
+
+
+# ── Cape-routing flow tests ───────────────────────────────────────────────────
+
+@pytest.fixture
+def cape_params() -> dict[str, float]:
+    """Minimal params dict for cape_routing_flow."""
+    return {
+        "cape_routing_mbbl": 290.0,
+        "cape_arrival_start_day": 125.0,
+        "cape_arrival_duration_days": 90.0,
+    }
+
+
+def test_cape_routing_zero_before_window(cape_params: dict[str, float]) -> None:
+    """Flow is zero before the arrival window opens."""
+    for t in [0.0, 35.0, 100.0, 124.9]:
+        assert cape_routing_flow(t, cape_params) == pytest.approx(0.0), (
+            f"Expected zero before window at t={t}"
+        )
+
+
+def test_cape_routing_zero_after_window(cape_params: dict[str, float]) -> None:
+    """Flow is zero after the arrival window closes."""
+    end = cape_params["cape_arrival_start_day"] + cape_params["cape_arrival_duration_days"]
+    for t in [end, end + 1.0, 300.0, 365.0]:
+        assert cape_routing_flow(t, cape_params) == pytest.approx(0.0), (
+            f"Expected zero after window at t={t}"
+        )
+
+
+def test_cape_routing_uniform_in_window(cape_params: dict[str, float]) -> None:
+    """Flow is constant (uniform) inside the arrival window."""
+    expected_rate = cape_params["cape_routing_mbbl"] / cape_params["cape_arrival_duration_days"]
+    start = cape_params["cape_arrival_start_day"]
+    dur   = cape_params["cape_arrival_duration_days"]
+    for t in [start, start + 1.0, start + dur / 2, start + dur - 1.0]:
+        assert cape_routing_flow(t, cape_params) == pytest.approx(expected_rate, rel=1e-9), (
+            f"Expected uniform rate {expected_rate:.4f} at t={t}"
+        )
+
+
+def test_cape_routing_total_volume_over_window(cape_params: dict[str, float]) -> None:
+    """Summing daily flows over the window must recover the total volume (dt=1)."""
+    start = int(cape_params["cape_arrival_start_day"])
+    dur   = int(cape_params["cape_arrival_duration_days"])
+    total = sum(cape_routing_flow(float(t), cape_params) for t in range(start, start + dur))
+    assert abs(total - cape_params["cape_routing_mbbl"]) < 1e-6, (
+        f"Volume mismatch: integrated {total:.3f} != {cape_params['cape_routing_mbbl']:.3f}"
+    )
+
+
+def test_cape_routing_zero_if_disabled(cape_params: dict[str, float]) -> None:
+    """Disabled (volume=0) returns zero at all times."""
+    p0 = dict(cape_params); p0["cape_routing_mbbl"] = 0.0
+    for t in [125.0, 160.0, 200.0]:
+        assert cape_routing_flow(t, p0) == pytest.approx(0.0)
+
+
+def test_cape_routing_params_in_params_yaml() -> None:
+    """CAPE_ROUTING_REQUIRED params must all be present with values in params.yaml."""
+    raw = _load_raw_params(PARAMS_PATH)
+    for key in CAPE_ROUTING_REQUIRED:
+        assert key in raw, f"Missing cape routing param: {key!r}"
+        assert raw[key].get("value") is not None, f"{key!r} has null value — must be sourced"
+
+
+def test_cape_routing_does_not_increase_q2_supply() -> None:
+    """Cape routing window starts at cape_arrival_start_day; days before that
+    must have identical supply whether cape routing is enabled or not."""
+    raw = _load_raw_params(PARAMS_PATH)
+    full_params = load_params(PARAMS_PATH, required=SIMULATION_REQUIRED)
+    _resolve_placeholders(raw, full_params, set(PLACEHOLDER_REQUIRED))
+    cfg = load_config(CONFIG_PATH)
+    sim_kw = dict(T_cal=int(cfg["T_cal"]), dt=float(cfg["dt"]), p_mkt_mode="sanguine")
+    res_no_cape   = run_simulation(full_params, **sim_kw, include_cape_routing=False)
+    res_with_cape = run_simulation(full_params, **sim_kw, include_cape_routing=True)
+    cape_start = int(full_params["cape_arrival_start_day"])
+    for day in range(35, cape_start):  # strictly before pulse onset
+        s_nc = res_no_cape.steps[day].S
+        s_wc = res_with_cape.steps[day].S
+        assert s_nc == pytest.approx(s_wc, abs=1e-9), (
+            f"Supply differs at day {day} (before cape start={cape_start}): "
+            f"no_cape={s_nc:.4f} vs cape={s_wc:.4f}"
+        )
+
+
+def test_cape_routing_increases_q3_supply_vs_no_cape() -> None:
+    """Cape routing must REDUCE Q3 G_resid (add supply, draw less from buffer)."""
+    raw = _load_raw_params(PARAMS_PATH)
+    full_params = load_params(PARAMS_PATH, required=SIMULATION_REQUIRED)
+    _resolve_placeholders(raw, full_params, set(PLACEHOLDER_REQUIRED))
+    cfg = load_config(CONFIG_PATH)
+    sim_kw = dict(T_cal=int(cfg["T_cal"]), dt=float(cfg["dt"]), p_mkt_mode="sanguine")
+    res_no_cape   = run_simulation(full_params, **sim_kw, include_cape_routing=False)
+    res_with_cape = run_simulation(full_params, **sim_kw, include_cape_routing=True)
+    Q3 = range(126, 218)
+    g_no_cape   = sum(res_no_cape.steps[d].G   for d in Q3) / len(Q3)
+    g_with_cape = sum(res_with_cape.steps[d].G for d in Q3) / len(Q3)
+    assert g_with_cape < g_no_cape, (
+        f"Cape routing should reduce Q3 G_resid: no_cape={g_no_cape:.3f} vs cape={g_with_cape:.3f}"
     )

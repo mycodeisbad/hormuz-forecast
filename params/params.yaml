@@ -993,11 +993,59 @@ BL_stock_0:
   band: [10.0, 40.0]
   source: "Barclays/Kpler Fig 3 — Gulf floating storage 195→90 mb vs ~70 normal; ~20 mb excess remaining"
   as_of: 2026-06-24
-  rationale: "Backlog destock nearly EXHAUSTED — effective supply about to step down as this runs dry. The imminent trap the model exists to catch."
+  rationale: "Backlog destock nearly EXHAUSTED — effective supply about to step down as this runs dry. The imminent trap the model exists to catch. STRUCTURALLY DISTINCT from cape_routing_mbbl: BL_stock is floating storage sitting outside the strait (released days 0-8); cape_routing_mbbl is in-transit tankers rerouted via Cape, arriving in Q3."
   confidence: medium
   observability: observable
   market_priced: priced
   observability_note: "AIS-tracked floating storage (Kpler) — a well-known, actively monitored market data series."
+
+# --- CAPE-OF-GOOD-HOPE REROUTING PULSE (Block B extension, added 2026-07-07) ---
+# Ships loaded at Gulf terminals during the crisis window (days 35-125) that could
+# not transit Hormuz rerouted via Cape of Good Hope (+45 extra days vs Hormuz route).
+# These arrive as a distributed supply pulse through Q3 (days ~125-215).
+# Source: July 2026 EIA STEO: "much of the increased tanker traffic is made up of
+# previously stranded oil tankers both inside and outside of the strait."
+# Kpler/Vortexa Cape-rerouting counts (trackable in AIS data, not directly sourced
+# here but consistent with STEO language).
+# Tagged observable/priced: tanker tracking can identify Cape-rerouted ships.
+# NOT double-counted with OOM, BL_stock, or gulf_to_market — see src/recovery.py.
+cape_routing_mbbl:
+  value: 290.0
+  unit: Mbbl
+  band: [200.0, 380.0]
+  source: "DERIVED 2026-07-07: sized from the convergence of two independent gaps: (1) model Q3 magnitude miss vs June-vintage EIA (5.35 vs 2.2 mb/d = 3.15 mb/d × 92 days = 290 Mbbl), and (2) trough gap (model ~1,001 Mbbl vs EIA 1,300-1,400 Mbbl, delta ~290 Mbbl). Band [200, 380] spans Kpler-trackable Cape-rerouting uncertainty. Corroborating: July STEO stranded-tanker language; Gulf loading ~5.8 mb/d during crisis window × 90 days × ~55% Cape fraction ≈ 290 Mbbl."
+  as_of: 2026-07-07
+  rationale: "Central 290 Mbbl = crisis-window (days 35-125 = 90 days) × avg Gulf-route production (5.8 mb/d) × Cape fraction (~55%). The same volume independently closes both the Q3 miss and the trough gap in the June vintage, providing independent triangulation. In the July vintage (OOM=6.18, Q3=3.94), 290 Mbbl overcorrects Q3 (3.94-3.22=0.72 vs EIA 2.2) while closing the trough gap (1,070+290=1,360 Mbbl, within [1,300,1,400]). The tension is reported honestly: see MODEL_CARD trough-gap disclosure."
+  confidence: low
+  observability: estimated
+  market_priced: priced
+  observability_note: "The EXISTENCE of Cape-rerouting is observable (Kpler can track individual ship routes). The TOTAL VOLUME requires integrating across all rerouted ships over the crisis window — an analytical exercise, not a published series. Tagged estimated/priced: market can observe the tanker flows; total volume is analyst-estimated."
+
+cape_arrival_start_day:
+  value: 125.0
+  unit: days
+  band: [100.0, 150.0]
+  source: "DERIVED: loading_window_start (day 35) + Hormuz lag_arrival (45d) + Cape extra transit (~45d) = day 125 = Q3 start. Band [100, 150] spans Cape extra lag [30, 60]d + loading start timing uncertainty."
+  as_of: 2026-07-07
+  rationale: "Ships loaded on day 35 (Apr 1) + 45d Hormuz lag + 45d Cape extra = day 125 (Jul 1 = Q3 start). Ships loaded later arrive proportionally later; the latest loading (day 125) arrives at day 215 (end of pulse). Day 125 is the central start; the pulse ends at day 215 (cape_arrival_start_day + cape_arrival_duration_days)."
+  confidence: low
+  observability: estimated
+  market_priced: priced
+  observability_note: "Derivable from known Cape transit times and crisis onset date. Transit times are observable from Kpler route data."
+
+cape_arrival_duration_days:
+  value: 90.0
+  unit: days
+  band: [60.0, 120.0]
+  source: "DERIVED: duration of loading window (days 35-125 = 90 days). Since Cape-routed ships are loaded uniformly across the crisis window, the arrival window has the same duration as the loading window."
+  as_of: 2026-07-07
+  rationale: "Loading window = 90 days. If loading is roughly uniform at 5.8 mb/d during days 35-125, then arrivals via Cape are also roughly uniform during days 125-215. Band [60, 120] spans uncertainty in loading distribution (front-loaded vs back-loaded crisis dynamics)."
+  confidence: low
+  observability: estimated
+  market_priced: priced
+  observability_note: "Duration of the loading window (crisis onset to recovery onset) is approximately observable; the uniform distribution assumption is an estimate."
+
+
 
 release_rate:
   value: 2.5

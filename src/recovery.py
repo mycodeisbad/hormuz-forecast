@@ -28,6 +28,15 @@ BLOCK_B_REQUIRED = {
     "shutin_peak_day",
 }
 
+# Cape-routing pulse: params required when include_cape_routing=True.
+# Tagged observable/priced: tanker tracking (Kpler/Vortexa) can identify Cape-
+# rerouted ships in near-real-time; this was never hidden supply.
+CAPE_ROUTING_REQUIRED: frozenset[str] = frozenset({
+    "cape_routing_mbbl",
+    "cape_arrival_start_day",
+    "cape_arrival_duration_days",
+})
+
 # Peak additional shut-in volume (mb/d) layered on top of the already-modeled
 # P_fast+P_slow+perm_loss cut, as storage saturation forces producers to shut
 # in more barrels through the deterioration phase. Midpoint of the EIA-implied
@@ -124,3 +133,36 @@ def throughput_ceiling_mb_d(params: dict[str, float]) -> float:
 def production_ceiling_mb_d(params: dict[str, float]) -> float:
     """Maximum recoverable Gulf production (pre-war minus permanent loss)."""
     return params["P_gulf_prewar"] - params["perm_loss"]
+
+
+def cape_routing_flow(t: float, params: dict[str, float]) -> float:
+    """B5: Cape-of-Good-Hope rerouting supply pulse (Block B extension).
+
+    Ships loaded at Gulf terminals during the crisis window (~days 35-125) that
+    could not transit Hormuz rerouted via Cape of Good Hope, adding ~45 extra
+    transit days (vs the standard lag_arrival=45d Hormuz route). These barrels
+    arrive as a distributed supply pulse in Q3 (~days 125-215), structurally
+    distinct from:
+      - BL_stock: floating storage at the Gulf, exhausted day ~8
+      - gulf_to_market: Hormuz/bypass flows with lag_arrival=45
+      - OOM residual: calibrated against Q2 balance only
+
+    Observable/priced: Kpler/Vortexa can track Cape-rerouted tankers in
+    near-real-time; this supply was never hidden from the market.
+
+    NO-DOUBLE-COUNT rationale: OOM was calibrated to match Q2 EIA balance.
+    The Q2 balance already reflects Cape ships NOT having arrived yet in Q2.
+    These barrels arrive in Q3 — a period not covered by the OOM calibration.
+    Gulf_to_market with lag_arrival=45 implicitly put these barrels in Q2;
+    the cape_routing_flow corrects the timing for the Q3 arrival reality.
+    The OOM implicitly absorbed the Q2 timing error during calibration;
+    adding cape_routing in Q3 fixes the forward deficit without re-opening Q2.
+    """
+    start    = params["cape_arrival_start_day"]
+    duration = params["cape_arrival_duration_days"]
+    total    = params["cape_routing_mbbl"]
+    if total <= 0.0 or duration <= 0.0:
+        return 0.0
+    if start <= t < start + duration:
+        return total / duration
+    return 0.0

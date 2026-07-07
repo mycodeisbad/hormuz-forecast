@@ -29,7 +29,9 @@ from src.price import compute_p_mkt, mispricing_shortfall, price_elastic_demand_
 from src.rationing import RaceOutcome, available_drawdown_rate, compute_race_outcome, draw_inventory, effective_floor
 from src.recovery import (
     BLOCK_B_REQUIRED,
+    CAPE_ROUTING_REQUIRED,
     bypass_BP,
+    cape_routing_flow,
     production_P_gulf,
     throughput_T,
 )
@@ -254,6 +256,7 @@ def run_simulation(
     hidden_supply_curve: Callable[[float], float] | None = None,
     include_china_decomposition: bool = False,
     include_iea_depleting: bool = False,
+    include_cape_routing: bool = False,
 ) -> SimulationResult:
     """The rationing-race time loop: supply (Block A/B, unchanged) feeding
     into R1 (raw gap) -> R5 (available drawdown) -> R7 (solved P_star) ->
@@ -378,6 +381,12 @@ def run_simulation(
 
         BL, BL_stock = backlog_step(BL_stock, params["release_rate"], dt)
         S = effective_supply(params["P_und"], P_gulf, T_mbd, BP, BL)
+
+        # Cape-routing pulse (Block B extension): late-arriving tankers rerouted
+        # via Cape of Good Hope during the crisis window, arriving in Q3.
+        # Observable/priced; not double-counted with OOM (see recovery.py).
+        if include_cape_routing:
+            S += cape_routing_flow(t, params)
         if include_hidden_supply:
             if include_iea_depleting:
                 # IEA depleting: background is the non-IEA constant (2.9 mb/d);

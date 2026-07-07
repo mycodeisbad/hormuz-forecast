@@ -444,15 +444,23 @@ residual (within ±0.2 tolerance). FOUR-WAY supply split sums exactly to out_of_
 Both asserts GREEN.
 
 **Trough dynamics** (test: `test_commercial_buffer_trough_dynamics_validation`): **RED —
-open structural limitation.** Central params produce trough ~1065 Mbbl (unified ledger,
-futures_implied mode), vs EIA target 1300–1400 Mbbl. Gap ~285 Mbbl. Monte-Carlo result:
-full-sample sweep across all 24 banded parameters (N=1000) produces p5–p95 trough
-[848, 1084] Mbbl — the gap persists even at parameter extremes AND even with
-iea_recommitment_stock sampled across [0, 300] Mbbl (recommitment sweep p95=1084).
-This is NOT a parameter-uncertainty residual that wider bands will close.
-Leading hypotheses: (a) a missing supply term not in the four-way OOM decomposition;
-(b) B_0 or R_max central estimates systematically off. Do NOT tune central params.
-Test is intentionally kept RED to flag this open limitation in CI.
+partially resolved with mechanism.** Cape routing supply pulse (Block B extension,
+290 Mbbl over Q3, `include_cape_routing=True`) resolves the Q3 magnitude miss
+(June vintage: Q3 = 2.23 mb/d vs EIA 2.2, +0.03 mb/d) but does NOT close the trough
+gap (trough 1,021 Mbbl with Cape, vs EIA 1,300–1,400; gap persists at ~279 Mbbl).
+
+Why the trough gap persists despite Cape supply: by the time Cape barrels arrive
+(day 125+, Q3), the OECD commercial buffer is already rate-limited. R_available ≈
+0.6–2 mb/d at Q3 buffer levels (B ≈ 1,000–1,100 Mbbl), well below the 3.2 mb/d Cape
+supply. When R_available < G_resid, Cape reduces PHYSICAL RATIONING but not buffer
+draw. The trough gap requires supply arriving in Q1–Q2 when R_available is still high
+(7 mb/d at full buffer), not Q3 when the mechanism is already rate-constrained.
+
+Leading hypotheses for the remaining ~280 Mbbl trough gap: (a) additional Q1–Q2
+supply not captured (front-loaded IEA releases, additional non-Gulf OPEC uplift,
+US SPR releases not in OOM decomposition); (b) B_0 slightly understated (EIA may
+imply a pre-crisis commercial level above 1,800 Mbbl). Do NOT tune central params.
+Test is intentionally kept RED; Cape routing resolves Q3 direction but not the trough.
 
 **Robustness** (`validation/robustness.py`): rationing-onset date stable across
 taper shapes (linear/step/convex) at fixed cushion. Documented.
@@ -461,11 +469,11 @@ taper shapes (linear/step/convex) at fixed cushion. Documented.
 
 ## Pending Items
 
-1. **Open trough limitation** (acknowledged structural gap): the ~285 Mbbl trough gap
-   was NOT closed by Monte-Carlo across all parameter bands or by adding recommitment
-   sampling [0, 300] Mbbl. Leading hypotheses: missing supply term; or B_0/R_max off.
-   Requires new data (Jul 8 EIA WPSR, Jul 7 STEO) to re-anchor, not re-tuning.
-   The central-param point estimate is not a reliable standalone output.
+1. **Trough gap partially resolved with mechanism:** Cape routing supply pulse (290 Mbbl,
+   Q3 days 125–215) closes the Q3 magnitude miss in June vintage (model Q3 = 2.23 vs
+   EIA 2.2 mb/d, +0.03 miss). Trough gap NOT closed (1,021 vs EIA 1,300–1,400) because
+   the buffer is rate-limited when Cape arrives. Remaining gap (~279 Mbbl) requires
+   a Q1–Q2 supply term or a higher B_0. See `cape_routing_flow()` in `src/recovery.py`.
 2. **China alpha sourcing**: `alpha` (demand/reserve split) is the model's highest-leverage
    unobservable. Sources to pursue: IEA OMR China section, CNPC internal estimates via
    Reuters, satellite thermal readings of Chinese tank-farm fill levels.

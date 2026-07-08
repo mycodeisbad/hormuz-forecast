@@ -449,16 +449,24 @@ open structural limitation (trough gap not closed).** Cape routing supply pulse
 (93 Mbbl non-Iranian stranded crude; 165 Mbbl including Iranian cargoes, Kpler June 17,
 2026). The prior 290 Mbbl was circular (sized from the June-vintage Q3 miss). Results:
 
-- **July vintage (OOM=6.18) + 165 Mbbl Kpler**: Q3 G_resid = 2.11 mb/d vs EIA 2.2
-  (−0.09 mb/d — RECONCILES). This is the vintage that reconciles.
-- **June vintage (OOM=4.7) + 165 Mbbl Kpler**: Q3 = 3.52 mb/d (miss +1.32 — does NOT
-  reconcile). June vintage needs ~290 Mbbl to reconcile Q3, but 290 was circular.
-- **Q3 grade corrected**: July overcorrection (−1.38) was the real grade from the July
-  vintage. The June 'exact match' was a tautology. June vintage cannot be reconciled
-  with a physically-sourced Cape volume.
-- **Trough gap persists regardless**: MC with July vintage + Cape [160, 380] band,
-  N=1000: p5–p95 trough = [857, 1150] Mbbl. Only 1.1% of draws reach ≥1300 Mbbl.
-  Even the maximum Kpler volume (165 Mbbl) adds only ~20 Mbbl to the trough (rate-limited).
+- **PARTITION ASSERTION (2026-07-08):** `cape_routing_mbbl` = non-Iranian AIS-measured
+  cargo only. The 72 Mbbl Iranian cargoes west of Chabahar (Kpler same source) are
+  EXCLUDED — they are the in-transit stock of shadow-route vessels already accounted for
+  by `dark_fleet_supply = 1.0 mb/d` (ongoing Iranian throughput in OOM). In any run with
+  `include_hidden_supply=True`, adding the 72 Mbbl as a cape pulse would double-count
+  with dark_fleet. Non-overlap: cape = non-Iranian AIS-tracked; dark_fleet = Iranian
+  shadow rate. Corrected band: [75, 93] Mbbl.
+- **July vintage + central 93 Mbbl**: Q3 = 3.94 − 93/90 = **2.91 mb/d** (miss **+0.71**
+  vs EIA 2.2 mb/d). DOES NOT RECONCILE. Prior 'RECONCILES' claim at 165 Mbbl was using
+  the double-counted figure.
+- **July vintage + lower bound 75 Mbbl**: Q3 = **3.11 mb/d** (miss +0.91).
+- **Reconciliation requires ~157 Mbbl** — above the non-double-counted ceiling of 93 Mbbl.
+  Q3 is NOT reconciled at any valid Cape volume.
+- **June vintage**: does not reconcile at any Cape volume ≤ 93 Mbbl (miss > 1.3 mb/d).
+- **Trough gap persists**: MC with corrected Cape band [75, 93], rate-limited buffer means
+  trough is essentially the same as prior MC result — [857, 1150] Mbbl p5–p95 (prior band
+  [160, 380] produced same result because buffer is rate-limited at all those volumes).
+  Only 1.1% of draws reach ≥1,300 Mbbl.
 
 Rate-limited buffer mechanism (new finding, 2026-07-07): late supply (Q3+) cannot
 refill a rate-limited buffer. At Q3 buffer levels (~1,000 Mbbl), R_available ≈
@@ -478,12 +486,13 @@ taper shapes (linear/step/convex) at fixed cushion. Documented.
 
 ## Pending Items
 
-1. **Trough gap — open structural limitation:** Cape routing updated to Kpler-sourced
-   93 Mbbl (non-Iranian) / 165 Mbbl (total). July vintage + 165 Mbbl reconciles Q3
-   (2.11 vs EIA 2.2). Trough gap NOT closed by Cape: MC [160-380 Mbbl], N=1000,
-   p5–p95 trough [857, 1150] Mbbl — only 1.1% reach ≥1,300. Rate-limited mechanism
-   confirmed: Q3 supply cannot improve trough because buffer is already rate-limited
-   (R_available ≈ 0.7 mb/d) at Q3 levels. See `cape_routing_flow()` in `src/recovery.py`.
+1. **Trough gap — open structural limitation:** Cape routing central = 93 Mbbl
+   (non-Iranian AIS-measured, Kpler). The 72 Mbbl Iranian cargoes are excluded (double-
+   counted with dark_fleet_supply). Corrected band: [75, 93] Mbbl. At central: July
+   vintage Q3 = 2.91 mb/d (miss +0.71 vs EIA 2.2). DOES NOT RECONCILE at any valid
+   Cape volume. Reconciliation requires ~157 Mbbl — above the non-double-counted ceiling.
+   Trough MC result is unchanged: [857, 1150] Mbbl p5–p95 (rate-limited; Cape volume
+   within [75, 93] does not materially change buffer draw). 1.1% of draws reach ≥1,300.
 2. **China alpha sourcing**: `alpha` (demand/reserve split) is the model's highest-leverage
    unobservable. Sources to pursue: IEA OMR China section, CNPC internal estimates via
    Reuters, satellite thermal readings of Chinese tank-farm fill levels.

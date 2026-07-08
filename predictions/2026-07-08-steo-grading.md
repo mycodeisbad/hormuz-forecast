@@ -129,15 +129,29 @@ how the actual Q3/Q4 data prints resolve.
 
 ---
 
-## WPSR GRADE (July 8, 2026 release — PENDING)
+## WPSR GRADE (July 8, 2026 release)
 
-*[To be filled in after the July 8, 10:30am ET WPSR release.]*
+*Full grade and contaminant analysis: `predictions/2026-07-08-wpsr-grade.md`.*
 
 Registered prediction: **8 Mbbl draw, band [3, 13] Mbbl** (US commercial crude,
 week ending July 3, 2026).
 
 | Field | Value |
 |---|---|
-| Actual WPSR print (week ending Jul 3) | *[PENDING]* |
-| Grade | *[PENDING: HIT / DIRECTIONAL HIT / MISS]* |
-| Notes | *[PENDING]* |
+| Actual WPSR print — commercial crude (WCESTUS1, excl. SPR) | **+3.0 Mbbl BUILD** (408,359 → 411,357 thousand barrels) |
+| Actual WPSR — total crude (WCRSTUS1, incl. SPR) | **−3.2 Mbbl DRAW** (734,014 → 730,846 thousand barrels) |
+| Implied SPR change | **−6.2 Mbbl** (SPR drew down; release went to commercial) |
+| Grade | **MISS** (commercial shows a BUILD; registered criterion for MISS = "actual shows a BUILD") |
+| Contaminant status | **TRIGGERED** — SPR-to-commercial transfer (pre-declared registered risk) |
+
+**Pre-print context note (recorded before release):** Jun 26 realized draw was ~1.3 Mbbl
+(preliminary), decelerating sharply from the 8.3 Mbbl mid-June anchor used in calibration.
+Band-miss risk flagged in advance before Jul 3 release.
+
+**Interpretation:** The MISS is the pre-declared SPR contaminant, not a global draw failure.
+Total crude (incl. SPR) drew −3.2 Mbbl, consistent with ongoing OECD commercial draw
+dynamics. The commercial-only BUILD (+3.0) reflects SPR release (~6.2 Mbbl) partially
+routed to commercial storage — converting a likely ~3 Mbbl market-driven draw into a
+reported +3 Mbbl build. The US-share instability (±8pp, registered pre-condition)
+materialized. The model's global draw mechanism continues to operate. See full analysis
+in `predictions/2026-07-08-wpsr-grade.md`.

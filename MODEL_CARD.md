@@ -12,6 +12,42 @@ not built).
 
 ---
 
+## ⚠ SCENARIO STATUS — 2026-07-08
+
+**The benign conditioning scenario has been superseded.** The MOU governing partial
+Hormuz re-opening has collapsed. Escalation is underway. WTI is spiking.
+
+**State of the system at escalation (model computed, benign trajectory through day ~133):**
+
+| Quantity | Benign day-0 (Feb 25) | Day-133 (Jul 8) model state | Direction |
+|---|---|---|---|
+| OECD commercial buffer B | 1,800 Mbbl | **~1,207 Mbbl** | Still declining |
+| Floating-storage backlog | 20 Mbbl | **0 Mbbl** — exhausted day ~8 | Gone |
+| IEA committed stock remaining | 400 Mbbl | **~161 Mbbl** | Taper onset 55 days away |
+| China reserve remaining (midpoint alpha) | ~400 Mbbl | **~187 Mbbl** | ~117 days from exhaustion |
+| R_available (peak delivery rate) | 7.0 mb/d | **~2.3 mb/d** | 67% degraded |
+
+At Q3-end (day ~217), the benign trajectory projects: B ≈ 1,000–1,100 Mbbl,
+R_available ≈ 0.7 mb/d, China reserve ~3 weeks from exhaustion, IEA taper active.
+That is the state the escalation shock encounters.
+
+**What the model predicted vs what it did not:**
+The model did not predict MOU collapse or the political trigger. It predicted the
+**depleted-cushion state** that makes this shock unbuffered: a buffer drawn from 1,800
+to ~1,000 Mbbl with R_available degraded from 7.0 to ~0.7 mb/d and three exhaustion
+ledgers (backlog gone, IEA tapering, China 3 months from zero). The WTI spike is
+**consistent with** the rationing-race mechanism on a spent buffer — not proof of it.
+Consistency is not confirmation; post-hoc attribution is not claimed.
+
+**Registered bets disposition:** Q4 draw and trough bets are SUPERSEDED (conditioning
+void). WPSR [3,13] draw grades today (realized data, scenario-independent). Full
+disposition: `predictions/2026-07-08-scenario-supersession.md`.
+
+**Architecture for crisis-2.0 re-use:** `docs/ARCHITECTURE.md` — swap the scenario
+(depleted B_0, adversarial corridor, live spike path); keep the engine.
+
+---
+
 ## Headline Findings
 
 ### 1. Depleting-Cushions Dynamic
@@ -499,10 +535,12 @@ taper shapes (linear/step/convex) at fixed cushion. Documented.
 3. **Elasticity calibration cleanup**: eps_h is bounded from above (0.049) but not
    identified as a point; lag_demand is entirely unsourced. Both govern whether the
    price-elastic channel closes the gap before physical rationing arrives.
-4. **Adverse branch**: the current benign-commercial scenario has no Q3 re-escalation,
-   no dark-fleet disruption, no producer coordination failure. An adversarial scenario
-   tree is needed to bound downside outcomes.
-5. **Block D** (GDP/macro): not built. P_star and physical_rationing are available as
+4. **Adverse branch — CUT (superseded):** The benign scenario is voided by escalation.
+   Crisis-2.0 architecture is specified in `docs/ARCHITECTURE.md`.
+5. **EIA-inversion task — CUT:** Reverse-engineering B_0 and supply params from EIA
+   trough target. Target scenario is dead (MOU collapse). Inversion would produce params
+   for a scenario that no longer exists.
+6. **Block D** (GDP/macro): not built. P_star and physical_rationing are available as
    inputs to a downstream elasticity model.
 
 ---

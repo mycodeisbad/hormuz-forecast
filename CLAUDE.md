@@ -14,6 +14,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **`make run` is EXPECTED-BLOCKED under the live `config.yaml` (2026-07-24, until further notice):** `config.yaml` sets `scenario: crisis2` with `p_mkt_mode: futures_implied`, but the `futures_anchor_day_*`/`price_*` params are benign-vintage and day-indexed to the OLD clock (day 0 = 2026-02-25) — `src.io.validate_config`'s stale-futures-anchor guard (check 1b, `params/params.yaml`'s `futures_anchor_vintage.anchors_valid_for_scenario`) rejects this combination on purpose, and `make run` / `python -m src.model` fails loudly at startup as a result. **This is a deliberate guard, not a bug — never resolve it by loosening the guard, editing `anchors_valid_for_scenario` to add `crisis2`, or fabricating/estimating fresh anchor values.** The only legitimate fix is the Module 2 futures-anchor re-sourcing task (`specs/06-us-crisis2-architecture.md` §8 build order step 5), which re-sources the anchors to the live term structure **and** re-indexes them to the crisis-2.0 clock (day 0 = 2026-07-08). If a task needs a working `make run` before that lands, use `p_mkt_mode: exogenous` with an explicitly supplied price series/path instead of touching the guard.
 
+## Workflow: clean-tree check before every task
+
+Every task begins by running `git status`. If the working tree is dirty, STOP and report what's dirty before doing anything else — do not fold pre-existing unrelated changes into the task's own commit. When staging, scope `git add` to the task's own files/hunks; never blanket-add a file that might carry an unrelated in-flight edit alongside the task's change.
+
+**Why:** commit `da1d12e` (2026-07-24) ran `git add params/params.yaml` for the stale-futures-anchor guard task, which also swept in a hand-edit to the Module 2 dual-guard anchor params that a separate, still-in-flight task (build step 2) had staged but not yet committed — the two unrelated changes ended up commingled in one commit instead of two clean ones (caught and documented in commit `f852e5e`, not fixed by rewriting history).
+
 ## Commands
 
 ```bash

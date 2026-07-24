@@ -72,6 +72,23 @@ def validate_config(config: dict[str, Any], raw_params: dict[str, Any]) -> None:
             "used eia_steo.)"
         )
 
+    # 1b. Stale-futures-anchor guard: futures_anchor_day_*/price_* (specs/06 §2
+    #     Module 2) were EIA-sourced under the frozen benign-scenario clock
+    #     (day 0 = 2026-02-25) and have not been re-sourced or re-indexed to the
+    #     crisis-2.0 clock (day 0 = 2026-07-08). Data-driven off the anchors'
+    #     own futures_anchor_vintage.anchors_valid_for_scenario metadata in
+    #     params.yaml, not a hardcoded scenario list, so re-sourcing the
+    #     anchors and updating that field is what re-opens this mode.
+    if scenario != "benign" and p_mkt_mode == "futures_implied":
+        vintage = raw_params.get("futures_anchor_vintage") or {}
+        valid_scenarios = vintage.get("anchors_valid_for_scenario") or []
+        if scenario not in valid_scenarios:
+            raise ConfigValidationError(
+                "futures anchors are benign-vintage and old-clock day-indexed; "
+                "re-source per specs/06 build order (Module 2 step) before "
+                "running crisis2 with futures_implied."
+            )
+
     # 2. Removed-param guard: a scenario="crisis2" run must not be reading a
     #    params.yaml that still carries a CUT param key (stale file guard).
     if scenario == "crisis2":

@@ -610,6 +610,26 @@ futures_anchor_price_7:
   observability: observable
   market_priced: priced
 
+# Staleness metadata for the futures_anchor_day_*/price_* block above (added
+# 2026-07-24 to close the stale-futures-anchor gap, specs/06 §2 Module 2 step).
+# All eight anchors were EIA-sourced Apr-Jun 2026 and are day-indexed to the
+# OLD/benign clock (day 0 = 2026-02-25) — they have not been re-sourced or
+# re-indexed to the crisis-2.0 clock (day 0 = 2026-07-08). This field is the
+# single data-driven source of truth src.io.validate_config reads (guard check
+# 1b) to decide whether 'futures_implied' may run under a given scenario —
+# no hardcoded scenario list in the guard itself.
+futures_anchor_vintage:
+  value: null  # non-numeric metadata-only entry; load_params() skips null values, see anchors_valid_for_scenario below for the actual data
+  unit: scenario_tag
+  band: null
+  source: "Derived from the as_of dates on futures_anchor_day_1..7 (2026-04-10 through 2026-07-02), all pre-dating the 2026-07-08 crisis-2.0 clock reset."
+  as_of: 2026-07-06
+  rationale: "Marks the futures_anchor_* block as benign-vintage and old-clock day-indexed, so the config validation guard can reject 'futures_implied' under crisis2 (or any post-2026-07-08 scenario) until a dedicated re-sourcing task (specs/06 §8 Module 2 build step) re-sources AND re-indexes the anchors to day 0 = 2026-07-08."
+  confidence: high
+  observability: observable
+  market_priced: not_priced
+  anchors_valid_for_scenario: [benign]
+
 jpmorgan_floor_cover_days:
   value: 30.0
   unit: days
@@ -1302,26 +1322,42 @@ macro_feds_cpi_core_pp_per_10pct_oil:
 # in a guessed point value; if the guard-anchor sourcing task is inconclusive, these stay
 # null and Module 2 runs ordinal-only until resolved.) ---
 max_historical_demand_destruction_frac:
-  value: null
-  unit: fraction
+  value: 0.05
+  unit: fraction of D_base
   band: [0.03, 0.08]
-  source: "UNSOURCED PLACEHOLDER (2026-07-24), per specs/06-us-crisis2-architecture.md §2 Module 2 dual-guard table: order-of-magnitude guess around the ~5% figure commonly associated with the 1979-81 second oil shock, the largest short-run price-driven global demand contraction on record. Flagged for the dedicated guard-anchor sourcing task, Build order §8 step 2 — NOT yet independently verified against a primary source in this pass."
-  as_of: null
-  rationale: "Dual-guard condition (i): cardinal P★ claims permitted only where implied price-channel demand destruction at P★ does NOT exceed this fraction of D_base. Value MUST stay null until sourced — never resolved to a band-midpoint guess for a guard threshold (unlike ordinary placeholder params elsewhere in this file, a guard's whole function is to bound claims, so guessing its own threshold would be circular)."
-  confidence: low
+  source: "BLS-era demand data via Brookings (world demand -10% 1979-1983, four-year); Dean Witter Reynolds via UPI (free-world 52.1->49.5->47.0 mb/d, 1979-81, ~-5%/yr); IMF F&D Sep-2013 (decomposition: substitution + 1980-82 recession + efficiency)"
+  as_of: "2026-07-24"
+  rationale: >
+    Guard anchor per specs/06 D3(i). Largest observed single-year GLOBAL total demand
+    decline ~4%/yr (free-world ~5%/yr, 1980 and 1981), and those totals include
+    recession, fuel substitution, and efficiency — i.e., they OVERSTATE the pure
+    short-run price channel. 0.05 caps the model's instantaneous price-channel
+    destruction at slightly above the historical single-year total-decline record:
+    a deliberately generous ceiling with no precedent for price-alone exceedance.
+    Band: 0.03 = recession-adjusted price-channel skepticism; 0.08 = free-world
+    two-year cumulative territory. Note the model separately nets mandated rationing
+    (unmodeled_demand_rationing), so this bounds the price channel alone.
+  confidence: medium
   observability: estimated
-  market_priced: hidden
-  observability_note: "A historical-episode anchor (1979-81), not itself a currently observable or priced quantity."
+  market_priced: priced
 
 p_star_historical_max_real:
-  value: null
-  unit: USD/bbl (2026-real)
-  band: [195.0, 235.0]
-  source: "UNSOURCED PLACEHOLDER (2026-07-24, band corrected 2026-07-24 for the real-dollar-vs-nominal fix), per specs/06-us-crisis2-architecture.md §2 Module 2 dual-guard table: nominal 2008 oil price peak ~$147/bbl x a CPI inflation factor of ~1.45-1.5 (2008->2026) ≈ $210-225; band widened to [195, 235] around that midpoint. BOTH the exact value and the CPI factor itself remain to be pinned by the guard-anchor sourcing task, Build order §8 step 2."
-  as_of: null
-  rationale: "Dual-guard condition (ii): cardinal P★ claims permitted only where P★ does NOT exceed this real-dollar price ceiling. Value MUST stay null until sourced, for the same reason as max_historical_demand_destruction_frac above — a guard threshold is not a quantity to be band-midpoint-guessed."
-  confidence: low
-  observability: estimated
-  market_priced: hidden
-  observability_note: "A historical-episode anchor (2008 peak), not itself a currently observable or priced quantity. The CPI-adjustment factor is a standard, publicly-computable BLS series, but has not been pulled and applied in this pass."
-
+  value: 222
+  unit: USD/bbl (2026 real, CPI-U deflated)
+  band: [205, 230]
+  source: "Brent all-time settlement high $146.08 (2008-07-03; Forbes Advisor market-data page, 2026-07-23); CPI-U NSA 333.952 Jun-2026 (BLS CPI release 2026-07-14) / 219.964 Jul-2008 (BLS historical series)"
+  as_of: "2026-07-24"
+  rationale: >
+    Guard anchor per specs/06 D3(ii). Brent settlement convention (model is
+    Brent-referenced; P_star is a daily quantity -> settlement not intraday):
+    146.08 x (333.952/219.964 = 1.518) = 221.8 ~ 222. Band: lower edge ~205
+    reflects a PCE-deflator alternative (~1.40 factor); upper edge ~230 reflects
+    the intraday convention (147.50 x 1.518 = 224) plus deflator-vintage drift.
+    Cross-check: 1980 real peak (~$175-180 in 2026 dollars) < 2008 real peak,
+    so 2008 is the binding real-dollar episode. DEFLATOR VINTAGE PINNED at
+    Jun-2026 CPI-U deliberately: CPI is itself moving with this crisis (energy
+    -5.7% m/m in June); the guard threshold must not float with each print.
+    Re-pin only as a dated amendment.
+  confidence: medium-high
+  observability: observable
+  market_priced: priced

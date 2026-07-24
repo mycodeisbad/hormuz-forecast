@@ -13,6 +13,13 @@ from src.io import ConfigValidationError, validate_config
 ROOT = Path(__file__).resolve().parent.parent
 PARAMS_PATH = ROOT / "params" / "params.yaml"
 
+# Fresh-marked futures_anchor_vintage fixture — for tests exercising checks
+# other than the stale-futures-anchor guard (check 1b), so futures_implied
+# passes that check and the test actually reaches the check under test.
+FRESH_VINTAGE_RAW_PARAMS = {
+    "futures_anchor_vintage": {"anchors_valid_for_scenario": ["benign", "crisis2"]},
+}
+
 # The nine metadata fields every params.yaml entry must carry, per that file's
 # own header comment (value/unit/band/source/as_of/rationale/confidence, plus
 # the two observability axes). observability_note is explicitly optional
@@ -52,7 +59,55 @@ def test_guard_rejects_sanguine_mode() -> None:
 def test_guard_accepts_futures_implied_mode() -> None:
     validate_config(
         {"scenario": "crisis2", "p_mkt_mode": "futures_implied", "cape_new_loadings": 0.0},
-        {},
+        FRESH_VINTAGE_RAW_PARAMS,
+    )
+
+
+# --- Guard check 1b: stale-futures-anchor guard ---
+
+
+def test_guard_rejects_futures_implied_under_crisis2_with_stale_anchors() -> None:
+    """futures_anchor_vintage.anchors_valid_for_scenario = ['benign'] (the live
+    params.yaml state pending re-sourcing) must reject futures_implied under
+    crisis2."""
+    with pytest.raises(ConfigValidationError):
+        validate_config(
+            {"scenario": "crisis2", "p_mkt_mode": "futures_implied", "cape_new_loadings": 0.0},
+            {"futures_anchor_vintage": {"anchors_valid_for_scenario": ["benign"]}},
+        )
+
+
+def test_guard_rejects_futures_implied_under_crisis2_with_missing_vintage_metadata() -> None:
+    """Absent futures_anchor_vintage entry entirely must fail closed, not open."""
+    with pytest.raises(ConfigValidationError):
+        validate_config(
+            {"scenario": "crisis2", "p_mkt_mode": "futures_implied", "cape_new_loadings": 0.0},
+            {},
+        )
+
+
+def test_guard_accepts_futures_implied_under_benign_regardless_of_vintage() -> None:
+    """The stale-futures-anchor guard is scoped like check 1 (non-benign only) —
+    benign legitimately used futures_implied-shaped anchors at their native
+    vintage, so it's exempt same as the void-anchor guard."""
+    validate_config(
+        {
+            "T_cal": 365, "dt": 1, "seed": 42, "scenario": "benign",
+            "p_mkt_mode": "futures_implied", "r_available_shape": "linear",
+            "lag_form": "linear", "buffer_scope": "commercial",
+            "include_hidden_supply": False,
+        },
+        {"futures_anchor_vintage": {"anchors_valid_for_scenario": ["benign"]}},
+    )
+
+
+def test_guard_accepts_futures_implied_under_crisis2_once_anchors_resourced() -> None:
+    """Once a re-sourcing task updates anchors_valid_for_scenario to cover
+    crisis2, the guard opens back up — data-driven, not a hardcoded scenario
+    list."""
+    validate_config(
+        {"scenario": "crisis2", "p_mkt_mode": "futures_implied", "cape_new_loadings": 0.0},
+        {"futures_anchor_vintage": {"anchors_valid_for_scenario": ["benign", "crisis2"]}},
     )
 
 
@@ -63,7 +118,7 @@ def test_guard_rejects_cut_param_under_crisis2() -> None:
     with pytest.raises(ConfigValidationError):
         validate_config(
             {"scenario": "crisis2", "p_mkt_mode": "futures_implied", "cape_new_loadings": 0.0},
-            {"epsilon": {"value": 0.05}},
+            {**FRESH_VINTAGE_RAW_PARAMS, "epsilon": {"value": 0.05}},
         )
 
 
@@ -118,35 +173,44 @@ def test_guard_rejects_nonzero_cape_new_loadings() -> None:
     with pytest.raises(ConfigValidationError):
         validate_config(
             {"scenario": "crisis2", "p_mkt_mode": "futures_implied", "cape_new_loadings": 5.0},
-            {},
+            FRESH_VINTAGE_RAW_PARAMS,
         )
 
 
 def test_guard_accepts_zero_cape_new_loadings() -> None:
     validate_config(
         {"scenario": "crisis2", "p_mkt_mode": "futures_implied", "cape_new_loadings": 0.0},
-        {},
+        FRESH_VINTAGE_RAW_PARAMS,
     )
 
 
 def test_guard_defaults_cape_new_loadings_to_zero_when_absent() -> None:
     """A crisis2 config that omits cape_new_loadings entirely must not be
     rejected — the guard's default (0.0) is the safe value, not a footgun."""
-    validate_config({"scenario": "crisis2", "p_mkt_mode": "futures_implied"}, {})
+    validate_config(
+        {"scenario": "crisis2", "p_mkt_mode": "futures_implied"}, FRESH_VINTAGE_RAW_PARAMS
+    )
 
 
 # --- Live-config sanity check ---
 
 
-def test_live_config_yaml_passes_the_guard() -> None:
-    """The repo's actual config.yaml must pass its own guard — this is the
-    check `make run` effectively performs at startup (src.model.main calls
-    validate_config before load_params)."""
+def test_live_config_yaml_currently_blocked_pending_anchor_resourcing() -> None:
+    """The repo's actual config.yaml (scenario=crisis2, p_mkt_mode=futures_implied)
+    is, as of 2026-07-24, correctly BLOCKED by the stale-futures-anchor guard
+    (check 1b) — config.yaml's own `futures_anchors_status: STALE` comment
+    already documents this; the guard now enforces it instead of leaving it
+    informational. This is expected until the anchors are re-sourced and
+    re-indexed to the crisis-2.0 clock (specs/06 §2 Module 2 build step),
+    at which point futures_anchor_vintage.anchors_valid_for_scenario in
+    params.yaml gets updated to cover 'crisis2' and this test should be
+    replaced with a pass-the-guard assertion again."""
     with open(ROOT / "config.yaml", encoding="utf-8") as f:
         config = yaml.safe_load(f)
     with open(PARAMS_PATH, encoding="utf-8") as f:
         raw_params = yaml.safe_load(f)
-    validate_config(config, raw_params)
+    with pytest.raises(ConfigValidationError):
+        validate_config(config, raw_params)
 
 
 # --- Metadata completeness ---

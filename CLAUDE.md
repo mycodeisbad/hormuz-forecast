@@ -2,6 +2,16 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Scenario status (2026-07-24)
+
+**`crisis2` is the live scenario and this branch's active `config.yaml` default.** The benign scenario (Feb–Jul 2026, MOU-holds conditioning) is FROZEN and archived at git tag `v1.0-benign-wrap` — reproduce it only via `git checkout v1.0-benign-wrap`, never by hand-editing this branch's `config.yaml` back toward it. `specs/06-us-crisis2-architecture.md` is the source of truth for the crisis-2.0 US-focused build (module contracts, cut list, reconciliation table, build order, integrity constraints) — it governs alongside, and does not replace, `specs/hormuz-rationing-race-spec.md` and the other numbered specs. `predictions/crisis2_init_state.json` is the SOLE legitimate source for crisis-2.0 initial-state values (`B_0`, `iea_committed_stock`, `china_reserve_stock`, `cape_remaining`, etc.) — it is registered evidence, never edited after commit; corrections are new, separately dated files.
+
+**Standing discipline rules below carry forward verbatim** to crisis-2.0 work — nothing in the pivot relaxes them.
+
+**Prohibited citations (crisis-2.0 addendum):** `predictions/crisis2_init_state.json`'s `P_star` ($282.12), `P_mkt` ($104.09), and `mispricing_shortfall` ($178.04) fields were computed under the now-CUT `eia_steo` P_mkt path (the frozen config at the time the snapshot was generated) and are out-of-valid-range ordinal-only under the OLD linear guard (`P★ > 2×P0`) — never cite any of these three fields as a $/bbl figure anywhere, in any framing, including by proximity-to-$175 confusion with the v1.0 CLAIMS.md C4 headline (Q4 conditional-cardinal median $13/bbl, unrelated). Once Module 2's dual guard (specs/06 §2, §9 Decisions D3) is built and sourced, a fresh crisis-2.0 P★ run under `futures_implied` must be produced before any crisis-2.0 P★ value is cited at all.
+
+**Known spec/codebase conflict, flagged not resolved (2026-07-24):** `specs/06-us-crisis2-architecture.md` §4 lists the `sanguine` P_mkt mode as CUT, but `src/price.py`'s `p_mkt_sanguine` was NOT deleted during the Build order §8 step 1 pass — it is load-bearing test infrastructure for ~15 tests in `tests/test_model.py` that use it as a deterministic P_mkt=P0 stub to isolate supply-side mechanisms from price-path assumptions, discovered only once the cut list was actually executed against the codebase. See the `CONFLICT FLAGGED` comment in `src/price.py` for the full writeup. Needs a human decision (e.g., decouple "usable in tests" from "usable as a reported crisis-2.0 scenario price path" via the config validation guard) before this is closed.
+
 ## Commands
 
 ```bash
@@ -23,7 +33,7 @@ Stock-flow "rationing race" model: does effective supply recover before the oil 
   - `recovery.py` (Block B: throughput, bypass, Gulf production)
   - `rationing.py` (race outcome, floors, drawdown rates)
   - `price.py` (P_mkt modes, mispricing shortfall, elastic demand destruction)
-  - `output.py`, `io.py`
+  - `output.py`, `io.py` (data loading; also the crisis-2.0 config load-time validation guard, `src.io.validate_config` — called from `main()` before params load, per `specs/06-us-crisis2-architecture.md` §2 "Config validation guard")
 - `params/params.yaml` — every model constant, each with value/unit/band/source/as_of/rationale/confidence plus two observability axes (`observability`, `market_priced`). **Never hardcode a magic number**; if a value is missing, add it there with full metadata and flag it.
 - `config.yaml` — run settings (`T_cal`, `dt`, `seed`, `scenario`) and pluggable mechanism choices (`p_mkt_mode`, `r_available_shape`, `lag_form`, `buffer_scope`, `include_hidden_supply`).
 - `validation/` — holdout calibration, backtest harness, robustness/sensitivity runs. `tests/` mirrors `src/` plus harness/report/residual tests.

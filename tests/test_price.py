@@ -7,7 +7,6 @@ import pytest
 from src.price import (
     compute_p_mkt,
     mispricing_shortfall,
-    p_mkt_converge,
     p_mkt_exogenous,
     p_mkt_fundamentals,
     p_mkt_sanguine,
@@ -19,6 +18,14 @@ from src.price import (
 
 
 # --- R2: P_mkt modes ---
+# TOMBSTONE (2026-07-24): test_p_mkt_converge_moves_toward_p_star removed — p_mkt_converge
+# and the 'converge' mode CUT per specs/06-us-crisis2-architecture.md §4 (cut list) / §9
+# Decisions D2. Preserved at git tag v1.0-benign-wrap.
+#
+# test_p_mkt_sanguine_holds_at_p0 is KEPT (not tombstoned) despite specs/06 §4 listing
+# 'sanguine' as CUT — see the CONFLICT FLAGGED comment in src/price.py: sanguine is
+# load-bearing test infrastructure for ~15 other tests, not deleted pending a human
+# decision on the spec/codebase conflict this build step discovered.
 
 
 def test_p_mkt_sanguine_holds_at_p0() -> None:
@@ -29,12 +36,6 @@ def test_p_mkt_fundamentals_equals_p_star() -> None:
     assert p_mkt_fundamentals(150.0) == 150.0
 
 
-def test_p_mkt_converge_moves_toward_p_star() -> None:
-    new = p_mkt_converge(P_mkt_prev=72.0, P_star_t=150.0, converge_lag=60.0)
-    assert 72.0 < new < 150.0
-    assert new == pytest.approx(72.0 + (150.0 - 72.0) / 60.0)
-
-
 def test_p_mkt_exogenous_looks_up_series() -> None:
     series = {0: 80.0, 1: 82.0}
     assert p_mkt_exogenous(1, series) == 82.0
@@ -42,14 +43,24 @@ def test_p_mkt_exogenous_looks_up_series() -> None:
         p_mkt_exogenous(5, series)
 
 
-def test_compute_p_mkt_dispatches_all_modes() -> None:
+def test_compute_p_mkt_dispatches_surviving_modes() -> None:
     assert compute_p_mkt("sanguine", 0, 72.0, 150.0, 72.0, 60.0) == 72.0
     assert compute_p_mkt("fundamentals", 0, 72.0, 150.0, 72.0, 60.0) == 150.0
-    converged = compute_p_mkt("converge", 0, 72.0, 150.0, 72.0, 60.0)
-    assert 72.0 < converged < 150.0
     assert compute_p_mkt("exogenous", 0, 72.0, 150.0, 72.0, 60.0, {0: 90.0}) == 90.0
+    assert compute_p_mkt(
+        "futures_implied", 0, 72.0, 150.0, 72.0, 60.0,
+        futures_anchors=[(0.0, 72.0), (10.0, 90.0)],
+    ) == 72.0
     with pytest.raises(ValueError):
         compute_p_mkt("not-a-mode", 0, 72.0, 150.0, 72.0, 60.0)
+
+
+def test_compute_p_mkt_rejects_cut_modes() -> None:
+    """'eia_steo' and 'converge' are CUT (specs/06 §4 / §9 Decisions D2) — the
+    dispatcher must fail loudly, not silently no-op or fall through."""
+    for cut_mode in ("eia_steo", "converge"):
+        with pytest.raises(ValueError):
+            compute_p_mkt(cut_mode, 0, 72.0, 150.0, 72.0, 60.0)
 
 
 # --- R3: price-elastic demand destruction ---

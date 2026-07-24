@@ -9,12 +9,39 @@ from __future__ import annotations
 
 import math
 
-P_MKT_MODES = {"sanguine", "converge", "fundamentals", "exogenous", "eia_steo", "futures_implied"}
+P_MKT_MODES = {"sanguine", "fundamentals", "exogenous", "futures_implied"}
+
+# TOMBSTONE (2026-07-24): p_mkt_eia_steo (R2 'eia_steo' mode) and p_mkt_converge (R2
+# 'converge' mode) CUT per specs/06-us-crisis2-architecture.md §4 (cut list) and
+# §9 Decisions D2 (eia_steo: dormant-mode-pointing-at-void-anchors footgun) — 'converge'
+# depended on the never-sourced P_mkt_converge_lag param, also cut. compute_p_mkt's
+# dispatcher below now raises ValueError for either mode name, which is the intended
+# fail-loud behavior (belt-and-suspenders with the config load-time validation guard,
+# src/io.py). Both functions preserved at git tag v1.0-benign-wrap.
+#
+# CONFLICT FLAGGED (2026-07-24), per CLAUDE.md "if code must deviate, stop and flag the
+# conflict instead of deviating silently": specs/06 §4 also lists the 'sanguine' P_mkt
+# mode (p_mkt_sanguine below) as CUT, with the rationale that holding P_mkt at P0 is an
+# "actively misleading" scenario narrative for crisis-2.0 reporting. That rationale is
+# sound for SCENARIO use, but p_mkt_sanguine also functions as load-bearing TEST
+# INFRASTRUCTURE: ~15 tests in tests/test_model.py use p_mkt_mode="sanguine" purely to
+# hold P_mkt constant at P0 while isolating an unrelated supply-side mechanism (China
+# decomposition, IEA depleting, hidden supply) from price-path assumptions — deleting it
+# would silently gut mechanism test coverage, not just remove a scenario mode. NOT deleted
+# here; flagging for a human decision (e.g. keep it for tests only, and have the config
+# validation guard separately block scenario=crisis2 combined with p_mkt_mode=sanguine as
+# a REPORTING safeguard, decoupling "usable in tests" from "usable as a reported scenario
+# price path"). This conflict was not present in the original spec author's assessment.
 
 
 def p_mkt_sanguine(P0: float) -> float:
     """R2 'sanguine': market price held near P0 — normalization narrative,
-    underreacts to physical scarcity. The mispricing scenario."""
+    underreacts to physical scarcity. The mispricing scenario.
+
+    NOT CUT despite specs/06 §4 listing it as CUT — see the CONFLICT FLAGGED
+    comment above P_MKT_MODES. Also used as general-purpose test infrastructure
+    (a deterministic P_mkt=P0 stub) throughout tests/test_model.py.
+    """
     return P0
 
 
@@ -22,14 +49,6 @@ def p_mkt_fundamentals(P_star_t: float) -> float:
     """R2 'fundamentals': price always clears — P_mkt = P_star. Upper-bound
     benchmark; by construction this mode produces zero physical rationing."""
     return P_star_t
-
-
-def p_mkt_converge(P_mkt_prev: float, P_star_t: float, converge_lag: float) -> float:
-    """R2 'converge': market eventually wakes — P_mkt rises toward the
-    current P_star with a lag (linear-approach toward the target each step)."""
-    if converge_lag <= 0:
-        return P_star_t
-    return P_mkt_prev + (P_star_t - P_mkt_prev) / converge_lag
 
 
 def p_mkt_exogenous(t: int, series: dict[int, float]) -> float:
@@ -41,16 +60,22 @@ def p_mkt_exogenous(t: int, series: dict[int, float]) -> float:
         raise ValueError(f"No exogenous P_mkt value supplied for t={t}") from exc
 
 
-def p_mkt_eia_steo(t: float, anchors: list[tuple[float, float]]) -> float:
-    """R2 'eia_steo': piecewise-linear interpolation of the EIA June 2026
-    STEO Brent price path (anchors supplied from params.yaml — see
-    eia_anchor_day_*/eia_anchor_price_*). Clamped flat before the first
-    anchor and after the last.
+def _piecewise_linear_price_path(t: float, anchors: list[tuple[float, float]]) -> float:
+    """Piecewise-linear interpolation through (day, price) anchor points.
 
-    `anchors` must be sorted ascending by day and have at least 2 points.
+    Clamped flat before the first anchor and after the last. `anchors` must
+    be sorted ascending by day and have at least 2 points.
+
+    RENAMED (2026-07-24) from the former p_mkt_eia_steo — this is a generic
+    interpolation helper, not eia_steo-specific; the 'eia_steo' P_mkt MODE
+    that used to be its sole caller is CUT (see the TOMBSTONE comment above
+    P_MKT_MODES), but 'futures_implied' still needs this exact interpolation
+    logic and is NOT cut (specs/06 §2 Module 2: "futures_implied remains the
+    live mode"). Splitting the helper from the mode it originally served
+    avoids re-deleting load-bearing code a second time.
     """
     if len(anchors) < 2:
-        raise ValueError("eia_steo P_mkt mode requires at least 2 anchor points")
+        raise ValueError("price-path interpolation requires at least 2 anchor points")
 
     if t <= anchors[0][0]:
         return anchors[0][1]
@@ -82,29 +107,28 @@ def compute_p_mkt(
     pluggable selector (set via config.yaml's p_mkt_mode).
 
     'futures_implied': piecewise-linear through the observed Brent front-month
-    price path (sourced from params.yaml futures_anchor_day_*/price_*).
-    Mechanically identical to 'eia_steo' but driven by the actual futures
-    market quotes rather than the EIA's institutional forecast — an
+    price path (sourced from params.yaml futures_anchor_day_*/price_*) — an
     independent market-expectation track for the timing-mispricing analysis.
+
+    `converge_lag` and `eia_anchors` are now VESTIGIAL parameters (2026-07-24):
+    the only modes that consumed them ('converge', 'eia_steo') are CUT per
+    specs/06-us-crisis2-architecture.md §4. Left in the signature rather than
+    removed, to avoid churning src/model.py's call site for a build step
+    scoped to params/config/guards (specs/06 §8 step 1) — a future Module 2
+    build pass (§8 step 5) is the natural point to clean up the signature.
     """
     if mode == "sanguine":
         return p_mkt_sanguine(P0)
-    if mode == "converge":
-        return p_mkt_converge(P_mkt_prev, P_star_t, converge_lag)
     if mode == "fundamentals":
         return p_mkt_fundamentals(P_star_t)
     if mode == "exogenous":
         if exogenous_series is None:
             raise ValueError("'exogenous' P_mkt mode requires an exogenous_series")
         return p_mkt_exogenous(t, exogenous_series)
-    if mode == "eia_steo":
-        if eia_anchors is None:
-            raise ValueError("'eia_steo' P_mkt mode requires eia_anchors")
-        return p_mkt_eia_steo(float(t), eia_anchors)
     if mode == "futures_implied":
         if futures_anchors is None:
             raise ValueError("'futures_implied' P_mkt mode requires futures_anchors")
-        return p_mkt_eia_steo(float(t), futures_anchors)
+        return _piecewise_linear_price_path(float(t), futures_anchors)
     raise ValueError(f"Unknown P_mkt mode: {mode!r} (expected one of {sorted(P_MKT_MODES)})")
 
 

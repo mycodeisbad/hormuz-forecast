@@ -16,7 +16,6 @@ from src.recovery import (
     CAPE_ROUTING_REQUIRED,
     bypass_BP,
     cape_routing_flow,
-    demand_destruction_delta_D,
     production_P_gulf,
     production_ceiling_mb_d,
     throughput_T,
@@ -130,14 +129,9 @@ def test_production_has_fast_and_slow_components(params: dict[str, float]) -> No
     assert late > early, "Slow tail should add production beyond fast component alone"
 
 
-def test_demand_destruction_bounded_at_base(params: dict[str, float]) -> None:
-    """B4: flat MVP haircut equals ΔD_base at all times."""
-    base = params["delta_D_base"]
-    for day in range(0, 401):
-        delta_D = demand_destruction_delta_D(float(day), params)
-        assert delta_D == pytest.approx(base), (
-            f"ΔD not flat at t={day}: ΔD={delta_D:.4f} != ΔD_base={base:.4f}"
-        )
+# TOMBSTONE (2026-07-24): test_demand_destruction_bounded_at_base removed —
+# demand_destruction_delta_D and delta_D_base CUT per
+# specs/06-us-crisis2-architecture.md §4 (cut list). Preserved at tag v1.0-benign-wrap.
 
 
 def test_recovery_curves_drive_simulation(simulation) -> None:

@@ -47,17 +47,23 @@
 # spec's parameter table, NOT part of B(t) — R_max must match this commercial
 # scope too (see R_max below; it was wrongly set to a global all-source
 # figure in an earlier pass and has been corrected).
+# NOTE (2026-07-24, benign B_0 preserved at tag v1.0-benign-wrap): the value/band/source
+# below are the BENIGN v1.0 pre-crisis starting condition (day 0 = 2026-02-25, B_0=1800).
+# CRISIS-2.0 OVERRIDE: B_0 is re-initialized to the crisis-2.0 init epoch (day 133 =
+# 2026-07-08) model state, per predictions/crisis2_init_state.json (git commit 72d2915,
+# 'result_unified' variant: include_hidden_supply=True, include_china_decomposition=True,
+# include_iea_depleting=True, include_cape_routing=False).
 B_0:
-  value: 1800.0
+  value: 1228.9843631745218
   unit: Mbbl
-  band: [1650.0, 1950.0]
-  source: "EIA 5-yr-average OECD total liquid fuels stocks ~2.8 Bbbl (pre-conflict baseline) less OECD strategic holdings ~0.9-1.0 Bbbl -> implied OECD commercial ~1.8-1.9 Bbbl. Corroborating: Morgan Stanley tracked commercial hubs (US+ARA+Japan+Singapore+Fujairah, excl SPR) triangulate to a similar pre-crisis level. Band [1650, 1950] spans the triangulation uncertainty; midpoint 1800 used as central estimate."
-  as_of: 2026-06-30
-  rationale: "TIME-OF-MEASUREMENT CORRECTION (2026-06-30): B_0 is the PRE-CRISIS STARTING CONDITION (day 0 = 2026-02-25), NOT a forecast trough. The prior value of 1300 Mbbl was the EIA-implied Dec-2026 TROUGH — using it as B_0 conflated a forecast endpoint with an initial condition, initializing the buffer ~400-600 Mbbl too low and inflating both rationing severity and the floor-touch rate. The correct pre-crisis commercial level (EIA 5-yr-avg OECD total ~2.8 Bbbl less OECD strategic ~0.9-1.0 Bbbl = ~1800-1900 Mbbl commercial) is set here as the starting condition. The ~1300-1400 Mbbl Dec 2026 trough is now a MODEL OUTPUT — the dynamics validation check (tests/test_model.py :: test_commercial_buffer_trough_dynamics_validation) verifies the model's B(t) trough lands near the EIA-implied 1300-1400 Mbbl around day 279-309 (~Dec 2026). If the model troughs far from that target given this correct B_0, the draw rate or recovery timing parameters are mis-calibrated. Strategic reserves (~1.4B IEA + China est.) remain excluded from B(t) by design — see B_0_allreserves for the all-reserves upper-bound bracket."
+  band: [1107.0, 1351.0]
+  source: "CRISIS-2.0 RE-INIT (2026-07-24): predictions/crisis2_init_state.json model_state_at_epoch.B_commercial_buffer_mbbl, produced by the 'result_unified' benign-engine run (git commit 72d2915) at t=133 (2026-07-08). Not a new external figure — it is the existing v1.0 engine's own computed day-133 state, re-used as the crisis-2.0 starting condition per docs/ARCHITECTURE.md's re-initialization checklist and specs/06 §2. Band re-centered ±10% pending a proper crisis-2.0 uncertainty analysis (not yet performed — placeholder band, flagged)."
+  as_of: 2026-07-08
+  rationale: "CAPE-PARTITION NOTE (2026-07-24): this run had include_cape_routing=False, i.e. B_0 does NOT include any Cape-routing supply. Verified unbiased: the system was rationing-bound over days 125-133 (G_resid ~6.6 mb/d > R_available ~2.5 mb/d at day 133), so during that window Cape supply (had it been included) would have reduced PHYSICAL RATIONING, not the buffer draw itself — R_available, not G_resid, sets the draw rate when the system is rationing-bound. B_0=1228.98 (this param) + cape_remaining=84.73 (see cape_remaining below) is therefore a CLEAN, non-overlapping partition: the commercial buffer and the in-flight cape ledger are two separate, additive state variables, not a double-count. iea_committed_remaining (158.8, model value) and china_reserve_remaining (185.6) at the same t=133 step are recorded in their own params below (iea_committed_stock, china_reserve_stock) — see those entries for external-override adjudication. BENIGN v1.0 PROVENANCE (superseded, preserved for history): EIA 5-yr-average OECD total liquid fuels stocks ~2.8 Bbbl (pre-conflict baseline) less OECD strategic holdings ~0.9-1.0 Bbbl -> implied OECD commercial ~1.8-1.9 Bbbl; corroborating Morgan Stanley tracked commercial hubs triangulation; band [1650, 1950], midpoint 1800 was the BENIGN pre-crisis starting condition (day 0 = 2026-02-25), now superseded by the crisis-2.0 re-init above. Full v1.0 rationale text preserved at git tag v1.0-benign-wrap."
   confidence: low
   observability: estimated
   market_priced: ignored
-  observability_note: "IEA/EIA publish OECD commercial stock levels monthly with a multi-week lag — the print itself is observable, but per Bouchouev's futures-reliance critique, desks reportedly trade the futures curve rather than react to the physical print in real time. For PRICING-at-time purposes the freshest available figure is already several weeks stale."
+  observability_note: "Inherits the v1.0 buffer's own observability characterization (see BENIGN v1.0 PROVENANCE above) plus a new caveat: this value is itself a MODEL OUTPUT re-used as a MODEL INPUT (day-133 state of the benign-engine re-run), not an independently re-sourced external figure — flagged so it is never mistaken for a fresh EIA/Morgan-Stanley read."
 
 B_floor_physical:
   value: 842.0
@@ -119,17 +125,8 @@ lag_demand:
   market_priced: hidden
   observability_note: "Now sourced from literature (Baumeister & Peersman 2013 short-run quarter horizon) and consistent with the eps_h calibration window. Upgraded from low to medium confidence. The 90-day value is the best-available anchor, not directly measured for the 2026 crisis specifically."
 
-P_mkt_converge_lag:
-  value: null
-  unit: days
-  band: [30.0, 180.0]
-  source: "UNSOURCED — added beyond the rationing-race spec's explicit parameter table. The spec requires a 'converge' P_mkt mode (market price rises toward P_star with a lag) but does not name a parameter for that lag's speed; per project.mdc ('ALL constants come from params.yaml'), this could not be hardcoded, so it is added here as a new, explicitly-flagged param. Not used by the default 'eia_steo' or 'sanguine' runs."
-  as_of: null
-  rationale: "Controls how fast P_mkt(t) closes toward P_star(t) in the 'converge' P_mkt mode only (R2). Distinct from lag_demand (which governs the demand-destruction response to a given P_mkt path, not P_mkt's own path). Placeholder midpoint used at runtime when 'converge' mode is selected; flagged as unsourced and out-of-spec-table."
-  confidence: low
-  observability: estimated
-  market_priced: hidden
-  observability_note: "Pure model-mechanism artifact (one P_mkt scenario mode's convergence speed) — no real-world counterpart series exists to bound it against at all; even the 'estimated' tag is generous."
+# TOMBSTONE (2026-07-24): P_mkt_converge_lag removed — the 'converge' P_mkt mode it fed
+# is CUT per specs/06-us-crisis2-architecture.md §4 (cut list). Preserved at tag v1.0-benign-wrap.
 
 R_max:
   value: 7.0
@@ -212,16 +209,16 @@ iea_strategic_draw:
 #   - This mechanism cannot be combined with buffer_scope='all_reserves'
 #     (the all-reserves buffer already includes strategic reserves in B_0).
 iea_committed_stock:
-  value: 400.0
+  value: 104.0
   unit: Mbbl
-  band: [350.0, 450.0]
-  source: "IEA coordinated release announcement: IEA governing board authorised release from member emergency reserves; total committed approximately 400 Mbbl as of 2026-03-11. Sources: iea.org/news/iea-governing-board-agrees-to-release-oil-from-emergency-reserves (2026-03-11, retrieved 2026-06-28); Euronews.com '\u2265400 million barrels released' (2026-03-11, retrieved 2026-06-28). The 400 Mbbl figure represents COMMITTED release volumes announced via official IEA communiqu\u00e9, not an estimate. Band [350, 450] reflects uncertainty in actual realised draw vs. committed (member-state reporting lags, drawdown pace variability, and partial re-commitment of uncommitted portions)."
-  as_of: 2026-03-11
-  rationale: "The committed stock is the OBSERVABLE anchor for the IEA depleting-flow mechanism. Unlike China's reserve stock (unobservable), this value comes from a published IEA announcement and is therefore priced by the market at announcement. The mechanism converts iea_strategic_draw from a perpetual constant into a finite flow bounded by this announced commitment. Exhaustion arithmetic at central params: full-rate phase (400-60)/1.8 = 189 days, then taper; practical exhaustion ~day 310-330 (late Q4 2026). This creates a structural SECOND ACCELERATION in the net draw once IEA releases wind down \u2014 the commercial buffer must absorb the full gap without the IEA cushion."
+  band: [85.0, 125.0]
+  source: "EXTERNAL OVERRIDE (2026-07-24), per specs/06-us-crisis2-architecture.md \u00a73 reconciliation table and \u00a72 'Init epoch'/Correction 1, and predictions/crisis2_init_state.json 'overrides' block: IEA July 2026 OMR reports 124 Mbbl remaining as-of ~old-clock day ~122 (~end-June 2026; ~276 of the original 400 Mbbl committed already released). Rolled forward to the crisis-2.0 init epoch (day 133 = 2026-07-08) at the modeled iea_strategic_draw rate (1.8 mb/d) over the 11-day gap: 124 - (11 x 1.8) = 124 - 19.8 = 104.0 Mbbl. Band [85, 125] widened around 104 to reflect roll-forward and OMR-reporting-lag uncertainty (not independently re-derived)."
+  as_of: 2026-07-10
+  rationale: "TWO VALUES ON RECORD, DELIBERATELY, PER THE OVERRIDES DISCIPLINE (never silently editing a model output; see predictions/crisis2_init_state.json): (1) MODEL VALUE = 158.8 Mbbl \u2014 what the benign engine's own exhausting-ledger mechanism (400 Mbbl committed stock, iea_strategic_draw=1.8 mb/d constant rate) computes at t=133 under result_unified (git commit 72d2915). (2) EXTERNAL OVERRIDE (USED AS THIS PARAM'S VALUE) = 104.0 Mbbl \u2014 IEA's own directly-reported remaining-release balance, rolled to the init epoch as shown above. ADJUDICATION: the external accounting balance supersedes the rate-derived model value, because the model value assumes a constant 1.8 mb/d draw from a 400 Mbbl total with no cross-check against IEA's own reporting, while 104.0 is IEA's directly-reported balance correctly rolled to this spec's init epoch. The ~55 Mbbl residual gap between the rolled 104 and the model's 158.8 implies an effective historical draw pace somewhat above the modeled 1.8 mb/d \u2014 an open reconciliation item (specs/06 \u00a77), not resolved by re-tuning iea_strategic_draw. BENIGN v1.0 PROVENANCE (superseded, preserved for history): 400.0 Mbbl was the IEA's original committed-release total as of 2026-03-11 (iea.org / Euronews.com), used as the v1.0 benign-scenario STARTING stock (day 0 = 2026-02-25), not a remaining balance. Full v1.0 rationale preserved at git tag v1.0-benign-wrap."
   confidence: medium
   observability: observable
   market_priced: priced
-  observability_note: "Published IEA announcement \u2014 the total committed figure is observable and market-priced at the time of announcement. Actual draw pace vs. committed diverges (estimated), but the total stock commitment is public."
+  observability_note: "Published IEA OMR figure \u2014 observable and market-priced at publication. The roll-forward arithmetic (a documented rate applied over a known day-gap) is itself estimated, not a second independent observation; re-verify against the next IEA OMR print before trusting this value past the Build order step 4 Module 0 re-init."
 
 iea_taper_cushion:
   value: 60.0
@@ -329,16 +326,16 @@ alpha:
   observability_note: "Genuinely unobservable: China does not publish strategic reserve draw paces in real time; even IEA has limited visibility into Chinese inventory movements. alpha is the hidden parameter the market cannot price."
 
 china_reserve_stock:
-  value: null
+  value: 185.59999999999823
   unit: Mbbl
-  band: [200.0, 600.0]
-  source: "UNSOURCED — China's drawable reserve stock is not disclosed. EIA/Wikipedia estimates China's total reserves at ~1.3-1.5 Gbbl (strategic + commercial combined) but the drawable portion (excluding operational minimums, strategic floor, and the inaccessible fraction) is unknown. Band [200, 600] spans plausible drawable fractions of a ~500-800 Mbbl estimated sub-pool."
-  as_of: null
-  rationale: "Initial drawable reserve stock for China's reserve-draw supply component. Exhaustion mechanism: as china_reserve_draw (= (1-alpha) × china_import_drop) depletes this stock, the supply contribution goes to zero — China must return to global markets, deepening inventory draws in later quarters. RESIZED (2026-07-06): china_reserve_draw = 0.5*3.2 = 1.6 mb/d; stock = 400 Mbbl → exhaustion day ~250 (Q4). Q4>Q3 is the primary acceleration; Q3>Q2 from China exhaustion alone does NOT hold."
+  band: [140.0, 235.0]
+  source: "CRISIS-2.0 RE-INIT (2026-07-24), MODEL-DERIVED, PROVISIONAL: predictions/crisis2_init_state.json model_state_at_epoch.china_reserve_remaining_mbbl at t=133 (2026-07-08), from the benign engine's own china-decomposition mechanism (400 Mbbl placeholder stock, china_reserve_draw=(1-alpha)*china_import_drop=1.6 mb/d at midpoint alpha=0.5, git commit 72d2915). NOT an external re-sourcing — this is the same unsourced 400 Mbbl placeholder pool from v1.0, merely drawn forward 133 days by the model's own mechanism. Band [140, 235] widened ~25% around the point value to reflect that both china_reserve_stock's ORIGINAL pool size (still unsourced) and alpha (unresolved tension, see below) feed into this number."
+  as_of: 2026-07-08
+  rationale: "CONFIDENCE EXPLICITLY MARKED PROVISIONAL per the alpha tension (specs/06 §3/§7, Decisions §9 D4): the research doc surfaces two EXTERNAL figures for China's actual reserve-draw pace that disagree with each other (Reuters/Russell ~0.5-0.94 mb/d May-June; IEA OMR ~1.37 mb/d June) and with this model's 1.6 mb/d midpoint assumption — resolved as a disclosed tension, NOT narrowed or re-centered (alpha band stays [0.3, 0.7], midpoint 0.5, unchanged). This china_reserve_stock value therefore inherits that same unresolved uncertainty: it is the OLD unsourced 400 Mbbl placeholder pool, run forward through a china_reserve_draw rate whose accuracy is itself in dispute. Treat every output depending on this param as PROVISIONAL until alpha and the original pool size are independently sourced (specs/06 §5's new monthly China check registers the external cross-check going forward, without resolving alpha by itself). BENIGN v1.0 PROVENANCE (superseded, preserved for history): value was null/unsourced at v1.0, resolved to a 400 Mbbl band-midpoint placeholder at runtime; full v1.0 rationale preserved at git tag v1.0-benign-wrap."
   confidence: low
   observability: unobservable
   market_priced: hidden
-  observability_note: "Fully opaque: China's reserve drawdown pace is the task's canonical unobservable example. Even the total reserve size is an analyst estimate, not a published official figure."
+  observability_note: "Fully opaque, inherited from v1.0: China's reserve drawdown pace is the task's canonical unobservable example. This crisis-2.0 value is a MODEL OUTPUT (day-133 state of an already-unsourced placeholder pool) re-used as a MODEL INPUT — flagged so it is never mistaken for a freshly-sourced external figure."
 
 # --- ALL-RESERVES UPPER-BOUND SCENARIO (brackets the commercial base case
 # from above; selected via config.yaml buffer_scope: all_reserves). Does NOT
@@ -404,104 +401,10 @@ B_floor_allreserves:
   market_priced: hidden
   observability_note: "Derived sum inherits the unobservable political_reserve_strategic component — cannot be more observable than its loosest input."
 
-# --- EIA JUNE 2026 STEO BRENT PATH (P_mkt 'eia_steo' mode anchors) ---
-# Piecewise-linear interpolation across these (day, price) points. day_0's
-# PRICE anchor is P0 (an interpolation assumption — EIA did not give an
-# explicit day-0/pre-ramp price point); the remaining three price anchors
-# and their approximate calendar timing are the EIA's own published path.
-eia_anchor_day_0:
-  value: 0.0
-  unit: days
-  band: null
-  source: "Model clock convention: day 0 = crisis onset (~2026-02-25, per public reporting of the initial Hormuz closure)."
-  as_of: 2026-06-29
-  rationale: "Calendar anchor only — defines where the model's t=0 sits relative to the EIA's calendar-dated forecast points below."
-  confidence: medium
-  observability: estimated
-  market_priced: hidden
-  observability_note: "A day-indexing convenience for our own simulation clock, not a market quantity at all."
-
-eia_anchor_price_0:
-  value: 72.0
-  unit: USD/bbl
-  band: null
-  source: "= P0 (pre-shock fundamentals anchor). ASSUMPTION, not an EIA figure: EIA's STEO gives the Jun/Jul ($105), 4Q26 ($89), and 2027 ($79) points but not an explicit day-0 price; P0 is used as the natural start-of-ramp value."
-  as_of: 2026-06-29
-  rationale: "Flagged explicitly: this is an interpolation assumption bridging P0 to the first EIA-sourced anchor, not itself drawn from the STEO."
-  confidence: low
-  observability: observable
-  market_priced: priced
-  observability_note: "P0 itself (pre-crisis Brent) is a real observed historical price; using it as the day-0 anchor for the EIA path is the assumption, not the price value itself."
-
-eia_anchor_day_1:
-  value: 125.0
-  unit: days
-  band: [95.0, 155.0]
-  source: "Approximate day-index for 'Jun/Jul 2026' (EIA STEO), assuming day 0 = 2026-02-25. Midpoint of the Jun/Jul window used; band reflects the window's own width."
-  as_of: 2026-06-29
-  rationale: "Calendar-mapping anchor for the first EIA-sourced price point ($105)."
-  confidence: medium
-  observability: estimated
-  market_priced: hidden
-  observability_note: "Calendar-mapping construct, not a market quantity."
-
-eia_anchor_price_1:
-  value: 105.0
-  unit: USD/bbl
-  band: [100.0, 110.0]
-  source: "EIA June 2026 STEO, Global Oil Markets: Brent ~$105 in Jun/Jul 2026."
-  as_of: 2026-06-29
-  rationale: "Directly from the EIA STEO Brent path — the first leg of the 'strait closed into early summer' phase."
-  confidence: medium
-  observability: observable
-  market_priced: priced
-  observability_note: "A published forecast price — observable and, being EIA's own headline number, the kind of figure that IS incorporated into market pricing discussions (unlike e.g. physical inventory levels)."
-
-eia_anchor_day_2:
-  value: 265.0
-  unit: days
-  band: [235.0, 295.0]
-  source: "Approximate day-index for the midpoint of '4Q26' (Oct-Dec 2026), assuming day 0 = 2026-02-25."
-  as_of: 2026-06-29
-  rationale: "Calendar-mapping anchor for the second EIA-sourced price point ($89)."
-  confidence: medium
-  observability: estimated
-  market_priced: hidden
-  observability_note: "Calendar-mapping construct, not a market quantity."
-
-eia_anchor_price_2:
-  value: 89.0
-  unit: USD/bbl
-  band: [85.0, 93.0]
-  source: "EIA June 2026 STEO, Global Oil Markets: Brent ~$89 in 4Q26, as flows resume in 3Q26."
-  as_of: 2026-06-29
-  rationale: "Directly from the EIA STEO Brent path — the 'flows resume 3Q26' phase."
-  confidence: medium
-  observability: observable
-  market_priced: priced
-
-eia_anchor_day_3:
-  value: 365.0
-  unit: days
-  band: [365.0, 365.0]
-  source: "End of the model's simulated year (T_cal=365), approximately early 2027 given day 0 = 2026-02-25 — coincides with EIA's '2027' price point and 'full restoration 1Q27' narrative."
-  as_of: 2026-06-29
-  rationale: "Calendar-mapping anchor for the final EIA-sourced price point ($79); also the model's own horizon, so no extrapolation beyond it is needed."
-  confidence: medium
-  observability: estimated
-  market_priced: hidden
-  observability_note: "Calendar-mapping construct, not a market quantity."
-
-eia_anchor_price_3:
-  value: 79.0
-  unit: USD/bbl
-  band: [75.0, 83.0]
-  source: "EIA June 2026 STEO, Global Oil Markets: Brent ~$79 in 2027, as full restoration completes 1Q27 (though some producers never fully recover)."
-  as_of: 2026-06-29
-  rationale: "Directly from the EIA STEO Brent path — the 'full restoration' phase, still above the $72 pre-conflict P0 (some producers never fully recover)."
-  confidence: medium
-  observability: observable
-  market_priced: priced
+# TOMBSTONE (2026-07-24): eia_anchor_day_0..3 / eia_anchor_price_0..3 (8 params) and the
+# 'eia_steo' P_mkt mode CUT entirely per specs/06-us-crisis2-architecture.md §4 (cut list)
+# and §9 Decisions D2 — both STEO vintages assumed the MOU held, void since 2026-07-08.
+# Full values/rationale preserved at git tag v1.0-benign-wrap.
 
 # --- FUTURES CURVE ANCHORS (P_mkt 'futures_implied' mode) ---
 # Observed Brent front-month price path during the crisis, sampled at key
@@ -879,16 +782,16 @@ perm_loss:
   observability_note: "Explicitly named in the task brief as the canonical estimated example: 'perm_loss split.'"
 
 recovery_onset_day:
-  value: 125.0
+  value: 0.0
   unit: days
-  band: [90.0, 150.0]
-  source: "ADDED 2026-06-30: EIA June 2026 STEO: strait 'slowly starting to resume in 3Q26'; shut-ins still 11.3 mb/d and RISING in May 2026, production NOT restarting through 2Q26. 3Q26 starts Jul 1 2026 = ~day 125 from crisis onset (day 0 = 2026-02-25)."
-  as_of: 2026-06-30
-  rationale: "Day after which P_gulf production recovery begins. Before this day, P_gulf is flat at baseline_remaining = P_gulf_prewar - P_fast - P_slow - perm_loss = 5.8 mb/d (the portion that never shut in). This is distinct from demining_days (day 45), which gates THROUGHPUT corridor recovery — throughput starts rising after demining but production restart requires sustained commercial confidence that the strait will remain open, which lags the corridor's own reopening. Calibrated directly to the EIA STEO timeline: EIA says flows 'slowly resuming' from 3Q26, not from day 0. Band: [90 = fast diplomatic resolution in late 2Q26] to [150 = delayed 3Q26 opening / re-closures push restart into Aug-Sep]. THIS PARAM AND tau_fast ARE A CORRELATED PAIR: always recalibrate together — changing one without the other breaks the restoration timeline target. Resolves the prior reconciliation finding that model 2Q26 draw (1.7 mb/d) was far below EIA's observed 6.3 mb/d because production was recovering too rapidly from day 0."
+  band: [0.0, 20.0]
+  source: "CRISIS-2.0 RE-INIT (2026-07-24), per docs/ARCHITECTURE.md's adverse-branch checklist ('recovery_onset_day: 0.0 # recovery clock restarts from crisis-2.0 day 0') and specs/06-us-crisis2-architecture.md §2/§8 build step 4. The benign onset (old-clock day 125 = 2026-07-01) already lies BEFORE the crisis-2.0 init epoch (old-clock day 133 = 2026-07-08); recovery was already gated 'on' by the time this spec's clock starts, so onset resets to the new t=0. Band [0, 20] left open pending Build order step 4's full day-clock re-basing (this edit resets ONLY recovery_onset_day, per the ARCHITECTURE.md checklist item; a full re-basing of shutin_peak_day and other absolute-day params to a crisis-2.0-native clock is explicitly deferred to that later step, not performed here)."
+  as_of: 2026-07-08
+  rationale: "Day after which P_gulf production recovery begins, now measured from the crisis-2.0 clock (t=0 = 2026-07-08), not the benign clock (t=0 = 2026-02-25). BENIGN v1.0 PROVENANCE (superseded, preserved for history): value was 125.0 days (old-clock), calibrated to EIA June 2026 STEO's 'strait slowly resuming in 3Q26' language, correlated with tau_fast=75 days as a pair. That pairing and the tau_fast value are CARRIED OVER unchanged (structural, per docs/ARCHITECTURE.md) — only the onset's own clock-position resets, since crisis-2.0's own t=0 already sits after the benign onset date. Full v1.0 rationale preserved at git tag v1.0-benign-wrap."
   confidence: low
   observability: estimated
   market_priced: hidden
-  observability_note: "A recovery-timing judgment that requires real-time knowledge of ceasefire conditions, tanker-owner risk appetite, and producer-side operational readiness — none of these are directly published. Observable proxies (restart announcements, shipping-lane reopening declarations) exist but lag the actual underlying state."
+  observability_note: "Inherits v1.0's own observability characterization (a recovery-timing judgment, not directly published). The reset-to-0 value itself is a clock-convention consequence, not a new external observation — do not treat it as freshly re-sourced."
 
 shutin_peak_day:
   value: 155.0
@@ -986,18 +889,19 @@ BP_rate:
   market_priced: hidden
   observability_note: "A reasoned ramp rate, not itself a published statistic, even though the endpoints (BP_now, BP_ceiling) are observable."
 
-# --- BACKLOG ---
+# --- BACKLOG --- ZERO-OUT per specs/06 §4 cut list (mechanism kept — a new floating-
+# storage buildup under the Bab al-Mandab blockade is physically plausible in crisis-2.0).
 BL_stock_0:
-  value: 20.0
+  value: 0.0
   unit: Mbbl
-  band: [10.0, 40.0]
-  source: "Barclays/Kpler Fig 3 — Gulf floating storage 195→90 mb vs ~70 normal; ~20 mb excess remaining"
-  as_of: 2026-06-24
-  rationale: "Backlog destock nearly EXHAUSTED — effective supply about to step down as this runs dry. The imminent trap the model exists to catch. STRUCTURALLY DISTINCT from cape_routing_mbbl: BL_stock is floating storage sitting outside the strait (released days 0-8); cape_routing_mbbl is in-transit tankers rerouted via Cape, arriving in Q3."
+  band: [0.0, 15.0]
+  source: "CRISIS-2.0 RE-INIT (2026-07-24): predictions/crisis2_init_state.json model_state_at_epoch.backlog_BL_stock_mbbl = 0.0 at t=133 (2026-07-08), confirming docs/ARCHITECTURE.md's expectation that the floating-storage backlog exhausted around day ~8 of crisis-1.0 and has not been replenished by the init epoch. Band [0, 15] kept open (not fixed at exactly 0) as a ZERO-OUT — a new Bab-al-Mandab-blockade-driven floating-storage buildup is physically plausible and would reuse this exact stock-and-release mechanism (specs/06 §4)."
+  as_of: 2026-07-08
+  rationale: "BENIGN v1.0 PROVENANCE (superseded, preserved for history): 20.0 Mbbl was the benign pre-crisis day-0 backlog (Barclays/Kpler Fig 3, Gulf floating storage 195->90 mb vs ~70 normal), destocked to 0 by ~day 8 of crisis-1.0 within the benign run itself. Crisis-2.0 initializes from that already-exhausted state directly, per the snapshot. STRUCTURALLY DISTINCT from cape_remaining: BL_stock is floating storage outside the strait; cape_remaining is in-transit tankers rerouted via Cape (see cape_remaining below). Full v1.0 rationale preserved at git tag v1.0-benign-wrap."
   confidence: medium
   observability: observable
   market_priced: priced
-  observability_note: "AIS-tracked floating storage (Kpler) — a well-known, actively monitored market data series."
+  observability_note: "AIS-tracked floating storage (Kpler) — a well-known, actively monitored market data series. Current 0.0 value is a model-confirmed state, not a fresh AIS read — re-verify against live Kpler data before the crisis-2.0 build proceeds past Build order step 1."
 
 # --- CAPE-OF-GOOD-HOPE REROUTING PULSE (Block B extension, added 2026-07-07) ---
 # Ships loaded at Gulf terminals during the crisis window (days 35-125) that could
@@ -1060,17 +964,11 @@ release_rate:
   observability_note: "A reasoned release-pace assumption, not a published series, even though the stock level itself (BL_stock_0) is observable."
 
 # --- DEMAND DESTRUCTION / PRICE / ELASTICITIES ---
-delta_D_base:
-  value: 2.3
-  unit: mb/d
-  band: [1.0, 2.3]
-  source: "RECALIBRATED 2026-06-29 to EIA June 2026 STEO: 2026 demand growth revised from +1.2 mb/d (pre-conflict trend) to -1.1 mb/d, a ~2.3 mb/d total swing, attributed by EIA to a BLEND of price effects, physical shortages, and government rationing initiatives (mostly Asia)."
-  as_of: 2026-06-29
-  rationale: "NOT WIRED INTO THE ACTIVE RATIONING-RACE MECHANISM — this flat haircut was superseded by price-elastic ΔD_price (R3, src/price.py, driven by eps_h/lag_demand/P_mkt) when the model was rewritten; kept only for the legacy Block-B curve (src/recovery.py's demand_destruction_delta_D, still unit-tested) and as a documentation anchor. Value set to the FULL EIA-attributed swing (2.3) rather than attempting a price-only sub-split: EIA's three attributed channels (price / shortages / government rationing) map onto TWO different model mechanisms (ΔD_price for price-driven destruction; physical_rationing for shortage-driven unavailability) plus a THIRD channel (government-mandated rationing) the model does not represent at all — inventing a numeric split across these would violate 'never invent a figure.' EIA's explicit mention that government rationing is ALREADY occurring in Asia is a real-world anchor corroborating the model's own physical_rationing finding (see report) — independent evidence that physical, non-price-driven rationing is a live phenomenon in this crisis, not just a model artifact."
-  confidence: low
-  observability: observable
-  market_priced: priced
-  observability_note: "The EIA demand-revision NUMBER is observable/published; the CAUSAL SPLIT behind it (how much is price vs shortage vs policy) is not disclosed by EIA and is not independently observable either."
+# TOMBSTONE (2026-07-24): delta_D_base and the legacy flat demand-destruction haircut it fed
+# (src/recovery.py's demand_destruction_delta_D, and its BLOCK_B_REQUIRED entry) CUT per
+# specs/06-us-crisis2-architecture.md §4 (cut list) — never wired into the active mechanism;
+# the isoelastic Module 2 form (specs/06 §2) replaces this channel's role for crisis-2.0.
+# Full values/rationale/test preserved at git tag v1.0-benign-wrap.
 
 unmodeled_demand_rationing:
   value: 0.9
@@ -1084,53 +982,11 @@ unmodeled_demand_rationing:
   market_priced: priced
   observability_note: "IEA OMR Asia section and national customs data document government-mandate volumes ex-post (4-6 week lag). Priced because macro desks incorporate IEA demand-revision prints; 'estimated' because real-time visibility into the mandate quantum across eight Asian government programs is poor."
 
-epsilon:
-  value: 0.05
-  unit: dimensionless
-  band: [0.02, 0.10]
-  source: "literature"
-  as_of: null
-  rationale: "Short-run price elasticity of demand; drives price convexity."
-  confidence: medium
-  observability: estimated
-  market_priced: hidden
-  observability_note: "Block C (not built/wired into the current mechanism); literature-bounded elasticity, never directly observed."
-
-eta_r:
-  value: null
-  unit: dimensionless
-  band: null
-  source: "Hamilton-type literature"
-  as_of: null
-  rationale: "Oil-price→GDP elasticity, per region. Block D — not yet built; needs sourcing."
-  confidence: low
-  observability: estimated
-  market_priced: hidden
-  observability_note: "Block D (not built). Literature-bounded, never directly observed."
-
-kappa:
-  value: null
-  unit: dimensionless
-  band: [1.0, 3.0]
-  source: "Kilian"
-  as_of: null
-  rationale: "Supply-shock multiplier (>1). Block D — not yet built; needs sourcing."
-  confidence: low
-  observability: estimated
-  market_priced: hidden
-  observability_note: "Block D (not built). Literature-bounded, never directly observed."
-
-a:
-  value: null
-  unit: dimensionless
-  band: null
-  source: "fit/judgment"
-  as_of: null
-  rationale: "Scarcity-premium scale. Block C — needs calibration or judgment."
-  confidence: low
-  observability: estimated
-  market_priced: hidden
-  observability_note: "Block C (not built). Pure judgment/fit parameter."
+# TOMBSTONE (2026-07-24): epsilon, a (legacy Block C scarcity-premium mechanism, never
+# built/wired) and eta_r, kappa (legacy Block D GDP-elasticity placeholders) CUT per
+# specs/06-us-crisis2-architecture.md §4 (cut list) — superseded by the concretely-specified
+# Module 2 (isoelastic form) and Module 3 (WP2615/FEDS-Notes-anchored) in specs/06 §2.
+# Full values/rationale preserved at git tag v1.0-benign-wrap.
 
 P0:
   value: 72.0
@@ -1144,63 +1000,328 @@ P0:
   market_priced: priced
   observability_note: "A directly observed historical market price — explicitly named in the task's observable examples ('prices')."
 
-# --- SMOKE-TEST PLACEHOLDERS (superseded by Block B; unused by the main run) ---
-BP_ramp_days:
-  value: 90
-  unit: days
-  band: [60, 120]
-  source: "placeholder — superseded by Block B"
-  as_of: null
-  rationale: "Block A smoke-test only."
+# TOMBSTONE (2026-07-24): BP_ramp_days, P_gulf_now, P_gulf_ceiling, P_gulf_ramp_days,
+# T_ramp_days (Block-A smoke-test placeholders, superseded by Block B, unused by the main
+# run since before crisis-2.0) CUT per specs/06-us-crisis2-architecture.md §4 (cut list).
+# Full values preserved at git tag v1.0-benign-wrap.
+
+# ============================================================
+# CRISIS-2.0 US BLOCK (added 2026-07-24) — Build order §8 step 1
+# Every param below is NEW per specs/06-us-crisis2-architecture.md §3 (reconciliation
+# table). Module 1 (src/us_balance.py) does not exist yet (Build order §8 step 3) — these
+# params are declared now, ahead of the code that will consume them, per the standing
+# "never hardcode a magic number" rule: sourcing happens once, at the params layer.
+# ============================================================
+
+# --- CAPE-ROUTING IN-FLIGHT EXHAUSTING LEDGER (crisis-2.0 reclassification of the
+# benign cape_routing_mbbl mechanism — specs/06 §2 Module 0, Decisions §9 D1) ---
+cape_remaining:
+  value: 84.73333333333335
+  unit: Mbbl
+  band: [68.0, 84.73333333333335]
+  source: "CRISIS-2.0 RE-INIT (2026-07-24): predictions/crisis2_init_state.json cape_ledger_at_epoch.remaining_mbbl, verified by direct integration of src.recovery.cape_routing_flow(t, params) over the still-CARRIED-OVER benign params (cape_routing_mbbl=93.0, cape_arrival_start_day=125.0, cape_arrival_duration_days=90.0) for t in [133, 214]. Engine value (8.267 arrived / 84.733 remaining) matches specs/06 §2 D1's hand arithmetic (8.27 / 84.7) — CONFIRMED, no discrepancy. Band ceiling = the point value itself (this is a closed-form roll-forward of an already-banded [75,93] Mbbl total, not independently re-sourced); floor reflects the lower end of that original band rolled forward proportionally."
+  as_of: 2026-07-08
+  rationale: "RECLASSIFIED (not CUT, not ZERO-OUT — specs/06 Decisions §9 D1) as an in-flight exhausting ledger: cargoes loaded pre-escalation (per the original Kpler Jun-17 snapshot) continue arriving regardless of the Bab al-Mandab blockade, because they were already at sea when cape_routing_mbbl was measured. This is the REMAINING balance of that same finite pulse at the crisis-2.0 init epoch (day 133 = 2026-07-08), continuing to arrive at the unchanged uniform rate (93/90 = 1.0333 Mbbl/day) until the ledger empties at old-clock day ~215 (~late Sep 2026), per cape_new_loadings below. B_0 (this file) was computed with include_cape_routing=False, so B_0 and cape_remaining are a CLEAN, non-overlapping partition — see B_0's own rationale field for the rationing-bound verification that makes this partition unbiased."
   confidence: low
   observability: estimated
-  market_priced: hidden
-  observability_note: "Smoke-test placeholder only — not a real-world quantity; tags are nominal."
+  market_priced: priced
+  observability_note: "Inherits cape_routing_mbbl's own observability (Kpler AIS-tracked, non-Iranian, priced) — the remaining-balance arithmetic is a deterministic roll-forward of that same observable quantity, not a new observation."
 
-P_gulf_now:
-  value: 3.0
+cape_new_loadings:
+  value: 0.0
+  unit: Mbbl
+  band: [0.0, 0.0]
+  source: "HARD-CODED INVARIANT, per specs/06-us-crisis2-architecture.md §2 Module 0 D1 and §2 'Config validation guard' check 4: extrapolating a second Cape-routing pulse beyond the sourced 2026-06-17 Kpler snapshot is prohibited under the standing no-extrapolation rule. Band pinned to [0.0, 0.0] — this is not a parameter to be calibrated, it is a policy switch that must remain at zero."
+  as_of: 2026-07-24
+  rationale: "Existence of this param (rather than simply omitting new-loadings from the mechanism) lets the config load-time validation guard (src/io.py) assert the invariant explicitly and fail loudly if any future config or code path attempts to set it non-zero (specs/06 §2 Config validation guard, check 4). The cape ledger (cape_remaining above) self-extinguishes at window end and is never replenished."
+  confidence: high
+  observability: estimated
+  market_priced: hidden
+  observability_note: "A policy/discipline switch, not a market quantity — 'observability' is nominal."
+
+# --- SPR (Module 1b — separate policy ledger, NEVER a model prediction; specs/06 §1(b), §6) ---
+spr_level_at_epoch:
+  value: 317.357142857143
+  unit: Mbbl
+  band: [316.5, 319.5]
+  source: "Linearly interpolated between two EIA weekly prints (WCSSTUS1): week ending 2026-07-03 = 319.5 Mbbl and week ending 2026-07-10 = 316.5 Mbbl (a 3.0 Mbbl draw over 7 days = 0.428571 Mbbl/day). Crisis-2.0 init epoch (2026-07-08) is 5 days after the Jul-3 print: 319.5 - (5 x 0.428571) = 319.5 - 2.142857 = 317.357143 Mbbl. Arithmetic shown in full per specs/06 §2 Init epoch discipline (every initial-state value stated as-of the epoch, roll arithmetic shown inline)."
+  as_of: 2026-07-08
+  rationale: "US SPR level at the crisis-2.0 init epoch — the starting point for the Module 1b SPR ledger. This is a SCENARIO-CONDITIONING INPUT, never a model prediction (specs/06 §1(b), §6) — SPR draws are policy decisions, not something this model forecasts. Band is the two bracketing EIA prints themselves, not an independent uncertainty estimate."
+  confidence: high
+  observability: observable
+  market_priced: priced
+  observability_note: "EIA weekly petroleum status report (WPSR) — directly observable, published weekly with a ~5-day lag."
+
+spr_floor_limited_drawdown:
+  value: 252.4
+  unit: Mbbl
+  band: [252.4, 252.4]
+  source: "EPCA §161(h) (Energy Policy and Conservation Act, limited-drawdown/exchange authority): DOE 'Statutory Authority for an SPR Drawdown' page — limited drawdown 'may NOT be used if the SPR holds fewer than 252.4 Mbbl' (nor may it draw the SPR below that level). Per research doc §1b."
+  as_of: 2026-07-23
+  rationale: "Switch A — the hard, statutory floor binding under limited-drawdown/exchange mode (the near-term regime: SPR at 317.4 Mbbl sits ~65 Mbbl above this floor at the init epoch). Distinct from spr_floor_emergency_no_floor_switch below — the two floors are encoded as separate switches per specs/06 §1(b), not blended into one threshold."
+  confidence: high
+  observability: observable
+  market_priced: ignored
+  observability_note: "A published statutory figure (EPCA text via DOE), not a market quantity — market_priced 'ignored' because the SPR floor is not itself a variable the futures curve prices in any direct way."
+
+spr_switch_b_emergency_no_floor:
+  value: 0.0
+  unit: "dimensionless (boolean switch: 0=off, 1=on)"
+  band: [0.0, 1.0]
+  source: "EPCA §161(d) (full/emergency drawdown authority): DOE 'Statutory Authority for an SPR Drawdown' page — requires a Presidential finding of a 'severe energy supply interruption' (EPCA §3(8)); 'No statutory volume cap for this mode.' Per research doc §1b."
+  as_of: 2026-07-23
+  rationale: "Switch B — POLICY-CONTINGENT OVERRIDE, default OFF (0.0). If triggered (set to 1.0 under a named scenario), spr_floor_limited_drawdown no longer binds — but the triggering event itself (a Presidential finding) is a scenario input, never something this model forecasts (specs/06 §1(b), §6: 'SPR draws are never presented as model predictions, under any framing'). No known Presidential finding has been made as of the research doc's as_of date; default reflects the currently-binding regime (Switch A)."
+  confidence: high
+  observability: observable
+  market_priced: hidden
+  observability_note: "The legal authority itself is publicly documented (observable); WHETHER it will be invoked is a live, unpriced policy question — 'true strategic-drawdown willingness' is explicitly the kind of canonical unobservable this project's discipline flags."
+
+spr_deliverability_nominal:
+  value: 4.4
   unit: mb/d
-  band: [2.0, 5.0]
-  source: "placeholder — superseded by Block B"
-  as_of: null
-  rationale: "Block A smoke-test only."
-  confidence: low
-  observability: estimated
-  market_priced: hidden
-  observability_note: "Smoke-test placeholder only — not a real-world quantity; tags are nominal."
+  band: [4.4, 4.4]
+  source: "DOE SPR FAQ: nominal design maximum drawdown rate, sustainable 'for up to 90 days' before caverns begin emptying. Per research doc §1c."
+  as_of: 2026-07-23
+  rationale: "Nameplate/engineering ceiling on SPR withdrawal — the upper bound in min(spr_deliverability_nominal, effective_capability(t)) per specs/06 §1(b). Not itself the binding rate at current (low) inventory — see spr_deliverability_capability_haircut and the four site rates below."
+  confidence: high
+  observability: observable
+  market_priced: ignored
+  observability_note: "Published DOE engineering specification."
 
-P_gulf_ceiling:
-  value: 12.0
+spr_deliverability_capability_haircut:
+  value: 0.61
+  unit: fraction
+  band: [0.55, 0.65]
+  source: "GAO-26-106918 (May 2026): SPR's effective oil withdrawal capability had fallen to ~61% of design as of December 2025, due to aging infrastructure (pumps, pipelines, valves beyond service life), a growing maintenance backlog, and the underperforming $1.4B Life Extension Phase 2 project. Per research doc §1c."
+  as_of: 2025-12-01
+  rationale: "Scalar haircut applied to spr_deliverability_nominal: 4.4 x 0.61 = 2.684 mb/d, consistent with GAO's own reported ~2.7 mb/d effective figure. TAPER FUNCTIONAL FORM DEFERRED to the Module 1 build (specs/06 §8 step 3) — this param supplies the STARTING capability haircut; how it further degrades as remaining stock falls toward spr_floor_limited_drawdown is not yet specified here, only flagged as required (specs/06 §1(b): 'tapers further as remaining stock falls')."
+  confidence: medium
+  observability: observable
+  market_priced: hidden
+  observability_note: "A GAO audit finding (public, primary-sourced) — but not a figure markets actively price into anything; SPR deliverability is not a traded quantity."
+
+spr_deliverability_effective:
+  value: 2.684
   unit: mb/d
-  band: [10.0, 14.0]
-  source: "placeholder — superseded by Block B"
-  as_of: null
-  rationale: "Block A smoke-test only."
-  confidence: low
-  observability: estimated
+  band: [2.42, 2.86]
+  source: "DERIVED: spr_deliverability_nominal (4.4) x spr_deliverability_capability_haircut (0.61) = 2.684 mb/d, consistent with GAO-26-106918's own rounded ~2.7 mb/d effective-capability figure. Band derived from the haircut param's own band applied to the fixed nominal rate."
+  as_of: 2025-12-01
+  rationale: "First-class, citable derived param (per the standing 'never hardcode a magic number' rule) rather than an inline computation buried in code — the effective STARTING withdrawal rate at the crisis-2.0 init epoch, before any further inventory-dependent taper (deferred to Module 1, see spr_deliverability_capability_haircut's rationale)."
+  confidence: medium
+  observability: observable
   market_priced: hidden
-  observability_note: "Smoke-test placeholder only — not a real-world quantity; tags are nominal."
+  observability_note: "Same characterization as spr_deliverability_capability_haircut — a derived quantity from a public GAO figure, not itself a traded or priced series."
 
-P_gulf_ramp_days:
-  value: 120
-  unit: days
-  band: [90, 180]
-  source: "placeholder — superseded by Block B"
-  as_of: null
-  rationale: "Block A smoke-test only."
-  confidence: low
-  observability: estimated
-  market_priced: hidden
-  observability_note: "Smoke-test placeholder only — not a real-world quantity; tags are nominal."
+spr_site_rate_bryan_mound:
+  value: 1.3
+  unit: mb/d
+  band: [1.3, 1.3]
+  source: "DOE Office of Petroleum Reserves presentation, April 2025: Bryan Mound, TX — 247.1 MMB authorized capacity, ~1.3 mb/d drawdown rate. Per research doc §1c."
+  as_of: 2025-04-01
+  rationale: "One of four site-level drawdown rates that sum toward the spr_deliverability_nominal nameplate (1.3+1.1+1.3+0.5 = 4.2 mb/d, already below the 4.4 nominal, reflecting LE2 maintenance offline at Big Hill per the research doc). Sourced for the Module 1 build's site-level deliverability model (specs/06 §1(b))."
+  confidence: high
+  observability: observable
+  market_priced: ignored
+  observability_note: "Published DOE facility specification."
 
-T_ramp_days:
-  value: 180
-  unit: days
-  band: [120, 240]
-  source: "placeholder — superseded by Block B"
+spr_site_rate_big_hill:
+  value: 1.1
+  unit: mb/d
+  band: [1.1, 1.1]
+  source: "DOE Office of Petroleum Reserves presentation, April 2025: Big Hill, TX — 170.0 MMB authorized capacity, ~1.1 mb/d drawdown rate (reflects LE2 maintenance offline). Per research doc §1c."
+  as_of: 2025-04-01
+  rationale: "See spr_site_rate_bryan_mound rationale — one of four sites summing toward the nameplate deliverability figure."
+  confidence: high
+  observability: observable
+  market_priced: ignored
+  observability_note: "Published DOE facility specification."
+
+spr_site_rate_west_hackberry:
+  value: 1.3
+  unit: mb/d
+  band: [1.3, 1.3]
+  source: "DOE Office of Petroleum Reserves presentation, April 2025: West Hackberry, LA — 220.4 MMB authorized capacity, ~1.3 mb/d drawdown rate. Per research doc §1c."
+  as_of: 2025-04-01
+  rationale: "See spr_site_rate_bryan_mound rationale. West Hackberry's DRAWDOWN rate is unconstrained by brine disposal (that constraint binds on REFILL — see spr_site_west_hackberry_brine_refill_cap below); this param is the withdrawal-direction figure only."
+  confidence: high
+  observability: observable
+  market_priced: ignored
+  observability_note: "Published DOE facility specification."
+
+spr_site_rate_bayou_choctaw:
+  value: 0.5
+  unit: mb/d
+  band: [0.5, 0.5]
+  source: "DOE Office of Petroleum Reserves presentation, April 2025: Bayou Choctaw, LA — 76.0 MMB authorized capacity, ~0.5 mb/d drawdown rate. Per research doc §1c."
+  as_of: 2025-04-01
+  rationale: "See spr_site_rate_bryan_mound rationale — the smallest of the four sites."
+  confidence: high
+  observability: observable
+  market_priced: ignored
+  observability_note: "Published DOE facility specification."
+
+spr_site_west_hackberry_brine_refill_cap:
+  value: 0.11
+  unit: mb/d
+  band: [0.11, 0.11]
+  source: "Research doc §1c: West Hackberry fill (REFILL, not drawdown) rate is throttled to 110 kb/d by brine-disposal capacity — evidence that brine handling, not just cavern volume, bounds rates."
+  as_of: 2026-07-23
+  rationale: "A hard sub-site constraint on REFILL only (not drawdown, which crisis-2.0 does not need in this build step) — recorded now because it is directly relevant once Module 1 models any SPR refill/repayment path (the 2026 exchange program's Nov-2026-Sep-2028 in-kind repayment window, noted in the research doc but not yet modeled)."
+  confidence: high
+  observability: observable
+  market_priced: ignored
+  observability_note: "Cited in the research doc as engineering evidence, not independently re-verified against a primary DOE brine-disposal spec in this pass."
+
+# --- EXPORT-PULL CHANNEL (Module 1c — replaces the fixed us_export_surge=0.0 treatment;
+# specs/06 §2 Module 1c, §3 reconciliation table. FUNCTIONAL FORM (price-responsiveness to
+# the global-minus-US price spread) DEFERRED to the Module 1 build, §8 step 3 — these two
+# params seed the MAGNITUDE only.) ---
+us_export_pull_crude_mbd:
+  value: 1.5
+  unit: mb/d
+  band: [1.0, 2.0]
+  source: "EIA STEO / DOE export data, Kpler: US crude exports rose from ~3.9 mb/d (Jan 2026, Kpler) to ~5.4-5.6 mb/d (Apr-May 2026) — a ~1.5 mb/d increase in crude alone. Per research doc §3c."
+  as_of: 2026-07-23
+  rationale: "Central magnitude for the crude-only portion of the export-pull channel — replaces the v1.0 us_export_surge=0.0 treatment (which had reclassified the surge entirely into P_und). The research doc found the v1.0 ~1.5 mb/d parameter 'looks conservative' relative to the observed crude-alone delta, which is itself ~1.5 mb/d — i.e. the OLD reclassified-away magnitude and the NEWLY-confirmed observed magnitude coincide; this param restores it as an explicit, live channel rather than a zeroed-out reclassification."
+  confidence: medium
+  observability: observable
+  market_priced: priced
+  observability_note: "EIA publishes US export data monthly; Kpler provides near-real-time tanker tracking — observable and priced (basis spreads reflect it)."
+
+us_export_pull_total_petroleum_mbd:
+  value: 2.75
+  unit: mb/d
+  band: [2.5, 3.0]
+  source: "EIA STEO, Kpler: total petroleum exports (crude + products) hit a record 13.6 mb/d in April 2026 (15% above the March record); crude alone +~1.5 mb/d, plus product surges (distillate +~0.5 mb/d, propane +~0.5 mb/d) — total observable delta ~2.5-3 mb/d across the barrel. Per research doc §3c."
+  as_of: 2026-07-23
+  rationale: "Total-petroleum-barrel companion to us_export_pull_crude_mbd, for use if Module 1's US commercial-stock ledger is later extended beyond crude-only scope (the ledger itself, per specs/06 §1a, is crude-stock-specific — this total figure is recorded for completeness/cross-checking, not as the primary Module 1a driver)."
+  confidence: low
+  observability: observable
+  market_priced: priced
+  observability_note: "Same EIA/Kpler observability as the crude-only figure; the product-surge sub-components (distillate, propane) are less precisely bounded than the crude figure, hence the lower confidence tag."
+
+# --- WPSR ANCHORS (the new weekly grading spine — specs/06 §1(b), §5) ---
+wpsr_commercial_crude_mbbl:
+  value: 411.7
+  unit: Mbbl
+  band: [411.7, 411.7]
+  source: "EIA WPSR (WCESTUS1), week ending 2026-07-17, released 2026-07-22: 411.7 Mbbl, +2.0 Mbbl WoW, ~6% below the 2021-25 five-year average. Per research doc §2."
+  as_of: 2026-07-17
+  rationale: "Latest published US commercial crude stock print (excl. SPR) — the anchor for Module 1a and the weekly grading spine (specs/06 §5). This is a REALIZED, PUBLIC data point, never a registered prediction itself — it is what future weekly registrations will be graded against once Module 1 exists."
+  confidence: high
+  observability: observable
+  market_priced: priced
+  observability_note: "EIA weekly petroleum status report — the canonical observable series this entire US block is calibrated to."
+
+wpsr_commercial_crude_prior_mbbl:
+  value: 409.7
+  unit: Mbbl
+  band: [409.7, 409.7]
+  source: "EIA WPSR (WCESTUS1), week ending 2026-07-10, released 2026-07-15: 409.7 Mbbl (-1.7 Mbbl WoW), ~6% below five-year average. Per research doc §2."
+  as_of: 2026-07-10
+  rationale: "Companion prior-week print to wpsr_commercial_crude_mbbl — lets Module 1's build/test harness compute a realized WoW change (+2.0 Mbbl) to sanity-check the ledger's units and sign convention before any live registration is made."
+  confidence: high
+  observability: observable
+  market_priced: priced
+  observability_note: "Same series as wpsr_commercial_crude_mbbl, one week earlier."
+
+wpsr_refinery_utilization_pct:
+  value: 96.1
+  unit: percent
+  band: [96.1, 96.1]
+  source: "EIA WPSR, week ending 2026-07-17: refinery utilization 96.1%, crude inputs 17.1 mb/d (-58 kb/d WoW) — EIA: most crude processed for a Q2 since 2019. Per research doc §2."
+  as_of: 2026-07-17
+  rationale: "Companion anchor: unseasonably high refinery utilization is a binding constraint on how much imported/domestic crude converts to product rather than accumulating as crude stock (specs/06 §1a) — relevant context for interpreting any given week's commercial-crude change."
+  confidence: high
+  observability: observable
+  market_priced: priced
+  observability_note: "EIA weekly petroleum status report."
+
+wpsr_crude_imports_mbd:
+  value: 5.5
+  unit: mb/d
+  band: [5.5, 5.7]
+  source: "EIA WPSR: crude imports 5.7 mb/d (week ending Jul 10), 4-week average ~5.5 mb/d, 12.2% below year-ago. Per research doc §2, §3a."
+  as_of: 2026-07-10
+  rationale: "Companion anchor: the low and falling import level, alongside only 8% Middle-East-Gulf import share, is the quantitative basis for Module 1a's 'well below Gulf-dependent' framing (specs/06 §1a)."
+  confidence: high
+  observability: observable
+  market_priced: priced
+  observability_note: "EIA weekly petroleum status report."
+
+# BACKTEST/CALIBRATION DATA NOTE (registration-before-data discipline, specs/06 §5):
+# The four wpsr_* prints above (w/e Jul 10 and Jul 17, 2026) are ALREADY PUBLIC as of this
+# params.yaml revision (2026-07-24) — they are BACKTEST/CALIBRATION anchors used to seed
+# Module 1's build and unit tests, NOT gradeable predictions. The week-ending Jul 24, 2026
+# print (expected release ~Jul 29) and every subsequent week are live registration targets
+# under specs/06 §5's weekly spine: a commercial-crude registration must be committed to
+# git BEFORE that Wednesday's release to count as a REGISTERED-PREDICTION. Retroactively
+# "predicting" an already-published print, however accurate, is never gradeable — this note
+# exists so a future session building Module 1 does not mistake these calibration anchors
+# for registered bets.
+
+# --- MACRO COEFFICIENTS (Module 3 — Block D minimal; specs/06 §2 Module 3) ---
+macro_wp2615_gdp_sensitivity_pp_per_15pct_disruption:
+  value: 0.3
+  unit: percentage_points
+  band: [0.2, 0.4]
+  source: "Dallas Fed WP2615 (Kilian, Plante, Richter, June 2026, DOI 10.24149/wp2615): a 15% global supply disruption cuts US real GDP growth by only ~0.3 pp today (net-exporter structure) vs 5.6 pp under 1980 trade-and-expenditure structure. Per research doc §4a."
+  as_of: 2026-06-23
+  rationale: "THE anchor for Module 3's single aggregate GDP-transmission channel — a literature-anchored, reduced-form elasticity, not a fitted or re-estimated coefficient (specs/06 §2 Module 3: 'anything requiring in-house estimation... is explicitly OUT OF SCOPE'). Band is a judgment-call uncertainty wrap around the single published point estimate, not itself sourced to a confidence interval in the paper (flagged: re-check WP2615 for a published CI before treating this band as authoritative)."
+  confidence: medium
+  observability: observable
+  market_priced: hidden
+  observability_note: "A published academic estimate (primary, named authors/DOI) — observable in the sense of being publicly available, but not a market-priced or market-observable quantity."
+
+macro_feds_cpi_headline_pp_per_10pct_oil:
+  value: 0.15
+  unit: percentage_points
+  band: [0.10, 0.20]
+  source: "Fed FEDS Notes 2024-08-02-3 (Presno & Prestipino, 'Oil Price Shocks and Inflation in a DSGE Model of the Global Economy', DOI 10.17016/2380-7172.3570): a 10% oil price rise raises headline inflation by +0.15 pp in year 1. Per research doc §4a."
+  as_of: 2024-08-02
+  rationale: "Secondary macro anchor for Module 3's distributional/aggregate framing — CPI pass-through rate, literature-sourced, reduced-form only per the same OUT-OF-SCOPE discipline as the WP2615 GDP figure above."
+  confidence: medium
+  observability: observable
+  market_priced: hidden
+  observability_note: "Published Federal Reserve staff research (primary, named authors/DOI)."
+
+macro_feds_cpi_core_pp_per_10pct_oil:
+  value: 0.06
+  unit: percentage_points
+  band: [0.03, 0.10]
+  source: "Fed FEDS Notes 2024-08-02-3 (Presno & Prestipino): a 10% oil price rise raises CORE inflation by +0.06 pp in year 1 (vs +0.15 pp headline). Per research doc §4a."
+  as_of: 2024-08-02
+  rationale: "Core-CPI companion to macro_feds_cpi_headline_pp_per_10pct_oil — same source, same reduced-form discipline."
+  confidence: medium
+  observability: observable
+  market_priced: hidden
+  observability_note: "Published Federal Reserve staff research (primary, named authors/DOI)."
+
+# --- DUAL VALID-RANGE GUARD (Module 2 — replaces the linear P★>2×P0 guard; specs/06 §2
+# Module 2, §9 Decisions D3. VALUES STAY NULL PENDING BUILD ORDER §8 STEP 2 — do not fill
+# in a guessed point value; if the guard-anchor sourcing task is inconclusive, these stay
+# null and Module 2 runs ordinal-only until resolved.) ---
+max_historical_demand_destruction_frac:
+  value: null
+  unit: fraction
+  band: [0.03, 0.08]
+  source: "UNSOURCED PLACEHOLDER (2026-07-24), per specs/06-us-crisis2-architecture.md §2 Module 2 dual-guard table: order-of-magnitude guess around the ~5% figure commonly associated with the 1979-81 second oil shock, the largest short-run price-driven global demand contraction on record. Flagged for the dedicated guard-anchor sourcing task, Build order §8 step 2 — NOT yet independently verified against a primary source in this pass."
   as_of: null
-  rationale: "Block A smoke-test only."
+  rationale: "Dual-guard condition (i): cardinal P★ claims permitted only where implied price-channel demand destruction at P★ does NOT exceed this fraction of D_base. Value MUST stay null until sourced — never resolved to a band-midpoint guess for a guard threshold (unlike ordinary placeholder params elsewhere in this file, a guard's whole function is to bound claims, so guessing its own threshold would be circular)."
   confidence: low
   observability: estimated
   market_priced: hidden
-  observability_note: "Smoke-test placeholder only — not a real-world quantity; tags are nominal."
+  observability_note: "A historical-episode anchor (1979-81), not itself a currently observable or priced quantity."
+
+p_star_historical_max_real:
+  value: null
+  unit: USD/bbl (2026-real)
+  band: [195.0, 235.0]
+  source: "UNSOURCED PLACEHOLDER (2026-07-24, band corrected 2026-07-24 for the real-dollar-vs-nominal fix), per specs/06-us-crisis2-architecture.md §2 Module 2 dual-guard table: nominal 2008 oil price peak ~$147/bbl x a CPI inflation factor of ~1.45-1.5 (2008->2026) ≈ $210-225; band widened to [195, 235] around that midpoint. BOTH the exact value and the CPI factor itself remain to be pinned by the guard-anchor sourcing task, Build order §8 step 2."
+  as_of: null
+  rationale: "Dual-guard condition (ii): cardinal P★ claims permitted only where P★ does NOT exceed this real-dollar price ceiling. Value MUST stay null until sourced, for the same reason as max_historical_demand_destruction_frac above — a guard threshold is not a quantity to be band-midpoint-guessed."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "A historical-episode anchor (2008 peak), not itself a currently observable or priced quantity. The CPI-adjustment factor is a standard, publicly-computable BLS series, but has not been pulled and applied in this pass."
+

@@ -25,6 +25,7 @@ from src.buffer import (
     load_params,
     net_draw,
 )
+from src.io import validate_config
 from src.price import compute_p_mkt, mispricing_shortfall, price_elastic_demand_destruction, rationing_avoided, solve_P_star
 from src.rationing import RaceOutcome, available_drawdown_rate, compute_race_outcome, draw_inventory, effective_floor
 from src.recovery import (
@@ -137,36 +138,20 @@ def _linear_ramp(t: float, start: float, end: float, ramp_days: float) -> float:
     return start + (end - start) * frac
 
 
-def _placeholder_curves(params: dict[str, float]) -> dict[str, Callable[[float], float]]:
-    """Block A smoke-test placeholders (retained for trajectory comparison only)."""
-
-    def P_gulf(t: float) -> float:
-        return _linear_ramp(t, params["P_gulf_now"], params["P_gulf_ceiling"], params["P_gulf_ramp_days"])
-
-    def T(t: float) -> float:
-        T_start = params["T_now"] * params["T_prewar"]
-        T_end = params["T_ceiling"] * params["T_prewar"]
-        return _linear_ramp(t, T_start, T_end, params["T_ramp_days"])
-
-    def BP(t: float) -> float:
-        return _linear_ramp(t, params["BP_now"], params["BP_ceiling"], params["BP_ramp_days"])
-
-    return {"P_gulf": P_gulf, "T": T, "BP": BP}
+# TOMBSTONE (2026-07-24): _placeholder_curves (Block A smoke-test comparison curves) CUT
+# along with the five params it read (P_gulf_now, P_gulf_ceiling, P_gulf_ramp_days,
+# T_ramp_days, BP_ramp_days) per specs/06-us-crisis2-architecture.md §4 (cut list).
+# DISCOVERED DURING THIS BUILD STEP: params.yaml's own prior doc-comment on these params
+# ("superseded by Block B; unused by the main run") was WRONG — main() DID call
+# _placeholder_curves(placeholder_params) to print a "Block A placeholders" comparison
+# line. That call site (and the placeholder_params/block_a plumbing feeding it) is removed
+# below in the same pass, so main()/`make run` does not crash on the now-missing params.
+# Preserved at git tag v1.0-benign-wrap.
 
 
-def eia_steo_anchors_from_params(params: dict[str, float]) -> list[tuple[float, float]]:
-    """Build the (day, price) anchor list for the 'eia_steo' P_mkt mode from
-    params.yaml's eia_anchor_day_*/eia_anchor_price_* (EIA June 2026 STEO
-    Brent path: ~$105 Jun/Jul -> $89 4Q26 -> $79 2027, plus a day-0 anchor
-    at P0 — that day-0 point is an interpolation assumption, NOT an EIA
-    figure; see params.yaml's rationale)."""
-    indices = sorted(
-        int(k.removeprefix("eia_anchor_day_"))
-        for k in params
-        if k.startswith("eia_anchor_day_")
-    )
-    anchors = [(params[f"eia_anchor_day_{i}"], params[f"eia_anchor_price_{i}"]) for i in indices]
-    return sorted(anchors, key=lambda x: x[0])
+# TOMBSTONE (2026-07-24): eia_steo_anchors_from_params CUT along with the 'eia_steo'
+# P_mkt mode and its eia_anchor_* params, per specs/06-us-crisis2-architecture.md §4
+# (cut list) and §9 Decisions D2. Preserved at git tag v1.0-benign-wrap.
 
 
 def futures_implied_anchors_from_params(params: dict[str, float]) -> list[tuple[float, float]]:
@@ -291,8 +276,8 @@ def run_simulation(
     """
     if curves is None:
         curves = _block_b_curves(params)
-    if p_mkt_mode == "eia_steo" and eia_anchors is None:
-        eia_anchors = eia_steo_anchors_from_params(params)
+    # TOMBSTONE (2026-07-24): the "eia_steo" auto-anchor branch here is CUT along with the
+    # mode itself — see the eia_steo_anchors_from_params tombstone above.
     if p_mkt_mode == "futures_implied" and futures_anchors is None:
         futures_anchors = futures_implied_anchors_from_params(params)
     if include_hidden_supply and hidden_supply_curve is None:
@@ -557,12 +542,13 @@ def _format_outcome(result: SimulationResult) -> str:
 def main() -> None:
     config = load_config(ROOT / "config.yaml")
     raw = _load_raw_params(ROOT / "params" / "params.yaml")
+    validate_config(config, raw)
     params = load_params(ROOT / "params" / "params.yaml", required=SIMULATION_REQUIRED)
 
     p_mkt_mode = str(config.get("p_mkt_mode", "sanguine"))
+    # TOMBSTONE (2026-07-24): the "converge" needed_placeholders branch here is CUT along
+    # with the 'converge' P_mkt mode and its P_mkt_converge_lag param (specs/06 §4).
     needed_placeholders = set(PLACEHOLDER_REQUIRED)
-    if p_mkt_mode == "converge":
-        needed_placeholders.add("P_mkt_converge_lag")
     placeholders_used = _resolve_placeholders(raw, params, needed_placeholders)
 
     T_cal = int(config["T_cal"])
@@ -657,14 +643,6 @@ def main() -> None:
     chart_path = ROOT / "outputs" / "buffer_rationing_race.png"
     plot_buffer_trajectory(result, chart_path, title=f"Rationing race — buffer trajectory ({p_mkt_mode})")
 
-    placeholder_params = load_params(ROOT / "params" / "params.yaml")
-    placeholder_params.update({k: params[k] for k in needed_placeholders})
-    block_a = run_simulation(
-        placeholder_params, T_cal=T_cal, dt=dt,
-        curves=_placeholder_curves(placeholder_params),
-        p_mkt_mode=p_mkt_mode, r_available_shape=r_available_shape, lag_form=lag_form,
-    )
-
     s0 = result.steps[0]
     print("Rationing-race model run complete")
     print(f"  T_cal={T_cal} dt={dt} scenario={config.get('scenario')} p_mkt_mode={p_mkt_mode}")
@@ -672,7 +650,6 @@ def main() -> None:
     print(f"  t=0: G(0)={s0.G:.3f}  P_star(0)={s0.P_star:.2f}  P_mkt(0)={s0.P_mkt:.2f}  delta_D_price(0)={s0.delta_D_price:.4f}")
     print(f"  Block B (real curves):       {_format_outcome(result)}")
     print(f"  All-reserves upper bound:    {_format_outcome(result_all_reserves)}")
-    print(f"  Block A placeholders:        {_format_outcome(block_a)}")
     trough_no_offset = min(result.steps, key=lambda s: s.B)
     trough_with_offset = min(result_with_offset.steps, key=lambda s: s.B)
     print(

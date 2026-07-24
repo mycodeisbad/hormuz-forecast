@@ -1,11 +1,38 @@
 T_cal: 365
 dt: 1
 seed: 42
-scenario: benign
+scenario: crisis2   # benign (FROZEN, reproduce only via `git checkout v1.0-benign-wrap`) | adverse | crisis2 (live scenario, specs/06-us-crisis2-architecture.md).
+                    # A scenario="benign" config MUST stay on exactly the 9 keys this file
+                    # had at tag v1.0-benign-wrap (T_cal, dt, seed, scenario, p_mkt_mode,
+                    # r_available_shape, lag_form, buffer_scope, include_hidden_supply) —
+                    # the config load-time validation guard (src/io.py:validate_config,
+                    # specs/06 §2 "Config validation guard" check 3) rejects any benign
+                    # config carrying a crisis-2.0-only key below.
+scenario_branch: baseline   # crisis-2.0-only, informational (not yet read by any code — Module 0/2 build work, specs/06 §8 steps 4-5).
+                             # baseline | bab_al_mandab_closure | spr_to_floor | china_reimport
+                             # per specs/06 §2 Module 0 Correction 2/3 (shut-in re-escalation,
+                             # bypass blockade) and §2 Module 2 Outputs (the three named
+                             # scenario-conditional P★ bound sets).
 # Rationing-race mechanism (specs/hormuz-rationing-race-spec.md):
-p_mkt_mode: eia_steo     # P_mkt(t) pluggable input: sanguine | converge | fundamentals | exogenous | eia_steo
-                         # eia_steo = EIA June 2026 STEO Brent path ($105 Jun/Jul -> $89 4Q26 -> $79 2027),
-                         # piecewise-interpolated from params.yaml's eia_anchor_day_*/eia_anchor_price_*.
+p_mkt_mode: futures_implied   # P_mkt(t) pluggable input, SURVIVING modes only: sanguine | fundamentals | exogenous | futures_implied
+                               # 'converge' and 'eia_steo' are CUT (specs/06 §4 cut list, §9 Decisions D2) — selecting
+                               # either now fails loudly at config-load time (src/io.py:validate_config) and again
+                               # inside src/price.py:compute_p_mkt. 'sanguine' is flagged, NOT cut, despite specs/06
+                               # §4 listing it as CUT — see the CONFLICT FLAGGED comment in src/price.py (it is
+                               # load-bearing test infrastructure for ~15 tests, not just a scenario narrative mode).
+futures_anchors_status: STALE   # informational marker: the live futures_anchor_day_*/price_* params in params.yaml
+                                  # are still the BENIGN-era term structure (peak $124.61 Apr 10 -> $73.63 Jun 26,
+                                  # 2026). Re-sourcing to the live crisis-2.0 term structure (front WTI low-to-mid
+                                  # $80s, Brent Sep ~$88.1, as_of 2026-07-17) is Build order §8 step 5, NOT done here.
+cape_new_loadings: 0.0   # HARD-CODED INVARIANT — must stay 0.0. New Cape-routing loadings beyond the sourced
+                          # 2026-06-17 Kpler snapshot are prohibited (no-extrapolation rule). The config load-time
+                          # validation guard (src/io.py, check 4) rejects any non-zero value under scenario=crisis2.
+                          # See params.yaml's cape_remaining / cape_new_loadings for the ledger this switch guards.
+spr_switch_b_emergency: false   # crisis-2.0-only, informational (not yet read by any code — Module 1 build,
+                                  # specs/06 §8 step 3). Mirrors params.yaml's spr_switch_b_emergency_no_floor:
+                                  # EPCA §161(d) emergency-authority policy switch, default OFF. Never a model
+                                  # prediction — SPR draws/policy triggers are scenario-conditioning inputs only
+                                  # (specs/06 §1(b), §6).
 r_available_shape: linear  # R5 taper shape: linear | step | convex (robustness-checked, see validation/robustness.py)
 lag_form: linear          # R3 demand-adjustment response form: linear | exponential (robustness-checked)
 buffer_scope: commercial # B(t) scope: commercial (primary case, OECD-commercial only) | all_reserves (upper-bound bracket, adds strategic+China)
@@ -14,3 +41,7 @@ include_hidden_supply: false # toggle: when true, effective supply S(t) += out_o
                               # commercial-alone rate. Default off (commercial-alone stress case). See
                               # validation/eia_reconciliation.py for the scope-reconciliation run that
                               # compares both settings against the EIA Q2/Q3 targets and the Dec trough.
+
+# BENIGN REPRODUCTION: the exact frozen v1.0 config (scenario: benign, p_mkt_mode: eia_steo,
+# and no crisis-2.0 keys) is preserved at git tag v1.0-benign-wrap — do not hand-edit this
+# file back to that state; check out the tag instead for a byte-identical reproduction.

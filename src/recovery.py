@@ -23,7 +23,9 @@ BLOCK_B_REQUIRED = {
     "BP_now",
     "BP_ceiling",
     "BP_rate",
-    "delta_D_base",
+    # TOMBSTONE (2026-07-24): "delta_D_base" removed — CUT per
+    # specs/06-us-crisis2-architecture.md §4 (cut list). See demand_destruction_delta_D
+    # below for the matching function removal. Preserved at tag v1.0-benign-wrap.
     "lag_arrival",
     "shutin_peak_day",
 }
@@ -119,10 +121,10 @@ def bypass_BP(t: float, params: dict[str, float]) -> float:
     return min(params["BP_now"] + params["BP_rate"] * t, params["BP_ceiling"])
 
 
-def demand_destruction_delta_D(_t: float, params: dict[str, float]) -> float:
-    """B4: flat MVP demand haircut."""
-    # FUTURE — epsilon-driven once Block C exists
-    return params["delta_D_base"]
+# TOMBSTONE (2026-07-24): demand_destruction_delta_D (B4, flat MVP demand haircut) CUT
+# along with its delta_D_base param — never wired into the active rationing-race
+# mechanism; superseded by the isoelastic Module 2 form (specs/06 §2). CUT per
+# specs/06-us-crisis2-architecture.md §4. Preserved at tag v1.0-benign-wrap.
 
 
 def throughput_ceiling_mb_d(params: dict[str, float]) -> float:

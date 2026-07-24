@@ -298,7 +298,7 @@ Full arithmetic and mechanism spec: §2 Module 0. Reconciliation table row updat
 1. Implied price-channel demand destruction ≤ `max_historical_demand_destruction_frac` × `D_base` — anchored to the 1979–81 second oil shock, the largest short-run price-driven global demand contraction on record (~5% order of magnitude).
 2. P★ ≤ `p_star_historical_max_real` — the 2008 price peak expressed in 2026 real dollars.
 
-Beyond either bound: ordinal only. Both anchors are now named params.yaml entries (`max_historical_demand_destruction_frac`, `p_star_historical_max_real`) with **`value: null`** and placeholder bands ([0.03, 0.08] and [140, 180] USD/bbl respectively) — **unsourced pending a dedicated sourcing task**, added to the Build order (§8, step 2) as a small standalone task preceding all Module 2 work. Full spec: §2 Module 2.
+Beyond either bound: ordinal only. Both anchors are now named params.yaml entries (`max_historical_demand_destruction_frac`, `p_star_historical_max_real`) with **`value: null`** and placeholder bands ([0.03, 0.08] and **[195, 235]** USD/bbl 2026-real respectively, corrected 2026-07-24 per the real-dollar-band fix — see §2/§3) — **unsourced pending a dedicated sourcing task**, added to the Build order (§8, step 2) as a small standalone task preceding all Module 2 work. Full spec: §2 Module 2.
 
 ### D4. Alpha tension (§7): does the observed China reserve-draw pace warrant narrowing the alpha band?
 

@@ -1,0 +1,80 @@
+{
+  "_registration_notice": "Registered evidence per specs/06 discipline: this file is never edited after commit. Corrections are new, separately dated files (e.g. predictions/crisis2_init_state_corrected_<date>.json), never a rewrite of these values.",
+  "epoch": {
+    "old_clock_day": 133,
+    "calendar_date": "2026-07-08",
+    "day_0_convention": "2026-02-25 (crisis onset), per params/params.yaml day-index convention confirmed in specs/06 Module 0 'Init epoch' subsection",
+    "description": "Crisis-2.0 init epoch, per docs/ARCHITECTURE.md and specs/06-us-crisis2-architecture.md"
+  },
+  "model_state_at_epoch": {
+    "run_variant": "result_unified equivalent from src/model.py main(): include_hidden_supply=True, include_china_decomposition=True, include_iea_depleting=True, include_cape_routing=False (cape reported separately below via direct integration of src/recovery.py:cape_routing_flow, not wired into this run)",
+    "B_commercial_buffer_mbbl": 1228.9843631745218,
+    "backlog_BL_stock_mbbl": 0.0,
+    "backlog_note": "Matches expectation: floating-storage backlog exhausted (~day 8), 0 Mbbl remaining at day 133.",
+    "iea_committed_remaining_mbbl": 158.79999999999848,
+    "iea_ledger_note": "Model-derived: 400 Mbbl committed stock, drawn at iea_strategic_draw=1.8 mb/d for 133 days under the model's exhausting-ledger mechanism (src/model.py include_iea_depleting). This is the RAW MODEL VALUE — see 'overrides' block below for the external-accounting adjudication that supersedes it for crisis-2.0 initialization.",
+    "china_reserve_remaining_mbbl": 185.59999999999823,
+    "R_available_mbd": 2.493025733129741,
+    "supply_and_recovery_state": {
+      "P_gulf_mbd": 5.459354838709676,
+      "T_throughput_mbd": 12.212809562698162,
+      "BP_bypass_mbd": 9.0
+    },
+    "other_step_fields": {
+      "S_effective_supply_mbd": 94.65935483870966,
+      "D_demand_mbd": 101.2447203918759,
+      "G_raw_mbd": 6.940645161290334,
+      "G_resid_mbd": 6.585365553166241,
+      "delta_D_price_mbd": 0.3552796081240971,
+      "P_mkt_usd_bbl": 104.08571428571429,
+      "P_star_usd_bbl": 282.12375251152406,
+      "covered_mbd": 2.493025733129741,
+      "physical_rationing_mbd": 4.0923398200365,
+      "mispricing_shortfall_usd_bbl": 178.03803822580977,
+      "rationing_avoided": false,
+      "days_of_cover": 12.1387501335145
+    }
+  },
+  "cape_ledger_at_epoch": {
+    "mechanism": "src/recovery.py:cape_routing_flow — uniform pulse, cape_arrival_start_day=125.0, cape_arrival_duration_days=90.0, cape_routing_mbbl=93.0 (rate = 93/90 = 1.0333 Mbbl/day)",
+    "arrived_to_date_mbbl": 8.266666666666667,
+    "remaining_mbbl": 84.73333333333335,
+    "arrived_plus_remaining_check_mbbl": 93.00000000000001,
+    "spec_comparison": {
+      "specs_06_expected_arrived_mbbl": 8.27,
+      "specs_06_expected_remaining_mbbl": 84.7,
+      "agreement": "CONFIRMED — engine's direct integration of cape_routing_flow over days 0-132 (arrived) and 133-214 (remaining) matches specs/06 D1's hand-computed arithmetic (8.27 / 84.7 Mbbl) to within rounding. No discrepancy found."
+    }
+  },
+  "overrides": {
+    "_note": "External adjudications recorded here, never by editing the model_state_at_epoch values above.",
+    "iea_committed_stock_remaining": {
+      "model_value_mbbl": 158.79999999999848,
+      "external_override_mbbl": 104.0,
+      "external_source": "IEA July 2026 OMR: 124 Mbbl remaining as-of ~old-clock day 122 (~end-June 2026), rolled forward to the day-133 init epoch at the modeled 1.8 mb/d draw rate: 124 - (11 days x 1.8 mb/d) = 124 - 19.8 = ~104 Mbbl. Per specs/06-us-crisis2-architecture.md §3 reconciliation table and §2 'Init epoch' / Correction 1.",
+      "rationale": "External accounting balance (IEA's own reported remaining-release figure, rolled to the init epoch) supersedes the rate-derived model value, because the model value assumes a constant 1.8 mb/d draw from a 400 Mbbl committed total with no cross-check against IEA's own reporting, while the external figure is IEA's directly-reported balance."
+    }
+  },
+  "provenance": {
+    "git_commit": "72d29154b9fb2a764fc8aa73af6eba3066e711d8",
+    "git_branch": "crisis2",
+    "config_used": {
+      "T_cal": 365,
+      "dt": 1,
+      "seed": 42,
+      "scenario": "benign",
+      "p_mkt_mode": "eia_steo",
+      "r_available_shape": "linear",
+      "lag_form": "linear",
+      "buffer_scope": "commercial",
+      "include_hidden_supply": false
+    },
+    "config_file": "config.yaml",
+    "config_confirmed_matches_tag": "v1.0-benign-wrap (byte-identical diff confirmed against git show v1.0-benign-wrap:config.yaml)",
+    "params_file": "params/params.yaml",
+    "params_confirmed_unchanged_since_tag": "git diff v1.0-benign-wrap -- params/params.yaml src/ is empty",
+    "placeholders_resolved_at_runtime": ["cushion", "political_reserve"],
+    "generated_at": "2026-07-24",
+    "generation_method": "Read-only invocation of src.model.run_simulation via the same code path as src.model.main()'s 'result_unified' run (include_hidden_supply=True, include_china_decomposition=True, include_iea_depleting=True), extracting the t=133 StepState. Cape ledger computed by direct integration of src.recovery.cape_routing_flow over the same params, independent of the (cape-routing-disabled) unified run."
+  }
+}

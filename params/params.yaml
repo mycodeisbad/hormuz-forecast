@@ -1192,6 +1192,60 @@ spr_site_west_hackberry_brine_refill_cap:
   market_priced: ignored
   observability_note: "Cited in the research doc as engineering evidence, not independently re-verified against a primary DOE brine-disposal spec in this pass."
 
+# --- SPR TAPER / SCENARIO PARAMS (Module 1a build, 2026-07-24, src/spr.py — specs/06 §1(b))
+# Deliverability taper's reference level and functional shape were flagged as unsourced open
+# work by spr_deliverability_capability_haircut's rationale above; this block completes the
+# taper (g(L) = L / spr_taper_ref_level, pluggable shape) plus the floor/scenario-path inputs
+# the SPR ledger needs. spr_taper_ref_level, spr_operational_minimum, and
+# spr_to_commercial_transfer_frac stay UNSOURCED (value: null) — disclosed gaps, specs/06 §7.
+spr_taper_ref_level:
+  value: null
+  unit: Mbbl
+  band: [500.0, 713.5]
+  source: "Upper bound 713.5 Mbbl = sum of the four site authorized capacities (spr_site_rate_* siblings' underlying capacity figures: Bryan Mound 247.1 + Big Hill 170.0 + West Hackberry 220.4 + Bayou Choctaw 76.0 Mbbl, DOE Office of Petroleum Reserves presentation, April 2025) — a sourced candidate, not a guess. Lower bound 500.0 Mbbl is an UNSOURCED plausibility guess (a smaller 'typical operating fill' reference, in case the taper should reference historically-typical fill rather than full nameplate authorized capacity) — not independently verified."
+  as_of: 2026-07-24
+  rationale: "g(L) = L / spr_taper_ref_level, the taper reference level for R_spr(L) = spr_deliverability_nominal x spr_deliverability_capability_haircut x g(L). BOTH this reference level and the taper's functional shape (config knob, see src/spr.py) are unsourced — a disclosed structural gap (specs/06 §7), not a calibrated finding. Runtime uses band midpoint per the standing placeholder convention; any downstream R_spr(L) value is PROVISIONAL until sourced."
+  confidence: low
+  observability: estimated
+  market_priced: ignored
+  observability_note: "The upper band edge is a derived, sourced quantity (see source field); the reference level itself — which of several plausible interpretations the taper should use — is not."
+
+spr_operational_minimum:
+  value: null
+  unit: Mbbl
+  band: [0.0, 100.0]
+  source: "UNSOURCED PLACEHOLDER (2026-07-24) — no primary DOE figure for SPR cavern minimum operating level (the physical point below which brine/oil interface or pump-suction constraints stop further withdrawal, distinct from any statutory floor) was retrieved in this pass. Band [0, 100] Mbbl is an order-of-magnitude guess only."
+  as_of: null
+  rationale: "Under Switch B (spr_switch_b_emergency_no_floor=1, no statutory volume floor per EPCA §161(d)), draws still cannot exceed physical cavern deliverability — this param is that physical clip, distinct from the two POLICY floors (spr_floor_limited_drawdown for Switch A, and the absence of any floor under Switch B beyond this physical one). Disclosed gap per specs/06 §7."
+  confidence: low
+  observability: unobservable
+  market_priced: ignored
+  observability_note: "No public DOE cavern-minimum specification was located; if invoked, DOE would likely have engineering documentation not in the public research base used here."
+
+spr_current_pace:
+  value: 0.725
+  unit: mb/d
+  band: [0.7, 0.75]
+  source: "Research doc §1b: average SPR drawdown pace since the crisis onset (2026-02-25) through the most recent EIA WPSR prints (as of 2026-07-17) is ~0.7-0.75 mb/d; individual weekly prints (WCSSTUS1 week-over-week) range 3.0-6.2 Mbbl/week (~0.43-0.89 mb/d), reflecting real week-to-week variability around the average pace."
+  as_of: 2026-07-17
+  rationale: "R2-style scenario-input anchor for the 'spr_current_pace' SPR policy-path scenario (src/spr.py) — a continuation of the recently OBSERVED average draw rate, not a model prediction of future SPR policy (specs/06 §1(b), §6: SPR draws are always a scenario input). Value is the midpoint of the sourced 0.7-0.75 mb/d range; the wider weekly-print range is disclosed in source but not used as the band, since the scenario models a steady average pace, not week-to-week noise."
+  confidence: medium
+  observability: observable
+  market_priced: hidden
+  observability_note: "EIA WPSR (WCSSTUS1) week-over-week changes are directly observable; the AVERAGE pace and its continuation as a forward policy assumption are not themselves priced or predicted by any market."
+
+spr_to_commercial_transfer_frac:
+  value: null
+  unit: fraction
+  band: [0.3, 0.9]
+  source: "UNSOURCED PLACEHOLDER (2026-07-24) — no primary figure retrieved for what fraction of a realized SPR draw shows up as commercial-crude inventory (via exchange/sale delivery to commercial tanks) before further movement to refineries/consumption, as opposed to moving directly to refiners without a commercial-stock stopover. Band [0.3, 0.9] is a wide plausibility guess only."
+  as_of: null
+  rationale: "The WPSR-contaminant channel (M1b, specs/06 §1a/§5): SPR exchange/sale barrels can register as a COMMERCIAL stock build/smaller-draw in the same week they leave the SPR ledger — this is exactly the C10 lesson (the -6.2 Mbbl SPR transfer that inflated the w/e Jul 3 2026 commercial print). This param is the hook Module 1a's commercial ledger needs to model that contamination; SPR flows must never enter B_us(t) directly (specs/06 §1a: 'SPR flows never enter it'), only via this explicit, disclosed, provisional transfer series. Disclosed gap per specs/06 §7."
+  confidence: low
+  observability: unobservable
+  market_priced: ignored
+  observability_note: "The MECHANISM (exchange oil registering as commercial stock) is documented by the C10 incident itself; the FRACTION of realized SPR draws that behave this way in general is not sourced."
+
 # --- EXPORT-PULL CHANNEL (Module 1c — replaces the fixed us_export_surge=0.0 treatment;
 # specs/06 §2 Module 1c, §3 reconciliation table. FUNCTIONAL FORM (price-responsiveness to
 # the global-minus-US price spread) DEFERRED to the Module 1 build, §8 step 3 — these two

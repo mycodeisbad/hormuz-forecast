@@ -44,7 +44,6 @@ SPR_SOURCED = {
 SPR_PLACEHOLDERS = {
     "spr_taper_ref_level",
     "spr_operational_minimum",
-    "spr_to_commercial_transfer_frac",
 }
 
 

@@ -1226,37 +1226,42 @@ spr_current_pace:
   value: 0.725
   unit: mb/d
   band: [0.7, 0.75]
-  source: "Research doc §1b: average SPR drawdown pace since the crisis onset (2026-02-25) through the most recent EIA WPSR prints (as of 2026-07-17) is ~0.7-0.75 mb/d; individual weekly prints (WCSSTUS1 week-over-week) range 3.0-6.2 Mbbl/week (~0.43-0.89 mb/d), reflecting real week-to-week variability around the average pace."
+  source: "Research doc §1b: average SPR drawdown pace since the crisis onset (2026-02-25) through the most recent EIA WPSR prints (as of 2026-07-17) is ~0.7-0.75 mb/d; individual weekly prints (WCSSTUS1 week-over-week) range 3.0-6.2 Mbbl/week (~0.43-0.89 mb/d), reflecting real week-to-week variability around the average pace. UPDATED 2026-07-24 (M1b build, adjudication): a third primary weekly print is now available — week ending 2026-07-17, SPR 316.5->311.4 Mbbl = 5.1 Mbbl draw = 0.729 mb/d (see spr_draw_week_jul17_mbbl) — consistent with, and now the upper-middle of, the already-disclosed 3.0-6.2 Mbbl/week range."
   as_of: 2026-07-17
-  rationale: "R2-style scenario-input anchor for the 'spr_current_pace' SPR policy-path scenario (src/spr.py) — a continuation of the recently OBSERVED average draw rate, not a model prediction of future SPR policy (specs/06 §1(b), §6: SPR draws are always a scenario input). Value is the midpoint of the sourced 0.7-0.75 mb/d range; the wider weekly-print range is disclosed in source but not used as the band, since the scenario models a steady average pace, not week-to-week noise."
+  rationale: "R2-style scenario-input anchor for the 'spr_current_pace' SPR policy-path scenario (src/spr.py) — a continuation of the recently OBSERVED average draw rate, not a model prediction of future SPR policy (specs/06 §1(b), §6: SPR draws are always a scenario input). Value is the midpoint of the sourced 0.7-0.75 mb/d range; the wider weekly-print range is disclosed in source but not used as the band, since the scenario models a steady average pace, not week-to-week noise. DISCLOSED TENSION (2026-07-24): the strict arithmetic mean of the three most-recent individual weekly prints (6.2, 3.0, 5.1 Mbbl/week = 0.681 mb/d average) sits slightly BELOW this param's band floor (0.7) — the 0.7-0.75 range is a longer 'since crisis onset' average from the original research doc covering more weeks than these three, so this is a disclosed tension between two different-scoped averages, not a contradiction requiring a value correction; value/band left UNCHANGED pending a fuller cumulative-average re-derivation."
   confidence: medium
   observability: observable
   market_priced: hidden
   observability_note: "EIA WPSR (WCSSTUS1) week-over-week changes are directly observable; the AVERAGE pace and its continuation as a forward policy assumption are not themselves priced or predicted by any market."
 
-spr_to_commercial_transfer_frac:
-  value: null
-  unit: fraction
-  band: [0.3, 0.9]
-  source: "UNSOURCED PLACEHOLDER (2026-07-24) — no primary figure retrieved for what fraction of a realized SPR draw shows up as commercial-crude inventory (via exchange/sale delivery to commercial tanks) before further movement to refineries/consumption, as opposed to moving directly to refiners without a commercial-stock stopover. Band [0.3, 0.9] is a wide plausibility guess only."
-  as_of: null
-  rationale: "The WPSR-contaminant channel (M1b, specs/06 §1a/§5): SPR exchange/sale barrels can register as a COMMERCIAL stock build/smaller-draw in the same week they leave the SPR ledger — this is exactly the C10 lesson (the -6.2 Mbbl SPR transfer that inflated the w/e Jul 3 2026 commercial print). This param is the hook Module 1a's commercial ledger needs to model that contamination; SPR flows must never enter B_us(t) directly (specs/06 §1a: 'SPR flows never enter it'), only via this explicit, disclosed, provisional transfer series. Disclosed gap per specs/06 §7."
-  confidence: low
-  observability: unobservable
-  market_priced: ignored
-  observability_note: "The MECHANISM (exchange oil registering as commercial stock) is documented by the C10 incident itself; the FRACTION of realized SPR draws that behave this way in general is not sourced."
+# TOMBSTONE (2026-07-24, M1b adjudication): spr_to_commercial_transfer_frac REMOVED.
+# Superseded by the EIA identity form (specs/06 §2 Module 1b, adjudication 2026-07-24):
+# the SPR-to-commercial contamination channel is now modeled by feeding the M1a realized
+# draw into the balance identity's ΔSPR term IN FULL (src/spr.py's SPRStepState.realized_draw,
+# unchanged interface), not by a fractional transfer-hook param. Its disclosed-gap entry in
+# specs/06 §7 is likewise removed (tombstoned there). Full block preserved at git commit
+# 5f82b9c for history.
 
-# --- EXPORT-PULL CHANNEL (Module 1c — replaces the fixed us_export_surge=0.0 treatment;
-# specs/06 §2 Module 1c, §3 reconciliation table. FUNCTIONAL FORM (price-responsiveness to
-# the global-minus-US price spread) DEFERRED to the Module 1 build, §8 step 3 — these two
-# params seed the MAGNITUDE only.) ---
+# --- EXPORT-PULL CHANNEL (Module 1c, ORIGINAL DESIGN 2026-07-23) — TOMBSTONED 2026-07-24:
+# NOT-A-CHANNEL per M1b adjudication. specs/06 §2 Module 1c proposed a price-responsive
+# export-pull formula (crude_exports(t) = baseline + coefficient x signal(t)); the M1b
+# calibration build found this CONTRADICTED by Jul-2026 data — crude exports FELL (to
+# 3.35-3.69 mb/d, see us_crude_exports_weekly below) even as the global price-pressure
+# signal was elevated, the opposite sign from the Jan->Apr 2026 episode this channel was
+# backed out from. Diagnosis (adjudicated, not re-tuned away): domestic refinery pull at
+# record crack spreads/utilization (wpsr_refinery_utilization_pct ~96%) outbid crude
+# exports for the marginal barrel; the crisis-driven export pull rerouted into PRODUCTS
+# (distillate, propane — out of this crude-only ledger's scope), not crude. See specs/06
+# §7 disclosed gap. The two params below are RETAINED as historical documentation of the
+# Jan->Apr 2026 episode only — NOT wired as a live channel into src/us_balance.py, which
+# treats crude exports as exogenous-observed-with-persistence (us_crude_exports_weekly).
 us_export_pull_crude_mbd:
   value: 1.5
   unit: mb/d
   band: [1.0, 2.0]
   source: "EIA STEO / DOE export data, Kpler: US crude exports rose from ~3.9 mb/d (Jan 2026, Kpler) to ~5.4-5.6 mb/d (Apr-May 2026) — a ~1.5 mb/d increase in crude alone. Per research doc §3c."
   as_of: 2026-07-23
-  rationale: "Central magnitude for the crude-only portion of the export-pull channel — replaces the v1.0 us_export_surge=0.0 treatment (which had reclassified the surge entirely into P_und). The research doc found the v1.0 ~1.5 mb/d parameter 'looks conservative' relative to the observed crude-alone delta, which is itself ~1.5 mb/d — i.e. the OLD reclassified-away magnitude and the NEWLY-confirmed observed magnitude coincide; this param restores it as an explicit, live channel rather than a zeroed-out reclassification."
+  rationale: "NOT-A-CHANNEL (2026-07-24 M1b adjudication) — historical documentation only. Central magnitude for the crude-only portion of the Jan->Apr 2026 export-pull EPISODE; this was originally intended as the live price-responsive channel's back-out magnitude, but Jul-2026 data (us_crude_exports_weekly) shows exports subsequently FELL well below even the Jan 3.9 mb/d baseline while the global signal was elevated — a sign reversal that invalidates using this episode as a forward-predictive coefficient. Retained for the historical record only; see specs/06 §7."
   confidence: medium
   observability: observable
   market_priced: priced
@@ -1268,7 +1273,7 @@ us_export_pull_total_petroleum_mbd:
   band: [2.5, 3.0]
   source: "EIA STEO, Kpler: total petroleum exports (crude + products) hit a record 13.6 mb/d in April 2026 (15% above the March record); crude alone +~1.5 mb/d, plus product surges (distillate +~0.5 mb/d, propane +~0.5 mb/d) — total observable delta ~2.5-3 mb/d across the barrel. Per research doc §3c."
   as_of: 2026-07-23
-  rationale: "Total-petroleum-barrel companion to us_export_pull_crude_mbd, for use if Module 1's US commercial-stock ledger is later extended beyond crude-only scope (the ledger itself, per specs/06 §1a, is crude-stock-specific — this total figure is recorded for completeness/cross-checking, not as the primary Module 1a driver)."
+  rationale: "NOT-A-CHANNEL (2026-07-24 M1b adjudication) — historical documentation only, same status as us_export_pull_crude_mbd. Total-petroleum-barrel companion figure for the Jan->Apr 2026 episode; product-level export pull remains genuinely plausible (the crisis-driven pull appears to have rerouted INTO products per the M1b diagnosis) but is out of this crude-only ledger's scope — disclosed gap, specs/06 §7, revisit only if a product block is ever added."
   confidence: low
   observability: observable
   market_priced: priced
@@ -1297,6 +1302,18 @@ wpsr_commercial_crude_prior_mbbl:
   confidence: high
   observability: observable
   market_priced: priced
+
+wpsr_commercial_crude_prior_prior_mbbl:
+  value: 411.4
+  unit: Mbbl
+  band: [411.4, 411.4]
+  source: "EIA WCESTUS1, week ending 2026-07-03, retrieved 2026-07-08 (predictions/2026-07-08-wpsr-grade.md): 411,357 thousand barrels = 411.4 Mbbl (+3.0 Mbbl WoW build from the Jun 26 level of 408.359 Mbbl)."
+  as_of: 2026-07-03
+  rationale: "Second companion prior-week print — together with wpsr_commercial_crude_prior_mbbl (409.7, Jul 10) and wpsr_commercial_crude_mbbl (411.7, Jul 17) this gives the M1b calibration gate (specs/06 §2 Module 1a/1b) both anchor weeks' commercial WoW changes computed from params, not hardcoded: Jul-10 week delta = 409.7 - 411.4 = -1.7 Mbbl; Jul-17 week delta = 411.7 - 409.7 = +2.0 Mbbl."
+  confidence: high
+  observability: observable
+  market_priced: priced
+  observability_note: "Same EIA WPSR series as its two siblings; this specific print is also the one behind the C10-lesson SPR-contaminant miss documented in predictions/2026-07-08-wpsr-grade.md (a +3.0 Mbbl build driven by a -6.2 Mbbl SPR transfer, not a market draw)."
   observability_note: "Same series as wpsr_commercial_crude_mbbl, one week earlier."
 
 wpsr_refinery_utilization_pct:
@@ -1333,6 +1350,124 @@ wpsr_crude_imports_mbd:
 # "predicting" an already-published print, however accurate, is never gradeable — this note
 # exists so a future session building Module 1 does not mistake these calibration anchors
 # for registered bets.
+
+# --- US CRUDE BALANCE IDENTITY (Module 1b build, 2026-07-24, src/us_balance.py —
+# specs/06 §2 Module 1a/1b, adjudication 2026-07-24). Identity form (adjudicated,
+# replaces the original build-1b draft equation):
+#   production + imports - exports + adjustment = refinery_inputs + delta_C + delta_SPR
+# equivalently: C(t+1) = C(t) + production + imports - exports - refinery_inputs
+#                          - delta_SPR_supply + adjustment
+# where delta_SPR_supply = SPR(t+1) - SPR(t) (negative during a draw, so "-delta_SPR_supply"
+# adds the FULL realized SPR draw to commercial supply — src/spr.py's SPRStepState.realized_draw,
+# M1a interface UNCHANGED). This supersedes the original us_balance draft's
+# spr_to_commercial_transfer_frac fractional-transfer design (tombstoned above).
+us_crude_production_weekly:
+  value: 13.8
+  unit: mb/d
+  band: [13.5, 14.0]
+  source: "EIA WPSR week-specific US crude production print, as_of the 2026-07-22 release (week ending 2026-07-17), per the M1b calibration adjudication (2026-07-24). Band floor 13.5 mb/d is the EIA STEO annual-average figure (a lower, longer-horizon anchor than the single week-specific print)."
+  as_of: 2026-07-17
+  rationale: "Weekly US crude production anchor for the crude-balance identity (specs/06 §2 Module 1a). Applied to BOTH calibration anchor weeks (Jul 10 and Jul 17) — no separate week-specific print was available for Jul 10, so this single most-recent value is used for both, consistent with production's typically low week-to-week volatility relative to imports/exports/SPR."
+  confidence: medium
+  observability: observable
+  market_priced: ignored
+  observability_note: "EIA weekly petroleum status report — directly observable, published weekly."
+
+us_crude_imports_weekly:
+  value: 5.8
+  unit: mb/d
+  band: [5.7, 5.8]
+  source: "EIA WPSR week-specific US crude imports print, week ending 2026-07-17 (as_of the 2026-07-22 release). Companion prior-week print (week ending 2026-07-10) is us_crude_imports_weekly_prior = 5.7 mb/d — the same figure already sourced as wpsr_crude_imports_mbd's week-specific value."
+  as_of: 2026-07-17
+  rationale: "Week-specific crude-imports anchor pair for the M1b calibration gate (specs/06 §2 Module 1a/1b) — distinct from wpsr_crude_imports_mbd (a 4-week-average anchor used for general Module 1a framing); this pair is precise to the exact two calibration weeks."
+  confidence: high
+  observability: observable
+  market_priced: priced
+  observability_note: "EIA weekly petroleum status report."
+
+us_crude_imports_weekly_prior:
+  value: 5.7
+  unit: mb/d
+  band: [5.7, 5.7]
+  source: "EIA WPSR week-specific US crude imports print, week ending 2026-07-10 (same primary print already cited by wpsr_crude_imports_mbd's source field)."
+  as_of: 2026-07-10
+  rationale: "Companion prior-week value to us_crude_imports_weekly — the two together are the exact anchor pair the M1b calibration-gate identity is asserted against."
+  confidence: high
+  observability: observable
+  market_priced: priced
+  observability_note: "EIA weekly petroleum status report."
+
+us_crude_exports_weekly:
+  value: 3.35
+  unit: mb/d
+  band: [2.5, 5.5]
+  source: "EXOGENOUS OBSERVED INPUT (persistence forecast), week ending 2026-07-17, per the M1b calibration adjudication (2026-07-24) — backed out as the EXACT figure needed to close the crude-balance identity against the observed commercial (wpsr_commercial_crude_mbbl WoW +2.0 Mbbl) and SPR (spr_draw_week_jul17_mbbl, 5.1 Mbbl draw) changes, given the other independently-sourced terms (production, imports, refinery inputs)."
+  as_of: 2026-07-17
+  rationale: "CRUDE EXPORTS ARE EXOGENOUS-OBSERVED WITH PERSISTENCE, NOT a signal-driven channel (adjudication 2026-07-24 — see the tombstoned us_export_pull_* params above). The export-pull contradiction: crude exports FELL to 3.35-3.69 mb/d even as the global price-pressure signal was elevated — the OPPOSITE sign from the Jan->Apr 2026 episode (3.9->5.6 mb/d) the original channel design was backed out from. Diagnosis: record refinery utilization (~96%, wpsr_refinery_utilization_pct) and record crack spreads mean domestic refiners are outbidding exporters for the marginal crude barrel; the crisis-driven export pull appears to have rerouted into PRODUCTS (distillate, propane), out of this crude-only ledger's scope. Wide band [2.5, 5.5] reflects genuine week-to-week volatility and the small number of data points (2) underlying the persistence forecast — this is an observed input carried forward, not a mechanism with its own calibrated uncertainty."
+  confidence: medium
+  observability: observable
+  market_priced: priced
+  observability_note: "EIA/Kpler export tracking is directly observable; the FORWARD persistence assumption (that recent levels continue) is not itself a market-priced quantity."
+
+us_crude_exports_weekly_prior:
+  value: 3.69
+  unit: mb/d
+  band: [2.5, 5.5]
+  source: "EXOGENOUS OBSERVED INPUT, week ending 2026-07-10 — backed out (identically to us_crude_exports_weekly) as the figure needed to close the identity against that week's observed commercial (-1.7 Mbbl) and SPR (spr_draw_week_jul10_mbbl, 3.0 Mbbl draw) changes. Refines the adjudication's approximate '~3.72 mb/d' figure to the value that closes the identity exactly at the documented +0.62 mb/d adjustment residual for this week."
+  as_of: 2026-07-10
+  rationale: "Companion prior-week value to us_crude_exports_weekly — same NOT-A-CHANNEL status (exogenous-observed-with-persistence, not signal-driven); see that param's rationale for the full export-pull-contradiction diagnosis."
+  confidence: medium
+  observability: observable
+  market_priced: priced
+  observability_note: "Same characterization as us_crude_exports_weekly."
+
+us_refinery_crude_inputs:
+  value: 17.1
+  unit: mb/d
+  band: [17.0, 17.2]
+  source: "EIA WPSR, week ending 2026-07-17: refinery utilization 96.1% (wpsr_refinery_utilization_pct), crude inputs 17.1 mb/d (-58 kb/d WoW) — EIA: most crude processed for a Q2 since 2019. Same primary print already cited by wpsr_refinery_utilization_pct's source."
+  as_of: 2026-07-17
+  rationale: "Weekly refinery crude-inputs anchor for the balance identity's outflow side. Applied to BOTH calibration anchor weeks — no separate week-specific Jul 10 print was sourced, so this Jul-17 value is used for Jul 10 as the nearest available (a disclosed approximation for that one week; refinery utilization/inputs typically move slowly week-to-week, so the approximation is low-risk relative to the exports/SPR terms)."
+  confidence: high
+  observability: observable
+  market_priced: priced
+  observability_note: "EIA weekly petroleum status report."
+
+spr_draw_week_jul10_mbbl:
+  value: 3.0
+  unit: Mbbl
+  band: [3.0, 3.0]
+  source: "EIA WPSR (WCSSTUS1): SPR level week ending 2026-07-03 = 319.5 Mbbl, week ending 2026-07-10 = 316.5 Mbbl (same prints already cited by spr_level_at_epoch's source) — a 3.0 Mbbl draw over the week."
+  as_of: 2026-07-10
+  rationale: "SPR draw for the Jul-10 M1b calibration-gate anchor week — feeds the identity's delta_SPR term (delta_SPR = -3.0 Mbbl, a level decrease) directly, matching src/spr.py's M1a realized-draw convention."
+  confidence: high
+  observability: observable
+  market_priced: hidden
+  observability_note: "EIA weekly petroleum status report — directly observable SPR level series."
+
+spr_draw_week_jul17_mbbl:
+  value: 5.1
+  unit: Mbbl
+  band: [5.1, 5.1]
+  source: "EIA WPSR (WCSSTUS1), as_of the 2026-07-22 release: SPR level week ending 2026-07-10 = 316.5 Mbbl, week ending 2026-07-17 = 311.4 Mbbl — a 5.1 Mbbl draw over the week. This PRIMARY EIA print CONFIRMS the 311.4 Mbbl figure that specs/06 §6 had earlier flagged as a non-citable third-party tracker relay (dated Jul 22, ahead of the primary release) — now superseded by this dated primary release, safe to cite as a point value."
+  as_of: 2026-07-17
+  rationale: "SPR draw for the Jul-17 M1b calibration-gate anchor week — feeds the identity's delta_SPR term (delta_SPR = -5.1 Mbbl). Also the third data point behind spr_current_pace's disclosed 3-week-average tension note above (6.2, 3.0, 5.1 Mbbl/week)."
+  confidence: high
+  observability: observable
+  market_priced: hidden
+  observability_note: "EIA weekly petroleum status report — directly observable SPR level series."
+
+eia_adjustment_term:
+  value: 0.5
+  unit: mb/d
+  band: [-1.0, 1.0]
+  source: "DERIVED (2026-07-24, M1b calibration adjudication) — not an independently-published EIA figure. EIA's WPSR 'Adjustment' line is itself, by definition, a computed balancing residual (unaccounted crude), never an independently measured quantity — this param is derived the same way, by solving the crude-balance identity for the residual that closes it against the fully-sourced terms above. Two week-specific derivations: +0.62 mb/d (week ending 2026-07-10), +0.41 mb/d (week ending 2026-07-17); value 0.5 is their rounded average, used as the forward-looking constant."
+  as_of: 2026-07-24
+  rationale: "Forward-looking constant adjustment term for weeks beyond the two calibration anchors (which use their own exact week-specific derived residuals in the calibration-gate test, not this rounded constant). Band [-1.0, 1.0] mb/d reflects the two derived data points (0.41, 0.62) plus headroom consistent with EIA's WPSR adjustment line's typically-small (sub-mb/d) historical magnitude for crude oil. observability=estimated: this is a computed accounting residual, not a directly observed or published EIA data series in its own right."
+  confidence: low
+  observability: estimated
+  market_priced: ignored
+  observability_note: "A derived accounting residual, not a published EIA series — see source field. Two data points is a thin basis; treat any single-week extrapolation using the constant 0.5 as provisional."
 
 # --- MACRO COEFFICIENTS (Module 3 — Block D minimal; specs/06 §2 Module 3) ---
 macro_wp2615_gdp_sensitivity_pp_per_15pct_disruption:

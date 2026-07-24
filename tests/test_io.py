@@ -257,6 +257,25 @@ def test_params_metadata_completeness_covers_new_us_block_params(raw_params: dic
     assert not missing, f"expected new US-block params missing from params.yaml: {missing}"
 
 
+def test_dual_guard_anchors_sourced_and_within_band(raw_params: dict) -> None:
+    """The Module 2 dual-guard anchors (specs/06 §2, Build order §8 step 2)
+    must stay non-null and inside their own sourced band under scenario
+    crisis2 — a future edit that accidentally re-nulls one (or drifts the
+    value outside its band) must fail loudly here rather than silently
+    forcing Module 2 back into ordinal-only mode or citing a value the
+    band itself disclaims."""
+    for name in ("max_historical_demand_destruction_frac", "p_star_historical_max_real"):
+        entry = raw_params[name]
+        value = entry.get("value")
+        band = entry.get("band")
+        assert value is not None, f"{name} must not be null under scenario crisis2"
+        assert band is not None, f"{name} must carry a band"
+        lo, hi = band
+        assert lo <= float(value) <= hi, (
+            f"{name} value {value} outside its own band [{lo}, {hi}]"
+        )
+
+
 def test_cut_params_are_actually_gone(raw_params: dict) -> None:
     """Companion to the removed-param guard: confirm the CUT list from
     specs/06-us-crisis2-architecture.md §4 is actually gone from the live

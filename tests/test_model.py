@@ -16,6 +16,7 @@ from src.model import (
     load_params,
     run_simulation,
 )
+from tests.conftest import sanguine_series
 
 # Calendar windows relative to crisis onset day 0 = 2026-02-25.
 # Feb 25 + 3 days = Feb 28; +4 = Mar 1; +34 = Mar 31; +35 = Apr 1.
@@ -61,13 +62,16 @@ def test_baseline_balance_identity_holds(params: dict[str, float]) -> None:
 
 
 def test_delta_d_price_zero_at_t0_under_sanguine_mode(params: dict[str, float], config: dict) -> None:
-    """At P_mkt(0)=P0 (sanguine mode), delta_D_price(0) must be 0, so
+    """At P_mkt(0)=P0 (deterministic P0-flat price path, tests/conftest.py:sanguine_series
+    — the demoted former 'sanguine' mode), delta_D_price(0) must be 0, so
     D(0)=effective_D_base exactly — the gap at t=0 is the disruption itself,
     not a price-driven residual.  effective_D_base = D_base −
     unmodeled_demand_rationing (the government-mandate channel applied before
     the loop; not a price effect, so it is present even at P_mkt=P0)."""
+    T_cal = int(config["T_cal"])
     result = run_simulation(
-        params, T_cal=int(config["T_cal"]), dt=float(config["dt"]), p_mkt_mode="sanguine"
+        params, T_cal=T_cal, dt=float(config["dt"]),
+        p_mkt_mode="exogenous", exogenous_p_mkt=sanguine_series(params["P0"], T_cal),
     )
     s0 = result.steps[0]
     effective_D_base = params["D_base"] - params.get("unmodeled_demand_rationing", 0.0)
@@ -102,9 +106,12 @@ def test_fundamentals_mode_yields_zero_rationing_by_construction(
 
 def test_run_simulation_produces_finite_steps(params: dict[str, float], config: dict) -> None:
     """Integrated smoke test: the full loop produces finite, well-typed
-    output for every step, under the default sanguine mode."""
+    output for every step, under a deterministic P0-flat price path
+    (tests/conftest.py:sanguine_series, the demoted former 'sanguine' mode)."""
+    T_cal = int(config["T_cal"])
     result = run_simulation(
-        params, T_cal=int(config["T_cal"]), dt=float(config["dt"]), p_mkt_mode="sanguine"
+        params, T_cal=T_cal, dt=float(config["dt"]),
+        p_mkt_mode="exogenous", exogenous_p_mkt=sanguine_series(params["P0"], T_cal),
     )
     assert len(result.steps) == int(config["T_cal"]) + 1
     for step in result.steps:
@@ -146,7 +153,7 @@ def test_include_hidden_supply_offsets_effective_supply_and_gap(
     sim_kwargs = dict(
         T_cal=int(config["T_cal"]),
         dt=float(config["dt"]),
-        p_mkt_mode=str(config.get("p_mkt_mode", "sanguine")),
+        p_mkt_mode=str(config.get("p_mkt_mode", "futures_implied")),
         r_available_shape=str(config.get("r_available_shape", "linear")),
         lag_form=str(config.get("lag_form", "linear")),
     )
@@ -218,10 +225,12 @@ def test_china_decomp_supply_arm_within_oom(params_china: dict[str, float], conf
     )
 
     # run_simulation should succeed (no AssertionError) with valid midpoint params.
+    T_cal = int(config["T_cal"])
     sim_kwargs = dict(
-        T_cal=int(config["T_cal"]),
+        T_cal=T_cal,
         dt=float(config["dt"]),
-        p_mkt_mode="sanguine",
+        p_mkt_mode="exogenous",
+        exogenous_p_mkt=sanguine_series(params_china["P0"], T_cal),
     )
     result = run_simulation(
         params_china, **sim_kwargs,
@@ -282,7 +291,7 @@ def test_china_decomp_exhaustion_deepens_trough_vs_constant_offset(
     sim_kwargs = dict(
         T_cal=int(config["T_cal"]),
         dt=float(config["dt"]),
-        p_mkt_mode=str(config.get("p_mkt_mode", "sanguine")),
+        p_mkt_mode=str(config.get("p_mkt_mode", "futures_implied")),
         r_available_shape=str(config.get("r_available_shape", "linear")),
         lag_form=str(config.get("lag_form", "linear")),
     )
@@ -315,10 +324,12 @@ def test_china_reserve_stock_exhaustion_stops_supply(
     (2) china_reserve_remaining monotonically decreases while > 0.
     (3) After depletion, china_reserve_remaining stays at 0 (no negative stock).
     """
+    T_cal = int(config["T_cal"])
     sim_kwargs = dict(
-        T_cal=int(config["T_cal"]),
+        T_cal=T_cal,
         dt=float(config["dt"]),
-        p_mkt_mode="sanguine",
+        p_mkt_mode="exogenous",
+        exogenous_p_mkt=sanguine_series(params_china["P0"], T_cal),
     )
     result = run_simulation(
         params_china, **sim_kwargs,
@@ -396,7 +407,8 @@ def test_iea_depleting_no_double_count_at_t0(params_iea: dict[str, float], confi
         params_iea,
         T_cal=5,
         dt=float(config["dt"]),
-        p_mkt_mode="sanguine",
+        p_mkt_mode="exogenous",
+        exogenous_p_mkt=sanguine_series(params_iea["P0"], 5),
         include_hidden_supply=True,
         include_iea_depleting=True,
     )
@@ -408,7 +420,8 @@ def test_iea_depleting_no_double_count_at_t0(params_iea: dict[str, float], confi
         params_iea,
         T_cal=5,
         dt=float(config["dt"]),
-        p_mkt_mode="sanguine",
+        p_mkt_mode="exogenous",
+        exogenous_p_mkt=sanguine_series(params_iea["P0"], 5),
         include_hidden_supply=True,
     )
     s0_const = result_const.steps[0]
@@ -425,7 +438,8 @@ def test_iea_committed_remaining_starts_at_stock(params_iea: dict[str, float], c
         params_iea,
         T_cal=5,
         dt=float(config["dt"]),
-        p_mkt_mode="sanguine",
+        p_mkt_mode="exogenous",
+        exogenous_p_mkt=sanguine_series(params_iea["P0"], 5),
         include_hidden_supply=True,
         include_iea_depleting=True,
     )
@@ -439,11 +453,13 @@ def test_iea_committed_remaining_starts_at_stock(params_iea: dict[str, float], c
 
 def test_iea_committed_remaining_monotone_nonneg(params_iea: dict[str, float], config: dict) -> None:
     """iea_committed_remaining must be monotonically non-increasing and never negative."""
+    T_cal = int(config["T_cal"])
     result = run_simulation(
         params_iea,
-        T_cal=int(config["T_cal"]),
+        T_cal=T_cal,
         dt=float(config["dt"]),
-        p_mkt_mode="sanguine",
+        p_mkt_mode="exogenous",
+        exogenous_p_mkt=sanguine_series(params_iea["P0"], T_cal),
         include_hidden_supply=True,
         include_iea_depleting=True,
     )
@@ -466,7 +482,10 @@ def test_iea_supply_lower_than_constant_after_exhaustion(
     Q4 step-down / second acceleration in the net draw.
     """
     T = int(config["T_cal"])
-    sim_kwargs = dict(dt=float(config["dt"]), p_mkt_mode="sanguine")
+    sim_kwargs = dict(
+        dt=float(config["dt"]), p_mkt_mode="exogenous",
+        exogenous_p_mkt=sanguine_series(params_iea["P0"], T),
+    )
     result_dep = run_simulation(
         params_iea, T_cal=T, include_hidden_supply=True, include_iea_depleting=True,
         **sim_kwargs,
@@ -505,7 +524,7 @@ def test_iea_depleting_deepens_trough_vs_constant(
     sim_kwargs = dict(
         T_cal=int(config["T_cal"]),
         dt=float(config["dt"]),
-        p_mkt_mode=str(config.get("p_mkt_mode", "sanguine")),
+        p_mkt_mode=str(config.get("p_mkt_mode", "futures_implied")),
         r_available_shape=str(config.get("r_available_shape", "linear")),
         lag_form=str(config.get("lag_form", "linear")),
     )
@@ -536,11 +555,13 @@ def test_iea_and_china_decomp_run_together(params_iea: dict[str, float], config:
     raw = _load_raw_params(PARAMS_PATH)
     p = dict(params_iea)
     _resolve_placeholders(raw, p, CHINA_DECOMP_PLACEHOLDER_REQUIRED)
+    T_cal = int(config["T_cal"])
     result = run_simulation(
         p,
-        T_cal=int(config["T_cal"]),
+        T_cal=T_cal,
         dt=float(config["dt"]),
-        p_mkt_mode="sanguine",
+        p_mkt_mode="exogenous",
+        exogenous_p_mkt=sanguine_series(p["P0"], T_cal),
         include_hidden_supply=True,
         include_iea_depleting=True,
         include_china_decomposition=True,
@@ -571,7 +592,7 @@ def test_iea_depleting_q3_q4_acceleration(params_iea: dict[str, float], config: 
     sim_kw = dict(
         T_cal=int(config["T_cal"]),
         dt=float(config["dt"]),
-        p_mkt_mode=str(config.get("p_mkt_mode", "sanguine")),
+        p_mkt_mode=str(config.get("p_mkt_mode", "futures_implied")),
         r_available_shape=str(config.get("r_available_shape", "linear")),
         lag_form=str(config.get("lag_form", "linear")),
         include_hidden_supply=True,
@@ -623,11 +644,13 @@ def test_unified_no_double_count_at_t0(params_iea: dict[str, float], config: dic
     raw = _load_raw_params(PARAMS_PATH)
     p_uni = dict(params_iea)
     _resolve_placeholders(raw, p_uni, CHINA_DECOMP_PLACEHOLDER_REQUIRED)
-    res_uni   = run_simulation(p_uni, T_cal=5, dt=1.0, p_mkt_mode="sanguine",
+    res_uni   = run_simulation(p_uni, T_cal=5, dt=1.0, p_mkt_mode="exogenous",
+                               exogenous_p_mkt=sanguine_series(p_uni["P0"], 5),
                                include_hidden_supply=True,
                                include_china_decomposition=True,
                                include_iea_depleting=True)
-    res_const = run_simulation(params_iea, T_cal=5, dt=1.0, p_mkt_mode="sanguine",
+    res_const = run_simulation(params_iea, T_cal=5, dt=1.0, p_mkt_mode="exogenous",
+                               exogenous_p_mkt=sanguine_series(params_iea["P0"], 5),
                                include_hidden_supply=True)
     assert res_uni.steps[0].S == pytest.approx(res_const.steps[0].S, abs=1e-4), (
         f"Unified t=0 S={res_uni.steps[0].S:.4f} != constant S={res_const.steps[0].S:.4f}. "

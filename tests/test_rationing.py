@@ -37,7 +37,7 @@ def simulation(params: dict[str, float]):
         params,
         T_cal=int(config["T_cal"]),
         dt=float(config["dt"]),
-        p_mkt_mode=str(config.get("p_mkt_mode", "sanguine")),
+        p_mkt_mode=str(config.get("p_mkt_mode", "futures_implied")),
     )
 
 

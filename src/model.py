@@ -231,7 +231,10 @@ def run_simulation(
     dt: float,
     *,
     curves: dict[str, Callable[[float], float]] | None = None,
-    p_mkt_mode: str = "sanguine",
+    # Default updated 2026-07-24: "sanguine" is CUT (specs/06 §4, demoted to
+    # tests/conftest.py:sanguine_series) — "futures_implied" is now the production
+    # default, matching config.yaml.
+    p_mkt_mode: str = "futures_implied",
     r_available_shape: str = "linear",
     lag_form: str = "linear",
     exogenous_p_mkt: dict[int, float] | None = None,
@@ -545,7 +548,8 @@ def main() -> None:
     validate_config(config, raw)
     params = load_params(ROOT / "params" / "params.yaml", required=SIMULATION_REQUIRED)
 
-    p_mkt_mode = str(config.get("p_mkt_mode", "sanguine"))
+    # Fallback default updated 2026-07-24: "sanguine" is CUT (specs/06 §4).
+    p_mkt_mode = str(config.get("p_mkt_mode", "futures_implied"))
     # TOMBSTONE (2026-07-24): the "converge" needed_placeholders branch here is CUT along
     # with the 'converge' P_mkt mode and its P_mkt_converge_lag param (specs/06 §4).
     needed_placeholders = set(PLACEHOLDER_REQUIRED)

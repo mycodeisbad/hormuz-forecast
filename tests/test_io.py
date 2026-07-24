@@ -42,6 +42,13 @@ def test_guard_rejects_converge_mode() -> None:
         validate_config({"scenario": "crisis2", "p_mkt_mode": "converge"}, {})
 
 
+def test_guard_rejects_sanguine_mode() -> None:
+    """'sanguine' DEMOTED to test-only fixture 2026-07-24 (specs/06 §4 flag
+    resolution) — CUT from production like eia_steo/converge, same guard."""
+    with pytest.raises(ConfigValidationError):
+        validate_config({"scenario": "crisis2", "p_mkt_mode": "sanguine"}, {})
+
+
 def test_guard_accepts_futures_implied_mode() -> None:
     validate_config(
         {"scenario": "crisis2", "p_mkt_mode": "futures_implied", "cape_new_loadings": 0.0},
@@ -66,7 +73,7 @@ def test_guard_ignores_cut_param_under_benign() -> None:
     validate_config(
         {
             "T_cal": 365, "dt": 1, "seed": 42, "scenario": "benign",
-            "p_mkt_mode": "sanguine", "r_available_shape": "linear",
+            "p_mkt_mode": "eia_steo", "r_available_shape": "linear",
             "lag_form": "linear", "buffer_scope": "commercial",
             "include_hidden_supply": False,
         },
@@ -82,7 +89,7 @@ def test_guard_rejects_crisis2_key_under_benign_scenario() -> None:
         validate_config(
             {
                 "T_cal": 365, "dt": 1, "seed": 42, "scenario": "benign",
-                "p_mkt_mode": "sanguine", "r_available_shape": "linear",
+                "p_mkt_mode": "eia_steo", "r_available_shape": "linear",
                 "lag_form": "linear", "buffer_scope": "commercial",
                 "include_hidden_supply": False,
                 "cape_new_loadings": 0.0,  # crisis-2.0-only key — must not leak into benign

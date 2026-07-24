@@ -11,8 +11,12 @@ from typing import Any
 # specs/06-us-crisis2-architecture.md §2 "Config validation guard" (Decisions §9 D5).
 # Four named checks — each must fail LOUDLY at load time, not silently at run time.
 
-# P_mkt modes CUT per specs/06 §4 (cut list) / §9 Decisions D2.
-CUT_P_MKT_MODES: frozenset[str] = frozenset({"eia_steo", "converge"})
+# P_mkt modes CUT per specs/06 §4 (cut list) / §9 Decisions D2. 'sanguine' added
+# 2026-07-24 per the flag-resolution pass (CONFLICT FLAGGED -> DEMOTED to test fixture,
+# see tests/conftest.py:sanguine_series and the tombstone in src/price.py) — the
+# production mode was removed; the frozen benign config never actually used it as its
+# ACTIVE mode (it used 'eia_steo'), so no benign exemption gap opens here.
+CUT_P_MKT_MODES: frozenset[str] = frozenset({"eia_steo", "converge", "sanguine"})
 
 # Params CUT per specs/06 §4 (cut list). A scenario="crisis2" params.yaml must not
 # contain any of these keys — catches stale param files pointing at deleted keys.
@@ -63,7 +67,7 @@ def validate_config(config: dict[str, Any], raw_params: dict[str, Any]) -> None:
         raise ConfigValidationError(
             f"config.yaml p_mkt_mode={p_mkt_mode!r} is CUT for scenario={scenario!r} per "
             "specs/06-us-crisis2-architecture.md §4 (cut list) / §9 Decisions D2. "
-            "Use 'futures_implied', 'fundamentals', 'exogenous', or 'sanguine' instead. "
+            "Use 'futures_implied', 'fundamentals', or 'exogenous' instead. "
             "(scenario='benign' is exempt — the frozen v1.0 reproduction legitimately "
             "used eia_steo.)"
         )

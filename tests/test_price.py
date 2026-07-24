@@ -9,12 +9,12 @@ from src.price import (
     mispricing_shortfall,
     p_mkt_exogenous,
     p_mkt_fundamentals,
-    p_mkt_sanguine,
     price_elastic_demand_destruction,
     price_elastic_demand_target,
     rationing_avoided,
     solve_P_star,
 )
+from tests.conftest import sanguine_series
 
 
 # --- R2: P_mkt modes ---
@@ -22,14 +22,17 @@ from src.price import (
 # and the 'converge' mode CUT per specs/06-us-crisis2-architecture.md §4 (cut list) / §9
 # Decisions D2. Preserved at git tag v1.0-benign-wrap.
 #
-# test_p_mkt_sanguine_holds_at_p0 is KEPT (not tombstoned) despite specs/06 §4 listing
-# 'sanguine' as CUT — see the CONFLICT FLAGGED comment in src/price.py: sanguine is
-# load-bearing test infrastructure for ~15 other tests, not deleted pending a human
-# decision on the spec/codebase conflict this build step discovered.
+# TOMBSTONE (2026-07-24): test_p_mkt_sanguine_holds_at_p0 removed — the CONFLICT FLAGGED
+# note previously here is RESOLVED: p_mkt_sanguine is DEMOTED to test-only infrastructure
+# (tests/conftest.py:sanguine_series, exercised below via test_sanguine_series_fixture),
+# not a production src.price function anymore. Preserved at git tag v1.0-benign-wrap.
 
 
-def test_p_mkt_sanguine_holds_at_p0() -> None:
-    assert p_mkt_sanguine(72.0) == 72.0
+def test_sanguine_series_fixture() -> None:
+    """The demoted test fixture (tests/conftest.py) must reproduce the former
+    p_mkt_sanguine behavior: P_mkt(t) = P0 for every t in [0, T_cal]."""
+    series = sanguine_series(72.0, 5)
+    assert series == {0: 72.0, 1: 72.0, 2: 72.0, 3: 72.0, 4: 72.0, 5: 72.0}
 
 
 def test_p_mkt_fundamentals_equals_p_star() -> None:
@@ -44,21 +47,23 @@ def test_p_mkt_exogenous_looks_up_series() -> None:
 
 
 def test_compute_p_mkt_dispatches_surviving_modes() -> None:
-    assert compute_p_mkt("sanguine", 0, 72.0, 150.0, 72.0, 60.0) == 72.0
     assert compute_p_mkt("fundamentals", 0, 72.0, 150.0, 72.0, 60.0) == 150.0
     assert compute_p_mkt("exogenous", 0, 72.0, 150.0, 72.0, 60.0, {0: 90.0}) == 90.0
     assert compute_p_mkt(
         "futures_implied", 0, 72.0, 150.0, 72.0, 60.0,
         futures_anchors=[(0.0, 72.0), (10.0, 90.0)],
     ) == 72.0
+    # The demoted sanguine behavior, reproduced via 'exogenous' + sanguine_series:
+    series = sanguine_series(72.0, 10)
+    assert compute_p_mkt("exogenous", 0, 72.0, 150.0, 72.0, 60.0, series) == 72.0
     with pytest.raises(ValueError):
         compute_p_mkt("not-a-mode", 0, 72.0, 150.0, 72.0, 60.0)
 
 
 def test_compute_p_mkt_rejects_cut_modes() -> None:
-    """'eia_steo' and 'converge' are CUT (specs/06 §4 / §9 Decisions D2) — the
-    dispatcher must fail loudly, not silently no-op or fall through."""
-    for cut_mode in ("eia_steo", "converge"):
+    """'eia_steo', 'converge', and 'sanguine' are CUT (specs/06 §4 / §9 Decisions D2) —
+    the dispatcher must fail loudly, not silently no-op or fall through."""
+    for cut_mode in ("eia_steo", "converge", "sanguine"):
         with pytest.raises(ValueError):
             compute_p_mkt(cut_mode, 0, 72.0, 150.0, 72.0, 60.0)
 

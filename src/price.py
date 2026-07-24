@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 
-P_MKT_MODES = {"sanguine", "fundamentals", "exogenous", "futures_implied"}
+P_MKT_MODES = {"fundamentals", "exogenous", "futures_implied"}
 
 # TOMBSTONE (2026-07-24): p_mkt_eia_steo (R2 'eia_steo' mode) and p_mkt_converge (R2
 # 'converge' mode) CUT per specs/06-us-crisis2-architecture.md §4 (cut list) and
@@ -19,30 +19,17 @@ P_MKT_MODES = {"sanguine", "fundamentals", "exogenous", "futures_implied"}
 # fail-loud behavior (belt-and-suspenders with the config load-time validation guard,
 # src/io.py). Both functions preserved at git tag v1.0-benign-wrap.
 #
-# CONFLICT FLAGGED (2026-07-24), per CLAUDE.md "if code must deviate, stop and flag the
-# conflict instead of deviating silently": specs/06 §4 also lists the 'sanguine' P_mkt
-# mode (p_mkt_sanguine below) as CUT, with the rationale that holding P_mkt at P0 is an
-# "actively misleading" scenario narrative for crisis-2.0 reporting. That rationale is
-# sound for SCENARIO use, but p_mkt_sanguine also functions as load-bearing TEST
-# INFRASTRUCTURE: ~15 tests in tests/test_model.py use p_mkt_mode="sanguine" purely to
-# hold P_mkt constant at P0 while isolating an unrelated supply-side mechanism (China
-# decomposition, IEA depleting, hidden supply) from price-path assumptions — deleting it
-# would silently gut mechanism test coverage, not just remove a scenario mode. NOT deleted
-# here; flagging for a human decision (e.g. keep it for tests only, and have the config
-# validation guard separately block scenario=crisis2 combined with p_mkt_mode=sanguine as
-# a REPORTING safeguard, decoupling "usable in tests" from "usable as a reported scenario
-# price path"). This conflict was not present in the original spec author's assessment.
-
-
-def p_mkt_sanguine(P0: float) -> float:
-    """R2 'sanguine': market price held near P0 — normalization narrative,
-    underreacts to physical scarcity. The mispricing scenario.
-
-    NOT CUT despite specs/06 §4 listing it as CUT — see the CONFLICT FLAGGED
-    comment above P_MKT_MODES. Also used as general-purpose test infrastructure
-    (a deterministic P_mkt=P0 stub) throughout tests/test_model.py.
-    """
-    return P0
+# TOMBSTONE (2026-07-24) — CONFLICT RESOLVED: p_mkt_sanguine (R2 'sanguine' mode) is now
+# DEMOTED, not merely flagged. The 2026-07-24 CONFLICT FLAGGED note (previously here)
+# identified that specs/06 §4 lists 'sanguine' as CUT, but the function was also
+# load-bearing TEST INFRASTRUCTURE for ~15 mechanism tests. Resolution: the production
+# mode is removed from P_MKT_MODES and this file entirely (per the original CUT
+# rationale — holding P_mkt flat at P0 is an actively misleading scenario narrative for
+# crisis-2.0 reporting); the deterministic P_mkt=P0 behavior itself is retained as
+# test-only infrastructure in tests/conftest.py:sanguine_series(), consumed via the
+# surviving 'exogenous' mode (a supplied series) rather than a reintroduced mode name.
+# compute_p_mkt's dispatcher now raises ValueError for mode='sanguine' like any other CUT
+# mode. Full function preserved at git tag v1.0-benign-wrap.
 
 
 def p_mkt_fundamentals(P_star_t: float) -> float:
@@ -117,8 +104,9 @@ def compute_p_mkt(
     scoped to params/config/guards (specs/06 §8 step 1) — a future Module 2
     build pass (§8 step 5) is the natural point to clean up the signature.
     """
-    if mode == "sanguine":
-        return p_mkt_sanguine(P0)
+    # TOMBSTONE (2026-07-24): the "sanguine" dispatch branch here is CUT along with the
+    # mode itself — see the p_mkt_sanguine tombstone above. Its deterministic P_mkt=P0
+    # behavior lives on ONLY as tests/conftest.py:sanguine_series, fed through 'exogenous'.
     if mode == "fundamentals":
         return p_mkt_fundamentals(P_star_t)
     if mode == "exogenous":

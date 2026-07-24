@@ -21,6 +21,7 @@ from src.recovery import (
     throughput_T,
     throughput_ceiling_mb_d,
 )
+from tests.conftest import sanguine_series
 
 ROOT = Path(__file__).resolve().parent.parent
 PARAMS_PATH = ROOT / "params" / "params.yaml"
@@ -42,7 +43,7 @@ def simulation(params: dict[str, float]):
         full_params,
         T_cal=int(config["T_cal"]),
         dt=float(config["dt"]),
-        p_mkt_mode=str(config.get("p_mkt_mode", "sanguine")),
+        p_mkt_mode=str(config.get("p_mkt_mode", "futures_implied")),
     )
 
 
@@ -251,7 +252,11 @@ def test_cape_routing_does_not_increase_q2_supply() -> None:
     full_params = load_params(PARAMS_PATH, required=SIMULATION_REQUIRED)
     _resolve_placeholders(raw, full_params, set(PLACEHOLDER_REQUIRED))
     cfg = load_config(CONFIG_PATH)
-    sim_kw = dict(T_cal=int(cfg["T_cal"]), dt=float(cfg["dt"]), p_mkt_mode="sanguine")
+    T_cal = int(cfg["T_cal"])
+    sim_kw = dict(
+        T_cal=T_cal, dt=float(cfg["dt"]), p_mkt_mode="exogenous",
+        exogenous_p_mkt=sanguine_series(full_params["P0"], T_cal),
+    )
     res_no_cape   = run_simulation(full_params, **sim_kw, include_cape_routing=False)
     res_with_cape = run_simulation(full_params, **sim_kw, include_cape_routing=True)
     cape_start = int(full_params["cape_arrival_start_day"])
@@ -270,7 +275,11 @@ def test_cape_routing_increases_q3_supply_vs_no_cape() -> None:
     full_params = load_params(PARAMS_PATH, required=SIMULATION_REQUIRED)
     _resolve_placeholders(raw, full_params, set(PLACEHOLDER_REQUIRED))
     cfg = load_config(CONFIG_PATH)
-    sim_kw = dict(T_cal=int(cfg["T_cal"]), dt=float(cfg["dt"]), p_mkt_mode="sanguine")
+    T_cal = int(cfg["T_cal"])
+    sim_kw = dict(
+        T_cal=T_cal, dt=float(cfg["dt"]), p_mkt_mode="exogenous",
+        exogenous_p_mkt=sanguine_series(full_params["P0"], T_cal),
+    )
     res_no_cape   = run_simulation(full_params, **sim_kw, include_cape_routing=False)
     res_with_cape = run_simulation(full_params, **sim_kw, include_cape_routing=True)
     Q3 = range(126, 218)

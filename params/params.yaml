@@ -1517,6 +1517,18 @@ us_crude_exports_weekly_prior:
   market_priced: priced
   observability_note: "Same characterization as us_crude_exports_weekly."
 
+us_crude_exports_wow_volatility_mbd:
+  value: 0.0
+  unit: mb/d (week-over-week change)
+  band: [-0.75, 0.75]
+  source: "Level-vs-change correction (2026-07-26 amendment to predictions/2026-07-28-wpsr-registration.md, commit f19a91c): EIA-reported week-over-week crude-export CHANGE, week ending 2026-07-10 -> week ending 2026-07-17, was -0.368 mb/d (the same 368 kb/d WoW decline cited in us_crude_exports_weekly_prior's own source field). Macquarie's pre-release model forecast +0.1 mb/d WoW for the same week and missed by ~0.47 mb/d (|-0.368 - 0.1| = 0.468) once the actual print landed."
+  as_of: 2026-07-17
+  rationale: "A one-week persistence forecast needs a band on week-over-week CHANGE volatility, not on the LEVEL range us_crude_exports_weekly/_prior carry (their [2.5, 5.5] mb/d band spans the plausible level of exports across the crisis, not how much exports move week-to-week — using the level band as if it were a one-week change band overstates the true one-week forecast uncertainty by conflating two different quantities). This param is the WoW-change analogue of eia_adjustment_term's own operational-band treatment: two real data points (the -0.368 mb/d realized change; the 0.468 mb/d Macquarie forecast miss) bound plausible one-week export swings, so the band is built from those two magnitudes with headroom, not derived from the level series. Central 0.0 (no directional assumption on the coming week's WoW move — this is a symmetric volatility band, not a forecast that exports will fall further); half-width 0.75 mb/d comfortably covers both observed magnitudes (0.368, 0.468) given only two observations exist. Used by the 2026-07-26 registration amendment in place of us_crude_exports_weekly's level band [2.5, 5.5] when constructing the total-crude prediction's uncertainty band; us_crude_exports_weekly's own value/band are UNCHANGED by this addition (still the correct level anchor for the point estimate itself)."
+  confidence: low
+  observability: estimated
+  market_priced: priced
+  observability_note: "The WoW change itself is directly observable ex-post from consecutive EIA WPSR prints (same underlying series as us_crude_exports_weekly); the forward-looking BAND on the next such change is estimated from only two data points, hence low confidence."
+
 us_refinery_crude_inputs:
   value: 17.1
   unit: mb/d

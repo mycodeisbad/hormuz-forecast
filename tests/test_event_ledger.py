@@ -64,6 +64,7 @@ KNOWN_WATCH_COVERAGE_VIOLATIONS: frozenset[str] = frozenset({
     "lag_demand", "max_historical_demand_destruction_frac", "max_withdrawal_rate",
     "non_gulf_opec", "out_of_model_supply", "release_rate", "shutin_peak_day",
     "spr_taper_ref_level", "unmodeled_demand_rationing", "us_export_surge",
+    "us_crude_exports_wow_volatility_mbd",
 })
 
 

@@ -272,6 +272,19 @@ events:
     commit: null
     market_reaction_observed: null
 
+  - id: EV-2026-07-26-01
+    date_occurred: 2026-07-26
+    date_logged: 2026-07-26
+    backfilled: false
+    headline: "Dated amendment filed to the WPSR w/e 2026-07-24 registration: corrects a level-vs-change band-construction error (exports' band had used its multi-month LEVEL range [2.5, 5.5] mb/d in place of a one-week CHANGE-volatility band). Amended band [-11.850, 5.891] Mbbl; original [-21.650, 6.591] Mbbl preserved, not edited. Point estimate unchanged at -2.282 Mbbl."
+    source: "predictions/2026-07-26-wpsr-registration-amendment.md"
+    source_tier: primary
+    affects: ["us_crude_exports_weekly", "us_crude_exports_wow_volatility_mbd"]
+    adjudication: UPDATED
+    adjudication_rationale: "Methodology correction, not a re-forecast — no new WPSR data exists as of this amendment (release is 2026-07-29, three days out). The original registration (commit f19a91c) mixed a LEVEL band (us_crude_exports_weekly's [2.5, 5.5] mb/d, the plausible level of exports across the whole crisis) into a one-week persistence forecast's uncertainty band, where a WEEK-OVER-WEEK CHANGE band was needed instead — the level band made the registered total-crude band effectively unfalsifiable on the draw side. New param us_crude_exports_wow_volatility_mbd (central 0.0, band [-0.75, 0.75] mb/d, sourced from the -0.368 mb/d realized WoW change and Macquarie's 0.468 mb/d forecast miss on the same week) replaces the level band in the total-crude band construction only; us_crude_exports_weekly's own value/level-band are UNCHANGED. The original registration file is preserved byte-identical, per specs/06 §5 rule 3 — this is a dated addition, never a rewrite."
+    commit: null
+    market_reaction_observed: null
+
 watch_conditions:
   - param: T_now_crisis2
     trigger: "A new Kpler/Lloyd's List Hormuz transit-count or volume estimate is published (WPSR-adjacent weekly cadence, per this param's own re-source flag)."

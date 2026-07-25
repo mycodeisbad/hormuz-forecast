@@ -1,11 +1,21 @@
 """Tests for src.us_balance — the Module 1a/1b US crude balance
-(specs/06-us-crisis2-architecture.md §2), build adjudicated 2026-07-24.
+(specs/06-us-crisis2-architecture.md §2), build adjudicated 2026-07-24,
+un-tuning fix 2026-07-24 (rule-5 incident, specs/06 §6).
 
-The calibration-gate tests are the load-bearing ones here: they assert the
-crude-balance identity closes EXACTLY (to rounding) against the two WPSR
-anchor weeks, using only params.yaml-sourced terms — a regression guard
-against silent drift (if a future edit changes any sourced input without
-updating eia_adjustment_term, these tests catch it).
+The calibration-gate tests are the load-bearing ones here. Each anchor week
+gets TWO assertions, deliberately kept separate:
+
+1. PRIMARY (the substantive claim): the residual derived from sourced,
+   week-specific inputs falls within eia_adjustment_term's own band
+   [-1.0, 1.0] mb/d — i.e. the identity closes to a plausible EIA-adjustment
+   magnitude. This is what "the gate passes" actually means.
+2. SECONDARY (reproducibility only, NOT a target): an exact regression pin
+   against the STORED derived-residual params (eia_adjustment_derived_jul10/
+   17_mbd). This exists only to catch silent future drift in a sourced
+   input; it must never be read backwards as licensing an input to be tuned
+   to reproduce it — that circularity is exactly the incident this file's
+   docstring update fixes (see specs/06 §6 "Adjudication figures from chat
+   are cross-check estimates, never calibration targets").
 
 Note on scope: the original build-1b draft's "export-pull monotone in
 signal" test requirement is SUPERSEDED — the 2026-07-24 adjudication cut
@@ -21,6 +31,7 @@ import datetime
 from pathlib import Path
 
 import pytest
+import yaml
 
 from src.buffer import load_params
 from src.us_balance import (
@@ -38,14 +49,18 @@ PARAMS_PATH = ROOT / "params" / "params.yaml"
 
 BALANCE_PARAMS = {
     "us_crude_production_weekly",
+    "us_crude_production_weekly_prior",
     "us_crude_imports_weekly",
     "us_crude_imports_weekly_prior",
     "us_crude_exports_weekly",
     "us_crude_exports_weekly_prior",
     "us_refinery_crude_inputs",
+    "us_refinery_crude_inputs_prior",
     "spr_draw_week_jul10_mbbl",
     "spr_draw_week_jul17_mbbl",
     "eia_adjustment_term",
+    "eia_adjustment_derived_jul10_mbd",
+    "eia_adjustment_derived_jul17_mbd",
     "wpsr_commercial_crude_mbbl",
     "wpsr_commercial_crude_prior_mbbl",
     "wpsr_commercial_crude_prior_prior_mbbl",
@@ -57,32 +72,48 @@ def params() -> dict[str, float]:
     return load_params(PARAMS_PATH, required=BALANCE_PARAMS)
 
 
-# --- Calibration gate (task item 3/4): the identity must close EXACTLY ---
+@pytest.fixture
+def eia_adjustment_band() -> tuple[float, float]:
+    """eia_adjustment_term's own band — load_params only exposes `value`,
+    so this reads the raw yaml directly for the band the primary
+    calibration-gate assertion checks against."""
+    with open(PARAMS_PATH, encoding="utf-8") as f:
+        raw = yaml.safe_load(f)
+    lo, hi = raw["eia_adjustment_term"]["band"]
+    return float(lo), float(hi)
 
 
-def test_calibration_gate_closes_week_ending_jul10(params: dict[str, float]) -> None:
-    """Week ending 2026-07-10: delta_C = wpsr_commercial_crude_prior_mbbl -
-    wpsr_commercial_crude_prior_prior_mbbl (computed from params, not
-    hardcoded); delta_SPR = -spr_draw_week_jul10_mbbl (a draw is a level
-    DECREASE). The residual this produces must match the documented
-    +0.62 mb/d adjudicated derivation, to 2-decimal rounding."""
+# --- Calibration gate: PRIMARY = within eia_adjustment_term's band ---
+
+
+def test_calibration_gate_within_band_week_ending_jul10(
+    params: dict[str, float], eia_adjustment_band: tuple[float, float]
+) -> None:
+    """PRIMARY assertion, week ending 2026-07-10: the residual derived from
+    sourced, week-specific inputs (production/imports/exports/refinery all
+    Jul-10-specific, not reused Jul-17 approximations) must fall within
+    eia_adjustment_term's own band — the substantive claim that the
+    identity closes to a plausible EIA-adjustment magnitude."""
     delta_C = params["wpsr_commercial_crude_prior_mbbl"] - params["wpsr_commercial_crude_prior_prior_mbbl"]
     delta_spr = -params["spr_draw_week_jul10_mbbl"]
 
     residual = weekly_balance_identity_residual(
-        production_mbd=params["us_crude_production_weekly"],
+        production_mbd=params["us_crude_production_weekly_prior"],
         imports_mbd=params["us_crude_imports_weekly_prior"],
         exports_mbd=params["us_crude_exports_weekly_prior"],
-        refinery_inputs_mbd=params["us_refinery_crude_inputs"],
+        refinery_inputs_mbd=params["us_refinery_crude_inputs_prior"],
         delta_C_mbbl=delta_C,
         delta_spr_mbbl=delta_spr,
     )
-    assert round(residual, 2) == pytest.approx(0.62)
+    lo, hi = eia_adjustment_band
+    assert lo <= residual <= hi
 
 
-def test_calibration_gate_closes_week_ending_jul17(params: dict[str, float]) -> None:
-    """Week ending 2026-07-17: same gate, second anchor week. Documented
-    adjudicated derivation: +0.41 mb/d."""
+def test_calibration_gate_within_band_week_ending_jul17(
+    params: dict[str, float], eia_adjustment_band: tuple[float, float]
+) -> None:
+    """PRIMARY assertion, week ending 2026-07-17 — companion to the Jul-10
+    test above."""
     delta_C = params["wpsr_commercial_crude_mbbl"] - params["wpsr_commercial_crude_prior_mbbl"]
     delta_spr = -params["spr_draw_week_jul17_mbbl"]
 
@@ -94,29 +125,58 @@ def test_calibration_gate_closes_week_ending_jul17(params: dict[str, float]) -> 
         delta_C_mbbl=delta_C,
         delta_spr_mbbl=delta_spr,
     )
-    assert round(residual, 2) == pytest.approx(0.41)
+    lo, hi = eia_adjustment_band
+    assert lo <= residual <= hi
 
 
-def test_calibration_gate_residuals_average_to_eia_adjustment_term(
+# --- Calibration gate: SECONDARY = reproducibility pin, NOT a target ---
+
+
+def test_calibration_gate_regression_pin_week_ending_jul10(params: dict[str, float]) -> None:
+    """SECONDARY, reproducibility-only: pins the residual to the STORED
+    derived value (eia_adjustment_derived_jul10_mbd). This is a drift
+    detector for the sourced inputs, not a target they were fitted to —
+    if this test ever fails, the fix is to re-derive and update the stored
+    value, never to adjust production/imports/exports/refinery to make the
+    old stored value keep matching."""
+    delta_C = params["wpsr_commercial_crude_prior_mbbl"] - params["wpsr_commercial_crude_prior_prior_mbbl"]
+    delta_spr = -params["spr_draw_week_jul10_mbbl"]
+    residual = weekly_balance_identity_residual(
+        production_mbd=params["us_crude_production_weekly_prior"],
+        imports_mbd=params["us_crude_imports_weekly_prior"],
+        exports_mbd=params["us_crude_exports_weekly_prior"],
+        refinery_inputs_mbd=params["us_refinery_crude_inputs_prior"],
+        delta_C_mbbl=delta_C,
+        delta_spr_mbbl=delta_spr,
+    )
+    assert residual == pytest.approx(params["eia_adjustment_derived_jul10_mbd"], abs=1e-3)
+
+
+def test_calibration_gate_regression_pin_week_ending_jul17(params: dict[str, float]) -> None:
+    """SECONDARY, reproducibility-only — companion to the Jul-10 pin above."""
+    delta_C = params["wpsr_commercial_crude_mbbl"] - params["wpsr_commercial_crude_prior_mbbl"]
+    delta_spr = -params["spr_draw_week_jul17_mbbl"]
+    residual = weekly_balance_identity_residual(
+        production_mbd=params["us_crude_production_weekly"],
+        imports_mbd=params["us_crude_imports_weekly"],
+        exports_mbd=params["us_crude_exports_weekly"],
+        refinery_inputs_mbd=params["us_refinery_crude_inputs"],
+        delta_C_mbbl=delta_C,
+        delta_spr_mbbl=delta_spr,
+    )
+    assert residual == pytest.approx(params["eia_adjustment_derived_jul17_mbd"], abs=1e-3)
+
+
+def test_eia_adjustment_term_is_average_of_stored_derived_residuals(
     params: dict[str, float],
 ) -> None:
-    """eia_adjustment_term's stored value (0.5) must be exactly what it
-    claims to be: the rounded average of the two week-specific derived
-    residuals — a regression guard so the forward-looking constant can't
-    silently drift out of sync with its own documented derivation."""
-    delta_C_10 = params["wpsr_commercial_crude_prior_mbbl"] - params["wpsr_commercial_crude_prior_prior_mbbl"]
-    r10 = weekly_balance_identity_residual(
-        params["us_crude_production_weekly"], params["us_crude_imports_weekly_prior"],
-        params["us_crude_exports_weekly_prior"], params["us_refinery_crude_inputs"],
-        delta_C_10, -params["spr_draw_week_jul10_mbbl"],
-    )
-    delta_C_17 = params["wpsr_commercial_crude_mbbl"] - params["wpsr_commercial_crude_prior_mbbl"]
-    r17 = weekly_balance_identity_residual(
-        params["us_crude_production_weekly"], params["us_crude_imports_weekly"],
-        params["us_crude_exports_weekly"], params["us_refinery_crude_inputs"],
-        delta_C_17, -params["spr_draw_week_jul17_mbbl"],
-    )
-    assert round((r10 + r17) / 2.0, 1) == pytest.approx(params["eia_adjustment_term"])
+    """eia_adjustment_term's stored value must equal the average of the two
+    STORED week-specific derived-residual params (not a fresh
+    re-derivation from flow inputs — that's what the regression-pin tests
+    above already check independently). Catches eia_adjustment_term
+    drifting out of sync with its own documented derivation."""
+    avg = (params["eia_adjustment_derived_jul10_mbd"] + params["eia_adjustment_derived_jul17_mbd"]) / 2.0
+    assert params["eia_adjustment_term"] == pytest.approx(avg, abs=1e-3)
 
 
 # --- Daily ledger: no negative stocks, ledger conservation ---

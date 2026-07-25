@@ -10,19 +10,35 @@ others held at branch-d central) plus one joint worst-case and one joint
 best-case corner run that combines all four adverse/favorable ends at once.
 
 DIMENSIONS SWEPT (each across its own params.yaml band, no invented values):
-  (a) tau_fast [45, 120] days — production-restart time constant. Per
-      tau_fast's own documented provenance (params.yaml rationale: "the two
-      params [tau_fast, recovery_onset_day] are a CORRELATED pair:
-      shortening tau_fast (faster restart) requires lengthening
-      recovery_onset_day... to maintain the [same total restoration-time]
-      target"), `recovery_onset_day` is CO-VARIED here, not held fixed — see
-      `_tau_fast_overrides`. This makes the swept relationship NOT
-      necessarily monotonic in tau_fast alone (a faster time constant paired
-      with a correspondingly later start can net out worse than the central
-      pairing) — a genuine, documented-correlation-driven finding, not a
-      bug. (Contrast with `tests/test_escape_sensitivity.py`'s monotonicity
-      regression guard, which deliberately holds onset FIXED to check the
-      underlying escape mechanism's own direction in isolation.)
+  (a) tau_fast [45, 120] days — production-restart time constant.
+      **CORRECTED 2026-07-24:** `recovery_onset_day` is now HELD at branch
+      d's own STRUCTURAL definition (`deescalation_trigger_day_crisis2 +
+      demining_days` — `src.model.apply_scenario_branch`'s branch-d
+      coupling), i.e. tau_fast is swept alone, the same treatment as the
+      other three dimensions. The PRIOR treatment (still in this file's git
+      history, and preserved below as `tau_fast_eia_anchor_variant_sweep`)
+      co-varied `recovery_onset_day` per params.yaml's documented tau_fast/
+      onset correlation — but that correlation was jointly identified from
+      the v1.0 benign-scenario EIA STEO restoration anchor ("full
+      restoration ~1Q27"), which is a MOU-holds, pre-re-escalation forecast
+      that is VOID under crisis-2.0 (specs/06 §4 cut list: EIA STEO paths
+      assumed MOU held, void since 2026-07-08). Re-deriving a fresh onset
+      from a void anchor via the old correlation formula silently smuggled
+      a dead forecast back into the branch-d sweep. Branch d does not need
+      that anchor at all: it already DEFINES `recovery_onset_day`
+      structurally (demining-gated, specs/06 §2 Correction 2's coupling
+      rationale) — so under branch d, tau_fast is the genuinely FREE shape
+      parameter, and holding onset fixed while sweeping it is the correct
+      one-at-a-time treatment, not a simplification. This also makes the
+      dimension properly monotonic in tau_fast (faster restart -> earlier
+      escape, holding everything else fixed) — the non-monotonic "bowl"
+      reported by the prior treatment was an artifact of re-importing the
+      void EIA anchor, not a real feature of branch d's mechanism.
+
+      The old co-varied treatment is RETAINED, clearly labeled, as
+      `tau_fast_eia_anchor_variant_sweep` — an EIA-anchor-preserving,
+      HISTORICAL-COMPARISON-ONLY variant (its own anchor is void; it is not
+      part of the headline band and must not be cited as a live estimate).
   (b) alpha [0.3, 0.7] — China demand/reserve split (PROVISIONAL, disclosed
       tension, specs/06 §7). Direction is NOT assumed a priori: alpha sets
       china_reserve_draw_rate = (1-alpha)*china_import_drop, a SUPPLY-side
@@ -93,13 +109,16 @@ class DrawResult:
     cumulative_rationing_mbbl: float | None
 
 
-def _tau_fast_overrides(params: dict, branch_params: dict, value: float) -> dict:
-    """tau_fast/recovery_onset_day co-variation per the documented
-    correlation (params.yaml tau_fast rationale): hold the total
-    restoration-time target (onset + 3*tau, ~95% recovery horizon) fixed at
-    its branch-d central value, floor-clipped at demining_days (production
-    cannot restart before the corridor is demined — the branch-d coupling
-    invariant itself, specs/06 §2 Correction 2)."""
+def _tau_fast_eia_anchor_variant_overrides(params: dict, branch_params: dict, value: float) -> dict:
+    """HISTORICAL-COMPARISON-ONLY (2026-07-24 correction — see module
+    docstring): tau_fast/recovery_onset_day co-variation per the OLD
+    documented correlation (params.yaml tau_fast rationale), which holds the
+    total restoration-time target (onset + 3*tau, ~95% recovery horizon)
+    fixed at its branch-d central value, floor-clipped at demining_days.
+    That target was itself derived from the v1.0 benign EIA STEO
+    restoration anchor ("full restoration ~1Q27"), VOID post-re-escalation
+    — this function exists ONLY for `tau_fast_eia_anchor_variant_sweep`'s
+    historical-comparison table, never for the headline band."""
     onset_central = branch_params["recovery_onset_day"]
     tau_central = params["tau_fast"]
     target_day = onset_central + 3.0 * tau_central
@@ -109,7 +128,11 @@ def _tau_fast_overrides(params: dict, branch_params: dict, value: float) -> dict
 
 
 DIMENSION_OVERRIDE_FNS: dict[str, Callable[[dict, dict, float], dict]] = {
-    "tau_fast": _tau_fast_overrides,
+    # tau_fast (CORRECTED 2026-07-24): recovery_onset_day is NOT touched here
+    # — branch_params already carries its structural definition
+    # (deescalation_trigger_day_crisis2 + demining_days, set by
+    # apply_scenario_branch), so leaving it alone IS holding it fixed.
+    "tau_fast": lambda params, branch_params, value: {"tau_fast": value},
     "alpha": lambda params, branch_params, value: {"alpha": value},
     "perm_loss": lambda params, branch_params, value: {"perm_loss": value},
     "lag_arrival": lambda params, branch_params, value: {"lag_arrival": value},
@@ -154,6 +177,33 @@ def one_at_a_time_sweep() -> list[DrawResult]:
             results.append(
                 run_draw(branch_params, overrides, T_cal, dt, dimension=dim, label=label, value=value)
             )
+    return results
+
+
+TAU_FAST_EIA_ANCHOR_VARIANT_DIMENSION = "tau_fast_eia_anchor_variant"
+
+
+def tau_fast_eia_anchor_variant_sweep() -> list[DrawResult]:
+    """HISTORICAL-COMPARISON-ONLY (see module docstring / the 2026-07-24
+    correction note): the PRIOR tau_fast treatment, co-varying
+    recovery_onset_day per the v1.0 benign EIA STEO restoration anchor —
+    that anchor is VOID under crisis-2.0 re-escalation. Not part of
+    `one_at_a_time_sweep`'s headline dimensions and NOT included in
+    escape_date_band_*/cumulative_rationing_band_* — kept only so the
+    correction is visibly auditable against the number it replaced."""
+    raw, params, T_cal, dt = _prepared_params()
+    branch_params = apply_scenario_branch(params, "full_de_escalation")
+    lo, hi = _band(raw, "tau_fast")
+    central = params["tau_fast"]
+    results: list[DrawResult] = []
+    for label, value in (("lo", lo), ("central", central), ("hi", hi)):
+        overrides = _tau_fast_eia_anchor_variant_overrides(params, branch_params, value)
+        results.append(
+            run_draw(
+                branch_params, overrides, T_cal, dt,
+                dimension=TAU_FAST_EIA_ANCHOR_VARIANT_DIMENSION, label=label, value=value,
+            )
+        )
     return results
 
 
@@ -210,12 +260,13 @@ def _fmt(v) -> str:
 
 
 def _print_table(results: list[DrawResult]) -> None:
-    header = f"{'dim':<14}{'label':<10}{'value':>10}{'esc_day':>9}{'esc_date':>12}{'surplus_date':>14}{'rationing(Mbbl)':>17}"
+    dim_width = max(28, max((len(r.dimension) for r in results), default=0) + 2)
+    header = f"{'dim':<{dim_width}}{'label':<10}{'value':>10}{'esc_day':>9}{'esc_date':>12}{'surplus_date':>14}{'rationing(Mbbl)':>17}"
     print(header)
     print("-" * len(header))
     for r in results:
         print(
-            f"{r.dimension:<14}{r.label:<10}{r.value:>10.3f}{_fmt(r.escape_day):>9}"
+            f"{r.dimension:<{dim_width}}{r.label:<10}{r.value:>10.3f}{_fmt(r.escape_day):>9}"
             f"{_fmt(r.escape_date):>12}{_fmt(r.surplus_date):>14}{_fmt(r.cumulative_rationing_mbbl):>17}"
         )
 
@@ -234,6 +285,13 @@ def main() -> None:
     print()
     print(f"One-at-a-time escape_day range (finite draws only): [{min(finite)}, {max(finite)}]")
     print(f"One-at-a-time cumulative_rationing_mbbl range (finite draws only): [{min(finite_cum):.1f}, {max(finite_cum):.1f}]")
+
+    print()
+    print("-" * 110)
+    print("tau_fast EIA-anchor-preserving variant — HISTORICAL COMPARISON ONLY, anchor VOID.")
+    print("NOT part of the headline band (escape_date_band_*/cumulative_rationing_band_*).")
+    print("-" * 110)
+    _print_table(tau_fast_eia_anchor_variant_sweep())
 
     worst, best, chosen = joint_corner_runs()
     print()

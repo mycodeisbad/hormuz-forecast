@@ -867,11 +867,11 @@ perm_loss:
   band: [0, 5.0]
   source: "ME cut >11 mb/d May (EIA); facility damage assessments"
   as_of: null
-  rationale: "Irrecoverable Gulf production loss floor; P_gulf capped at P_gulf_prewar − perm_loss."
+  rationale: "Irrecoverable Gulf production loss floor; P_gulf capped at P_gulf_prewar − perm_loss. FLAGGED 2026-07-24 (M0b-2 sensitivity follow-up, validation/escape_sensitivity.py): at this band's own ceiling (5.0), the full_de_escalation scenario branch's escape date is not merely delayed but PREVENTED ENTIRELY within the model horizon (T_cal=365) — the recovery ceiling P_gulf_prewar-perm_loss drops too low for supply to ever catch demand, at any combination of the sweep's other dimensions (confirmed: the joint worst-case corner, perm_loss=5 + the other three dimensions' adverse ends, also never escapes). This makes perm_loss the escape finding's dominant STRUCTURAL risk, distinct in kind from the sweep's other three dimensions (tau_fast/lag_arrival are recovery-TIMING judgments; alpha is a slow-moving decomposition tension) — perm_loss tracks real-time infrastructure-damage assessments (facility strikes, storage/export-terminal destruction) and should be RE-SOURCED ON MAJOR STRIKE EVENTS (a materially damaging strike on Gulf production/export infrastructure), not on the periodic cadence the other three dimensions' params use. See specs/06 §7 findings-in-waiting for the full writeup."
   confidence: low
   observability: estimated
   market_priced: hidden
-  observability_note: "Explicitly named in the task brief as the canonical estimated example: 'perm_loss split.'"
+  observability_note: "Explicitly named in the task brief as the canonical estimated example: 'perm_loss split.' Also the escape-finding sensitivity sweep's live, event-driven parameter (see rationale) — its observability window is a real strike event, not a periodic data release."
 
 deescalation_trigger_day_crisis2:
   value: 0.0
@@ -897,23 +897,33 @@ recovery_onset_day:
   market_priced: hidden
   observability_note: "Inherits v1.0's own observability characterization (a recovery-timing judgment, not directly published). The sentinel value itself is a modeling-convention consequence (no recovery assumed), not a new external observation."
 
-# --- ESCAPE-FINDING SENSITIVITY BANDS (M0b-2 follow-up, 2026-07-24) ---
+# --- ESCAPE-FINDING SENSITIVITY BANDS (M0b-2 follow-up, 2026-07-24; tau_fast dimension
+# CORRECTED 2026-07-24 same day — see below) ---
 # Derived from validation/escape_sensitivity.py (a run of that module, transcribed here —
 # downstream text should cite these params, not re-run the script or quote console output
 # from memory). Central = full_de_escalation's central-cell result (validation/escape_sweep.py).
-# Band = [min, max] across the FOUR one-at-a-time sweeps (tau_fast+recovery_onset_day
-# co-varied per their documented correlation; alpha; perm_loss; lag_arrival, each swept
-# across its own params.yaml band, others held at branch-d central) — NOT the joint corner
-# runs, one of which (perm_loss=5 combined with the other three adverse ends) does not
-# escape within T_cal=365 at all and so cannot be encoded in a numeric band; see this
-# param's rationale and specs/06 §7 for that qualitative caveat.
+# Band = [min, max] across the FOUR one-at-a-time sweeps (tau_fast; alpha; perm_loss;
+# lag_arrival, each swept across its own params.yaml band, others held at branch-d
+# central) — NOT the joint corner runs, one of which (perm_loss=5 combined with the other
+# three adverse ends) does not escape within T_cal=365 at all and so cannot be encoded in
+# a numeric band; see this param's rationale and specs/06 §7 for that qualitative caveat.
+# CORRECTION (2026-07-24, same day as the original band): the tau_fast dimension originally
+# co-varied recovery_onset_day per its documented v1.0 benign-scenario correlation with the
+# EIA STEO restoration anchor — that anchor is VOID post-re-escalation (specs/06 §4 cut
+# list). Branch d already DEFINES recovery_onset_day structurally (deescalation_trigger_
+# day_crisis2 + demining_days); tau_fast is swept alone, onset held at that structural
+# value, matching the other three dimensions' treatment. The corrected sweep is also
+# properly monotonic in tau_fast (the prior co-varied sweep was not — an artifact of the
+# void anchor, not a real feature of branch d). The superseded co-varied variant is
+# preserved, clearly labeled, as validation/escape_sensitivity.py:tau_fast_eia_anchor_
+# variant_sweep — historical comparison only, never a live estimate.
 escape_date_band_central_day:
   value: 259.0
   unit: days
-  band: [233.0, 330.0]
-  source: "validation/escape_sensitivity.py, run 2026-07-24, full_de_escalation branch, central grid cell (T_ceiling, BP_now at their own params.yaml central values)."
+  band: [208.0, 330.0]
+  source: "validation/escape_sensitivity.py, run 2026-07-24 (tau_fast dimension corrected same day — see block header above), full_de_escalation branch, central grid cell (T_ceiling, BP_now at their own params.yaml central values)."
   as_of: 2026-07-24
-  rationale: "Model day on which G_resid(t) first falls to/below R_available(t) (src/model.py StepState.G <= .R_available) for the full_de_escalation scenario branch — day 259 = 2027-03-25 under the crisis-2.0 calendar convention (day 0 = 2026-07-09). Band [233, 330] spans the one-at-a-time sensitivity sweep across four dimensions: tau_fast [45,120]d (recovery_onset_day co-varied per its documented correlation with tau_fast), alpha [0.3,0.7] (PROVISIONAL, disclosed China-decomposition tension — see alpha's own params.yaml entry), perm_loss [0,5] mb/d, lag_arrival [30,75]d. Low end (233) driven by alpha=0.7 (high alpha leaves a SMALLER permanent post-exhaustion hidden-supply hole — direction confirmed by direct computation, not assumed); high end (330) driven by tau_fast=120 (slow recovery, onset floor-clipped at demining_days). perm_loss=5 (its own band ceiling) does NOT escape within T_cal=365 at all — excluded from this numeric band, recorded as a qualitative caveat in specs/06 §7's findings-in-waiting entry and in escape_date_band_central_day's own confidence rating below."
+  rationale: "Model day on which G_resid(t) first falls to/below R_available(t) (src/model.py StepState.G <= .R_available) for the full_de_escalation scenario branch — day 259 = 2027-03-25 under the crisis-2.0 calendar convention (day 0 = 2026-07-09). Band [208, 330] spans the one-at-a-time sensitivity sweep across four dimensions: tau_fast [45,120]d (recovery_onset_day HELD at branch d's structural definition — CORRECTED, see block header), alpha [0.3,0.7] (PROVISIONAL, disclosed China-decomposition tension — see alpha's own params.yaml entry), perm_loss [0,5] mb/d, lag_arrival [30,75]d. Low end (208, 2027-02-02) driven by tau_fast=45 (fast restart, onset now held fixed rather than pushed later); high end (330, 2027-06-04) driven by tau_fast=120 (slow recovery, onset held at the same structural value). perm_loss=5 (its own band ceiling) does NOT escape within T_cal=365 at all — excluded from this numeric band, recorded as a qualitative caveat in specs/06 §7's findings-in-waiting entry (also flagged there as the live, war-development-driven tail-risk parameter)."
   confidence: low
   observability: estimated
   market_priced: ignored
@@ -922,10 +932,10 @@ escape_date_band_central_day:
 cumulative_rationing_band_central_mbbl:
   value: 960.6
   unit: Mbbl
-  band: [803.7, 1662.2]
-  source: "validation/escape_sensitivity.py, run 2026-07-24 — companion metric to escape_date_band_central_day, same sweep and same central grid cell."
+  band: [741.7, 1262.5]
+  source: "validation/escape_sensitivity.py, run 2026-07-24 (tau_fast dimension corrected same day) — companion metric to escape_date_band_central_day, same sweep and same central grid cell."
   as_of: 2026-07-24
-  rationale: "Integral of physical_rationing(t) from day 0 to the escape day (the cost, in Mbbl, of the lag between the full_de_escalation trigger and relief) — 960.6 Mbbl at the central cell. Band [803.7, 1662.2] spans the SAME one-at-a-time sweep as escape_date_band_central_day (same four dimensions, same draws) — note the two bands' extremes do NOT come from the same draws: the low end here (803.7) is alpha=0.7 (also escape_date_band's low end), but the high end here (1662.2) is tau_fast=45/recovery_onset_day=135 (the correlated-pair edge that produces the LONGEST cumulative rationing despite NOT being the latest escape day — a shorter-tau/later-onset combination front-loads a long high-rationing period before its comparatively earlier relief). Excludes the joint worst-case corner (perm_loss=5 combined with the other three adverse ends), which does not escape within T_cal and therefore has no defined cumulative-to-escape value."
+  rationale: "Integral of physical_rationing(t) from day 0 to the escape day (the cost, in Mbbl, of the lag between the full_de_escalation trigger and relief) — 960.6 Mbbl at the central cell. Band [741.7, 1262.5] spans the SAME corrected one-at-a-time sweep as escape_date_band_central_day (same four dimensions, same draws): low end (741.7) is tau_fast=45 (fast restart, held-fixed onset — now the SAME draw as escape_date_band's own low end, unlike the pre-correction band where the two extremes came from different draws); high end (1262.5) is lag_arrival=75. Excludes the joint worst-case corner (perm_loss=5 combined with the other three adverse ends), which does not escape within T_cal and therefore has no defined cumulative-to-escape value."
   confidence: low
   observability: estimated
   market_priced: ignored

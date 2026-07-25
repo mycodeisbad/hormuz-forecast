@@ -8,9 +8,11 @@ import pytest
 from src.model import apply_scenario_branch
 from validation.escape_sensitivity import (
     DIMENSIONS,
+    TAU_FAST_EIA_ANCHOR_VARIANT_DIMENSION,
     joint_corner_runs,
     one_at_a_time_sweep,
     run_draw,
+    tau_fast_eia_anchor_variant_sweep,
 )
 from validation.escape_sweep import _band, _prepared_params, find_escape_day
 
@@ -43,16 +45,40 @@ def test_sweep_covers_all_four_dimensions() -> None:
 
 # --- Monotonicity regression guards ---
 #
-# These deliberately do NOT use the reported one-at-a-time tau_fast sweep
-# (which co-varies recovery_onset_day per the documented correlation and is
-# genuinely non-monotonic by construction — see the module docstring). They
-# check the underlying escape MECHANISM's own direction in isolation:
-# holding everything else fixed, a faster restart (smaller tau_fast) or a
-# smaller permanently-lost-capacity ceiling (smaller perm_loss) must never
-# make escape come LATER.
+# tau_fast (CORRECTED 2026-07-24): recovery_onset_day is now held at branch
+# d's structural definition for the HEADLINE sweep itself (not just this
+# isolated check) — see the module docstring's correction note. The headline
+# one_at_a_time_sweep's own tau_fast dimension is therefore expected to be
+# monotonic, checked directly below via one_at_a_time_sweep's own output
+# (not a separately-constructed draw), so this test also guards against a
+# future regression back to co-varying onset. perm_loss's monotonicity check
+# still constructs its own draws in isolation (that dimension was never
+# co-varied with anything).
+
+
+def test_headline_tau_fast_dimension_is_monotonic() -> None:
+    """The reported (headline) tau_fast dimension — onset held at branch d's
+    structural value, per the 2026-07-24 correction — must be monotonic:
+    faster restart (smaller tau_fast) must never make escape come LATER."""
+    results = one_at_a_time_sweep()
+    tau_results = sorted(
+        (r for r in results if r.dimension == "tau_fast"), key=lambda r: r.value
+    )
+    assert len(tau_results) == 3
+    escape_days = [r.escape_day for r in tau_results]
+    assert all(d is not None for d in escape_days)
+    assert escape_days == sorted(escape_days), (
+        f"headline tau_fast dimension must be monotonic post-correction: "
+        f"{[(r.value, r.escape_day) for r in tau_results]}"
+    )
 
 
 def test_escape_day_monotone_in_tau_fast_holding_onset_fixed() -> None:
+    """Direct isolation check (constructs its own draws rather than reusing
+    one_at_a_time_sweep) — the underlying escape mechanism's own direction:
+    holding recovery_onset_day fixed, a faster restart must never make
+    escape come later. Redundant with the headline check above by design
+    (belt-and-suspenders on the same corrected behavior)."""
     raw, params, T_cal, dt = _prepared_params()
     branch_params = apply_scenario_branch(params, "full_de_escalation")
     lo, hi = _band(raw, "tau_fast")
@@ -71,6 +97,33 @@ def test_escape_day_monotone_in_tau_fast_holding_onset_fixed() -> None:
         f"escape day must be non-decreasing as tau_fast (recovery slowness) increases "
         f"when recovery_onset_day is held fixed: {list(zip(tau_values, escape_days))}"
     )
+
+
+# --- tau_fast EIA-anchor-preserving variant: historical comparison only ---
+
+
+def test_eia_anchor_variant_is_excluded_from_headline_dimensions() -> None:
+    assert TAU_FAST_EIA_ANCHOR_VARIANT_DIMENSION not in DIMENSIONS
+
+
+def test_eia_anchor_variant_sweep_deterministic_and_labeled() -> None:
+    r1 = tau_fast_eia_anchor_variant_sweep()
+    r2 = tau_fast_eia_anchor_variant_sweep()
+    key = lambda r: (r.dimension, r.label, r.value, r.escape_day, r.cumulative_rationing_mbbl)
+    assert [key(r) for r in r1] == [key(r) for r in r2]
+    assert all(r.dimension == TAU_FAST_EIA_ANCHOR_VARIANT_DIMENSION for r in r1)
+    assert {r.label for r in r1} == {"lo", "central", "hi"}
+
+
+def test_eia_anchor_variant_matches_central_at_central_value() -> None:
+    """The co-varied variant and the corrected headline dimension must agree
+    exactly at the CENTRAL draw — recovery_onset_day's co-varied formula is
+    a no-op there by construction (target_day - 3*tau_central == onset_central)."""
+    variant_results = tau_fast_eia_anchor_variant_sweep()
+    headline_results = [r for r in one_at_a_time_sweep() if r.dimension == "tau_fast"]
+    variant_central = next(r for r in variant_results if r.label == "central")
+    headline_central = next(r for r in headline_results if r.label == "central")
+    assert variant_central.escape_day == headline_central.escape_day
 
 
 def test_escape_day_monotone_in_perm_loss_where_escape_occurs() -> None:

@@ -37,6 +37,8 @@ EXEMPT_PARAMS: dict[str, str] = {
     "P_gulf_init": "Snapshot-echo day-0 anchor (crisis2_init_state.json), not independently re-sourced.",
     "T_init_mbd": "Snapshot-echo day-0 anchor (crisis2_init_state.json), not independently re-sourced.",
     "BP_init": "Continuity-test-only value, explicitly never a forward-looking mechanism input per its own rationale.",
+    "delta_D_price_init": "Snapshot-echo day-0 lagged-demand-destruction state (crisis2_init_state.json), same fresh-buffer-trap-family status as B_init/P_gulf_init/T_init_mbd/BP_init — not independently re-sourceable (its own disclosed gap is a re-derivation under the isoelastic form, not an external watch trigger).",
+    "cpc_disruption_p_und_reduction_mbd": "Already covered by the existing P_und watch condition (same trigger, docs/event_ledger.yaml EV-2026-07-23-02) — this param IS the modeled magnitude of that watched event; a separate watch condition on it would duplicate P_und's.",
     "cape_remaining": "In-flight exhausting ledger initialized once from the sourced 2026-06-17 Kpler snapshot per the no-new-loadings rule (specs/06 D1) — not subject to ongoing re-sourcing by design.",
     "recovery_onset_day": "Sentinel modeling convention (>>T_cal, 'no recovery' baseline); scenario branches override it explicitly via a named branch, not via re-sourcing a watch condition.",
     "escape_date_band_central_day": "Model-derived sensitivity-sweep transcription (validation/escape_sensitivity.py), not an independently sourced external fact.",

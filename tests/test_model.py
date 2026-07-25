@@ -13,6 +13,7 @@ from src.model import (
     _load_raw_params,
     _resolve_placeholders,
     apply_scenario_branch,
+    flat_price_series,
     hidden_supply_taper,
     load_config,
     load_params,
@@ -64,23 +65,28 @@ def test_baseline_balance_identity_holds(params: dict[str, float]) -> None:
     )
 
 
-def test_delta_d_price_zero_at_t0_under_sanguine_mode(params: dict[str, float], config: dict) -> None:
-    """At P_mkt(0)=P0 (deterministic P0-flat price path, tests/conftest.py:sanguine_series
-    — the demoted former 'sanguine' mode), delta_D_price(0) must be 0, so
-    D(0)=effective_D_base exactly — the gap at t=0 is the disruption itself,
-    not a price-driven residual.  effective_D_base = D_base −
-    unmodeled_demand_rationing (the government-mandate channel applied before
-    the loop; not a price effect, so it is present even at P_mkt=P0)."""
+def test_delta_d_price_carries_forward_from_init_under_sanguine_mode(params: dict[str, float], config: dict) -> None:
+    """UPDATED (M2b, specs/06 §2 Module 2 part B, delta_D_price continuity fix):
+    at P_mkt(0)=P0 (deterministic P0-flat price path,
+    tests/conftest.py:sanguine_series — the demoted former 'sanguine' mode),
+    the isoelastic target is 0 (no destruction at P0) — but delta_D_price(0)
+    is NO LONGER 0 outright: the crisis-2.0 init epoch carries
+    delta_D_price_init (0.3553 mb/d, 133 days of accumulated destruction)
+    forward, and StepState records END-OF-DAY state (same convention as
+    B/B_init — step0.B != B_init either, see test_crisis2_init.py), so
+    step0.delta_D_price is delta_D_price_init advanced ONE lag_demand step
+    toward the day-0 target (0, at P_mkt=P0) — decaying, not reset to 0."""
     T_cal = int(config["T_cal"])
     result = run_simulation(
         params, T_cal=T_cal, dt=float(config["dt"]),
         p_mkt_mode="exogenous", exogenous_p_mkt=sanguine_series(params["P0"], T_cal),
     )
     s0 = result.steps[0]
-    effective_D_base = params["D_base"] - params.get("unmodeled_demand_rationing", 0.0)
     assert s0.P_mkt == pytest.approx(params["P0"])
-    assert s0.delta_D_price == pytest.approx(0.0)
-    assert s0.D == pytest.approx(effective_D_base)
+    expected_after_one_lag_step = params["delta_D_price_init"] + (0.0 - params["delta_D_price_init"]) / params["lag_demand"]
+    assert s0.delta_D_price == pytest.approx(expected_after_one_lag_step)
+    assert s0.delta_D_price != pytest.approx(0.0)
+    assert s0.delta_D_price < params["delta_D_price_init"]  # decaying toward the P0 target
 
 
 def test_fundamentals_mode_yields_zero_rationing_by_construction(
@@ -779,3 +785,70 @@ def test_live_config_price_star_form_is_isoelastic() -> None:
     not the linear form retained for benign reproduction only."""
     config = load_config(CONFIG_PATH)
     assert config.get("price_star_form", "isoelastic") == "isoelastic"
+
+
+# --- M2b: delta_D_price continuity (fresh-buffer-trap family, specs/06 §2 Module 2) ---
+
+
+def test_delta_d_price_continuity_at_day_zero(params: dict[str, float], config: dict) -> None:
+    """The crisis-2.0 init epoch carries 133 days of accumulated price-elastic
+    demand destruction (delta_D_price_init, params.yaml, sourced from
+    predictions/crisis2_init_state.json) — day 0 must evolve FROM there, not
+    from a discontinuous 0.0 (same fresh-buffer-trap family as
+    B_init/B_taper_ref). StepState records END-OF-DAY state (same convention
+    as B: step0.B != B_init either — test_crisis2_init.py), so step0's exact
+    value is delta_D_price_init advanced one lag_demand step, not the raw
+    param itself; the key continuity property is that it is CLOSE to the
+    init value and nowhere near 0."""
+    result = run_simulation(
+        params, T_cal=int(config["T_cal"]), dt=float(config["dt"]),
+        p_mkt_mode="exogenous", exogenous_p_mkt=sanguine_series(params["P0"], int(config["T_cal"])),
+    )
+    s0 = result.steps[0]
+    assert s0.delta_D_price != pytest.approx(0.0)
+    assert s0.delta_D_price == pytest.approx(params["delta_D_price_init"], rel=0.05)
+
+
+def test_delta_d_price_initially_decays_toward_lower_isoelastic_target(params: dict[str, float]) -> None:
+    """At the live futures-implied day-0 price (~$84.95), the isoelastic
+    demand-destruction target (~0.25 mb/d) sits BELOW the carried-forward
+    init state (0.3553 mb/d) — the series must initially DECAY toward that
+    lower target, not jump or rise, under the linear-approach lag."""
+    from src.price import price_elastic_demand_target
+
+    effective_D_base = params["D_base"] - params.get("unmodeled_demand_rationing", 0.0)
+    day0_p_mkt = 84.95
+    target = price_elastic_demand_target(
+        day0_p_mkt, params["P0"], effective_D_base, params["eps_h"], form="isoelastic"
+    )
+    assert target < params["delta_D_price_init"], (
+        f"expected day-0 isoelastic target ({target:.4f}) below the carried init state "
+        f"({params['delta_D_price_init']:.4f}) so the series decays initially"
+    )
+
+    T_cal = 10
+    series = flat_price_series(day0_p_mkt, T_cal)
+    result = run_simulation(
+        params, T_cal=T_cal, dt=1.0,
+        p_mkt_mode="exogenous", exogenous_p_mkt=series,
+    )
+    values = [s.delta_D_price for s in result.steps]
+    expected_day0 = params["delta_D_price_init"] + (target - params["delta_D_price_init"]) / params["lag_demand"]
+    assert values[0] == pytest.approx(expected_day0)
+    assert values[0] < params["delta_D_price_init"], "already decaying by the end of day 0"
+    assert all(b <= a + 1e-12 for a, b in zip(values, values[1:])), "delta_D_price must decay monotonically toward the lower target over this short horizon"
+
+
+# --- M2b: quantity-space headline decomposition (specs/06 §2 Module 2 part B) ---
+
+
+def test_unavoidable_rationing_decomposition_sums_to_gap(params: dict[str, float], config: dict) -> None:
+    """unavoidable_rationing(t) = gap(t) - R_available(t) - delta_D_price(t) must be
+    an EXACT algebraic identity (no clipping): R_available + delta_D_price +
+    unavoidable_rationing == G_raw, on every day."""
+    result = run_simulation(
+        params, T_cal=int(config["T_cal"]), dt=float(config["dt"]),
+        p_mkt_mode="exogenous", exogenous_p_mkt=sanguine_series(params["P0"], int(config["T_cal"])),
+    )
+    for s in result.steps:
+        assert s.R_available + s.delta_D_price + s.unavoidable_rationing == pytest.approx(s.G_raw, abs=1e-9)

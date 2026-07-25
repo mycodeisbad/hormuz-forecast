@@ -148,6 +148,30 @@ def apply_buffer_scope(params: dict[str, float], buffer_scope: str) -> dict[str,
     return scoped
 
 
+def flat_price_series(level: float, T_cal: int) -> dict[int, float]:
+    """A P_mkt(t) = level series for t in [0, T_cal] — used to run a scenario
+    P_mkt path (M2b build, specs/06 §2 Module 2) via the surviving 'exogenous'
+    mode. `level` is always a SCENARIO INPUT, never a forecast (specs/06 §1b,
+    §6 'No P_mkt forecasts anywhere')."""
+    return {t: level for t in range(int(T_cal) + 1)}
+
+
+def apply_cpc_disruption_overlay(params: dict[str, float]) -> dict[str, float]:
+    """PROVISIONAL scenario overlay (M2b build, specs/06 §2, docs/event_ledger.yaml
+    EV-2026-07-23-02): reduces P_und by cpc_disruption_p_und_reduction_mbd to
+    model a CPC/Kazakhstan Black Sea disruption, WITHOUT touching P_und's own
+    baseline value — returns a NEW dict; `params` is never mutated. Composes
+    with any of the four scenario branches (apply on top of
+    apply_scenario_branch's output). The event-ledger WATCH condition on
+    P_und stays open — this overlay exists so the scenario can be modeled
+    explicitly and reversibly without pre-empting that confirmation by
+    editing the baseline param.
+    """
+    scoped = dict(params)
+    scoped["P_und"] = params["P_und"] - params["cpc_disruption_p_und_reduction_mbd"]
+    return scoped
+
+
 # Scenario branches (M0b, 2026-07-24, specs/06 §2 Module 0 Correction 2/3,
 # §8 build order step 4). Param overlays only — no code forks in src/recovery.py.
 # Each branch reuses TWO existing knobs recovery.py already reads:
@@ -472,7 +496,14 @@ def run_simulation(
     B_0 = params.get("B_taper_ref", params["B_0"])
     BL_stock = params["BL_stock_0"]
     B_floor_eff = effective_floor(params["B_floor_physical"], params["political_reserve"])
-    delta_D_price = 0.0
+    # Same fresh-buffer-trap family as B_init/B_taper_ref (specs/06 §2 Module 0,
+    # M2b build 2026-07-25): the crisis-2.0 init epoch carries 133 days of
+    # accumulated price-elastic demand destruction (delta_D_price_init,
+    # params.yaml) — starting the lagged state at 0.0 unconditionally would
+    # silently discard it and re-introduce the same day-0 discontinuity the
+    # B_init split fixed. Falls back to 0.0 for any params dict that doesn't
+    # carry it (benign/legacy runs).
+    delta_D_price = params.get("delta_D_price_init", 0.0)
     P_mkt_prev = params["P0"]
     converge_lag = params.get("P_mkt_converge_lag", 0.0)
     lag_arrival = params.get("lag_arrival", 0.0)
@@ -607,6 +638,16 @@ def run_simulation(
         avoided = rationing_avoided(P_mkt, P_star)
         days_of_cover = B_new / D if D > 0 else float("inf")
 
+        # Quantity-space headline (specs/06 §2 Module 2, M2b build 2026-07-25):
+        # unavoidable_rationing = gap(t) - R_available(t) - delta_D_price(t)
+        #   = G_raw - R_available - delta_D_price = G_resid - R_available.
+        # An EXACT identity (no clipping) so R_available + delta_D_price +
+        # unavoidable_rationing == G_raw always — equals physical_rationing
+        # exactly on any day the rate-limited regime binds (G_resid > R_available);
+        # negative once/if a branch escapes (R_available+delta_D_price alone
+        # over-cover the gap).
+        unavoidable = G_raw - R_available - delta_D_price
+
         result.steps.append(
             StepState(
                 t=day,
@@ -634,6 +675,8 @@ def run_simulation(
                 cape_remaining=cape_remaining_state,
                 p_star_tag=star_tag,
                 gap_price_clearable=gap_clearable,
+                f_implied=f_implied,
+                unavoidable_rationing=unavoidable,
             )
         )
 
@@ -675,6 +718,32 @@ def plot_buffer_trajectory(result: SimulationResult, output_path: Path, *, title
     output_path.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(output_path, dpi=180)
     plt.close(fig)
+
+
+def _format_p_star_for_humans(step: StepState, params: dict[str, float]) -> str:
+    """Human-output formatting rule (M2b build, 2026-07-25, specs/06 §2 Module
+    2 / CLAUDE.md prohibited citations): a raw ordinal-only P_star number
+    must never reach a printed report — only 'ordinal (exceeds
+    historical-experience range)' plus which guard condition bound. The
+    numeric P_star value stays available in StepState/data structures
+    (tagged with p_star_tag) for any downstream analysis that needs it with
+    its caveat attached; this function governs HUMAN-FACING text only.
+    """
+    if step.p_star_tag != "ordinal":
+        return f"${step.P_star:.2f} [cardinal]"
+    reasons = []
+    if step.f_implied > params["max_historical_demand_destruction_frac"]:
+        reasons.append(
+            f"condition (i): implied demand-destruction frac {step.f_implied:.4f} "
+            f"> {params['max_historical_demand_destruction_frac']:.2f}"
+        )
+    if step.P_star > params["p_star_historical_max_real"]:
+        reasons.append(
+            f"condition (ii): P_star exceeds the ${params['p_star_historical_max_real']:.0f} "
+            "2026-real historical price ceiling"
+        )
+    reason_text = "; ".join(reasons) if reasons else "dual guard fired"
+    return f"ordinal (exceeds historical-experience range) [{reason_text}]"
 
 
 def _format_outcome(result: SimulationResult) -> str:
@@ -808,7 +877,7 @@ def main() -> None:
     print("Rationing-race model run complete")
     print(f"  T_cal={T_cal} dt={dt} scenario={config.get('scenario')} p_mkt_mode={p_mkt_mode}")
     print(f"  Baseline identity OK: P_und+P_gulf_prewar={identity:.2f} == D_base={params['D_base']:.2f}")
-    print(f"  t=0: G(0)={s0.G:.3f}  P_star(0)={s0.P_star:.2f} [{s0.p_star_tag}]  P_mkt(0)={s0.P_mkt:.2f}  delta_D_price(0)={s0.delta_D_price:.4f}")
+    print(f"  t=0: G(0)={s0.G:.3f}  P_star(0)={_format_p_star_for_humans(s0, params)}  P_mkt(0)={s0.P_mkt:.2f}  delta_D_price(0)={s0.delta_D_price:.4f}")
     print(f"  Block B (real curves):       {_format_outcome(result)}")
     print(f"  All-reserves upper bound:    {_format_outcome(result_all_reserves)}")
     trough_no_offset = min(result.steps, key=lambda s: s.B)
@@ -929,15 +998,27 @@ def main() -> None:
     q3_ordinal_n = sum(1 for s in Q3_steps if s.p_star_tag == "ordinal")
     print()
     print("Futures-implied timing mispricing (Q3 = days 126-217):")
-    if q3_ordinal_n:
-        print(
-            f"  Q3 P_star: ordinal on {q3_ordinal_n}/{len(Q3_steps)} days (dual guard, specs/06 §2 Module 2) — "
-            "the $-figures below are NOT citable $/bbl forecasts, direction/magnitude-of-decoupling signal only."
-        )
-    print(f"  Q3 avg P_star (rationing-avoidance price): ${q3_avg_p_star:.2f}")
     print(f"  Q3 avg P_mkt  (Brent futures actual path): ${q3_avg_p_mkt:.2f}")
-    print(f"  Q3 avg mispricing shortfall (P_star - P_mkt when below): ${q3_avg_shortfall:.2f}/bbl")
-    print(f"  Q3 peak mispricing shortfall:               ${q3_peak_shortfall:.2f}/bbl")
+    if q3_ordinal_n:
+        # Human-output rule (M2b, CLAUDE.md prohibited citations): once ANY
+        # day in the averaging window is ordinal, the average itself is a
+        # prohibited "average an ordinal P_star" citation (src/price.py's own
+        # p_star_out_of_valid_range docstring) — suppress the raw $ figures
+        # for P_star AND its derived mispricing_shortfall (same information
+        # via subtraction), never just P_star alone.
+        print(
+            f"  Q3 avg P_star (rationing-avoidance price): ordinal (exceeds historical-experience range) "
+            f"on {q3_ordinal_n}/{len(Q3_steps)} days [condition (ii): P_star exceeds the "
+            f"${params['p_star_historical_max_real']:.0f} 2026-real historical price ceiling]"
+        )
+        print(
+            "  Q3 avg/peak mispricing shortfall: NOT PRINTED — derived from an ordinal-tagged P_star "
+            "(see above); direction/magnitude-of-decoupling signal only, never a $/bbl figure."
+        )
+    else:
+        print(f"  Q3 avg P_star (rationing-avoidance price): ${q3_avg_p_star:.2f} [cardinal]")
+        print(f"  Q3 avg mispricing shortfall (P_star - P_mkt when below): ${q3_avg_shortfall:.2f}/bbl")
+        print(f"  Q3 peak mispricing shortfall:               ${q3_peak_shortfall:.2f}/bbl")
     print(f"  [Context: curve priced resolution (~$74, day 120) 6d before Q3 start (day 126)]")
 
 

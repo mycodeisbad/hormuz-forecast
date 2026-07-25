@@ -44,6 +44,8 @@ class StepState:
     cape_remaining: float = 0.0  # Mbbl remaining in the crisis-2.0 in-flight cape ledger (0 when not stateful-cape)
     p_star_tag: str = "cardinal"  # 'cardinal' | 'ordinal' — dual guard (specs/06 §2 Module 2, §9 D3)
     gap_price_clearable: float = 0.0  # mb/d, the citable cardinal quantity when p_star_tag == 'ordinal'
+    f_implied: float = 0.0  # implied demand-destruction fraction (G_raw-R_available)/D_base — dual guard condition (i) input
+    unavoidable_rationing: float = 0.0  # mb/d, gap(t) - R_available(t) - delta_D_price(t) = G_resid - R_available (quantity-space headline, specs/06 §2 Module 2 M2b)
 
 
 def load_params(

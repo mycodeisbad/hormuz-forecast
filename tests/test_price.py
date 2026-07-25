@@ -281,3 +281,31 @@ def test_gap_price_clearable_matches_f_max_boundary() -> None:
     G_raw = gap  # by construction, R_available=90 => G_raw - R_available = f_max*D_base
     P_star = solve_P_star(G_raw=G_raw, R_available=R_available, D_base=D_BASE, eps_h=EPS_H, P0=P0, form="isoelastic")
     assert P_star == pytest.approx(P_STAR_CEILING, rel=1e-6)
+
+
+# --- M2b: isoelastic demand-destruction monotonicity, bounded by the guard's f_max ---
+
+
+def test_isoelastic_demand_target_monotone_in_p_mkt_level() -> None:
+    """price_elastic_demand_target (isoelastic form) must be non-decreasing
+    in P_mkt — a higher sustained price destroys at least as much demand."""
+    levels = [72.0, 97.0, 120.0, 150.0, 222.0, 300.0]
+    targets = [
+        price_elastic_demand_target(level, P0, D_BASE, EPS_H, form="isoelastic")
+        for level in levels
+    ]
+    assert targets == sorted(targets)
+
+
+def test_isoelastic_demand_target_bounded_by_guard_f_max_at_ceiling_price() -> None:
+    """At P_mkt == the guard's own price ceiling (p_star_historical_max_real),
+    the isoelastic demand-destruction target must equal f_max * D_base exactly
+    (the algebraic identity gap_price_clearable relies on) — and every price
+    AT OR BELOW that ceiling must destroy no more than that amount."""
+    f_max = 1.0 - (P_STAR_CEILING / P0) ** (-EPS_H)
+    target_at_ceiling = price_elastic_demand_target(P_STAR_CEILING, P0, D_BASE, EPS_H, form="isoelastic")
+    assert target_at_ceiling == pytest.approx(f_max * D_BASE, rel=1e-6)
+
+    for level in (72.0, 97.0, 120.0, 150.0, P_STAR_CEILING):
+        target = price_elastic_demand_target(level, P0, D_BASE, EPS_H, form="isoelastic")
+        assert target <= target_at_ceiling + 1e-9

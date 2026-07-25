@@ -24,9 +24,13 @@ question resolves mostly to whether a branch/grid-cell combination is even
 capable of moving `G_resid` at all (only when `T + BP` actually binds against
 the depressed `P_gulf` does varying `T_ceiling`/`BP` change anything).
 
-Price feedback is OFF: P_mkt is held flat at P0 (physical balance only) —
-Module 2's isoelastic price block is not yet built (specs/06 §8 step 5), so a
-mispricing-driven demand-destruction channel would be unsourced fiction here.
+Price feedback is ON (M2b build, 2026-07-25, specs/06 §2 Module 2): P_mkt is
+held flat at $97 (`PRICE_FEEDBACK_LEVEL`, the 'flat_hold' scenario — the
+operative baseline per validation/price_feedback.py's P_mkt scenario
+dimension), isoelastic ΔD_price feeding G_resid via lag_demand. See
+validation/price_feedback.py for the full branch x P_mkt scenario table and
+the feedback-on-vs-off escape/surplus date comparison against this sweep's
+prior feedback-OFF baseline (259 / 2027-03-25 central cell).
 
 Grid: `T_ceiling` x `BP` (branch-specific BP axis — see `_bp_grid`), each
 axis built from that param's own params.yaml band edges + central value (no
@@ -80,11 +84,17 @@ from src.model import (
     _load_raw_params,
     _resolve_placeholders,
     apply_scenario_branch,
+    flat_price_series,
     load_params,
     run_simulation,
 )
 
 PARAMS_PATH = ROOT / "params" / "params.yaml"
+
+# Price feedback ON (M2b, 2026-07-25): 'flat_hold' scenario, the operative
+# baseline (validation/price_feedback.py's P_mkt scenario dimension) — a
+# SCENARIO INPUT, never a forecast (specs/06 §1b, §6).
+PRICE_FEEDBACK_LEVEL = 97.0
 
 # Calendar convention (pinned 2026-07-24, specs/06 §2 Init epoch subsection,
 # M0a): crisis-2.0 simulated day t = 2026-07-09 + t.
@@ -188,11 +198,11 @@ def run_cell(params: dict[str, float], branch: str, T_ceiling: float, BP: float,
         # would silently clamp back down.
         cell_params["BP_ceiling"] = BP
 
-    flat_p_mkt = {t: cell_params["P0"] for t in range(T_cal + 1)}  # price feedback OFF
+    price_series = flat_price_series(PRICE_FEEDBACK_LEVEL, T_cal)  # price feedback ON (M2b)
 
     result = run_simulation(
         cell_params, T_cal=T_cal, dt=dt,
-        p_mkt_mode="exogenous", exogenous_p_mkt=flat_p_mkt,
+        p_mkt_mode="exogenous", exogenous_p_mkt=price_series, price_star_form="isoelastic",
         include_hidden_supply=True, include_iea_depleting=True,
         include_china_decomposition=True, include_cape_routing=True, cape_stateful=True,
     )
@@ -288,7 +298,7 @@ def _print_central_cell_timeline(params: dict[str, float], T_cal: int, dt: float
 def main() -> None:
     print("=" * 140)
     print("Escape-condition sweep (M0b/M0b-2) — T_ceiling x BP grid, all four scenario branches")
-    print("Price feedback OFF (P_mkt flat at P0) — physical balance only, pending Module 2.")
+    print(f"Price feedback ON (isoelastic, flat_hold ${PRICE_FEEDBACK_LEVEL:.0f} sustained — M2b build).")
     print("=" * 140)
     raw, params, T_cal, dt = _prepared_params()
     results = run_sweep()

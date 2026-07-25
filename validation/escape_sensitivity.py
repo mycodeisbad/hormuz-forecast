@@ -65,11 +65,16 @@ feeds the joint BEST-CASE corner. This is a DATA-DRIVEN selection (see
 `_worse`/`joint_corner_runs`), not a hand-assumed "high is bad" convention —
 alpha's own direction above is exactly why that would have been wrong.
 
-Price feedback OFF (P_mkt flat at P0), same convention as escape_sweep.py —
-Module 2 is not yet built, so mispricing-driven demand destruction is not
-modeled here; given eps_h's own small sourced magnitude (0.015, band
-[0.008, 0.025]), a price-aware re-run is expected to move these dates only
-slightly once Module 2 lands, not overturn them.
+Price feedback ON (M2b build, 2026-07-25), same convention as
+escape_sweep.py: P_mkt held flat at $97 ('flat_hold', PRICE_FEEDBACK_LEVEL),
+isoelastic ΔD_price feeding G_resid. Given eps_h's own small sourced
+magnitude (0.015, band [0.008, 0.025]) and the isoelastic form's bounded
+demand-destruction response (~0.45 mb/d steady-state at $97, per
+validation/price_feedback.py), this is expected to move these dates only
+slightly vs. the prior feedback-OFF bands transcribed into params.yaml
+(escape_date_band_central_day = 259 / 2027-03-25, band [208, 330]) — see
+validation/price_feedback.py's escape_feedback_delta() for the direct
+before/after comparison at the central cell.
 
 Read-only: does not modify src/, params.yaml, or any equation. Derived-band
 values are transcribed (by hand, from a run of this module) into
@@ -84,8 +89,9 @@ import datetime
 from dataclasses import dataclass
 from typing import Callable
 
-from src.model import apply_scenario_branch, run_simulation
+from src.model import apply_scenario_branch, flat_price_series, run_simulation
 from validation.escape_sweep import (
+    PRICE_FEEDBACK_LEVEL,
     _band,
     _prepared_params,
     crisis2_calendar_date,
@@ -145,10 +151,10 @@ def run_draw(
 ) -> DrawResult:
     p = dict(branch_params)
     p.update(overrides)
-    flat_p_mkt = {t: p["P0"] for t in range(T_cal + 1)}  # price feedback OFF
+    price_series = flat_price_series(PRICE_FEEDBACK_LEVEL, T_cal)  # price feedback ON (M2b)
     result = run_simulation(
         p, T_cal=T_cal, dt=dt,
-        p_mkt_mode="exogenous", exogenous_p_mkt=flat_p_mkt,
+        p_mkt_mode="exogenous", exogenous_p_mkt=price_series, price_star_form="isoelastic",
         include_hidden_supply=True, include_iea_depleting=True,
         include_china_decomposition=True, include_cape_routing=True, cape_stateful=True,
     )
@@ -274,7 +280,7 @@ def _print_table(results: list[DrawResult]) -> None:
 def main() -> None:
     print("=" * 110)
     print("Escape-date sensitivity bands (M0b-2 branch-d, full_de_escalation central cell)")
-    print("One-at-a-time sweeps, price feedback OFF (physical balance only, pending Module 2).")
+    print("One-at-a-time sweeps, price feedback ON (isoelastic, flat_hold $97 — M2b build).")
     print("=" * 110)
 
     results = one_at_a_time_sweep()

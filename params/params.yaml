@@ -161,6 +161,30 @@ lag_demand:
   market_priced: hidden
   observability_note: "Now sourced from literature (Baumeister & Peersman 2013 short-run quarter horizon) and consistent with the eps_h calibration window. Upgraded from low to medium confidence. The 90-day value is the best-available anchor, not directly measured for the 2026 crisis specifically."
 
+delta_D_price_init:
+  value: 0.3552796081240971
+  unit: mb/d
+  band: [0.15, 0.55]
+  source: "predictions/crisis2_init_state.json model_state_at_epoch.other_step_fields.delta_D_price_mbd — the crisis-2.0 init epoch's (day 133 = 2026-07-08) lagged price-elastic demand-destruction state, direct from the registered snapshot."
+  as_of: 2026-07-08
+  rationale: "Same fresh-buffer-trap family as B_init/B_taper_ref/P_gulf_init/T_init_mbd/BP_init (specs/06 §2 Module 0): src/model.py's run_simulation previously initialized the lagged delta_D_price state at 0.0 unconditionally, discarding the 133 days of accumulated price-driven demand destruction the snapshot records, and re-running the lag_demand=90-day linear-approach adjustment from a cold start at crisis-2.0 day 0 — silently re-introducing the same day-0 discontinuity the B_init split was built to fix. APPROXIMATE, NOT EXACT CARRY-OVER, disclosed: this value was computed under the v1.0 benign engine's LINEAR demand-destruction form (src/price.py form='linear', now superseded for crisis-2.0 by the isoelastic form, specs/06 §2 Module 2) and under the now-void `eia_steo` P_mkt path (CUT per specs/06 §4/§9 D2) — the snapshot's own P_mkt input (Feb-Jul 2026, ~$104 by day 133) differs from the actively-diverging crisis-2.0 price path, and the linear-vs-isoelastic forms diverge at high prices by design (specs/06 §2 Module 2 eps_h mapping convention). Carrying the raw number forward is a disclosed approximation — the STATE variable (accumulated demand destruction in mb/d) is the same physical quantity regardless of which functional form produced it, so re-using it is more defensible than discarding it to 0, but it is not an exact isoelastic-equivalent accumulated state. DISCLOSED GAP: a proper fix would re-derive an isoelastic-equivalent day-133 state by re-running the accumulation under the isoelastic form and the actual (not eia_steo) price path from crisis onset — not done here; flagged as a build gap, not resolved by this param."
+  confidence: low
+  observability: estimated
+  market_priced: ignored
+  observability_note: "A MODEL OUTPUT re-used as a MODEL INPUT (day-133 state of the benign-engine's linear-form re-run), not an independently re-sourced external figure — same caveat as B_init/P_gulf_init/T_init_mbd/BP_init, PLUS the additional linear-vs-isoelastic form mismatch disclosed above. Band [0.15, 0.55] is a placeholder +-~55% around the point value pending the disclosed-gap re-derivation, not an independently sourced uncertainty range."
+
+cpc_disruption_p_und_reduction_mbd:
+  value: 1.15
+  unit: mb/d
+  band: [0.8, 1.4]
+  source: "Wire reporting, ~2026-07-23/24 (docs/event_ledger.yaml EV-2026-07-23-02): CPC (Caspian Pipeline Consortium) Black Sea terminal loadings suspended, affecting Kazakh crude exports — ~1.1-1.2 mb/d, ~80% of Kazakh exports routed via CPC."
+  as_of: 2026-07-24
+  rationale: "PROVISIONAL SCENARIO-OVERLAY PARAM, not a baseline change: this is the P_und reduction a full CPC/Kazakhstan disruption would imply IF the suspension holds at the reported scale — src/model.py's apply_cpc_disruption_overlay() applies it as an additive overlay on TOP of whatever params dict it's given (composes with any of the four scenario branches), never by editing P_und's own baseline value (84.5 mb/d, unchanged). Matches the P_und watch condition in docs/event_ledger.yaml (trigger: this same disruption; expected_direction: DOWN) — that watch condition explicitly says do NOT edit P_und until duration/volume/reroute-offset are confirmed; this param is how the scenario gets modeled (as an explicit, labeled, reversible overlay) without pre-empting that confirmation. Central 1.15 = midpoint of the disclosed ~1.1-1.2 mb/d range. Band [0.8, 1.4] widens around the two point estimates to cover the disclosed duration/reroute-offset uncertainty (rail, Baku-Tbilisi-Ceyhan alternates could each recover some of the volume)."
+  confidence: low
+  observability: estimated
+  market_priced: priced
+  observability_note: "The suspension event itself is press-reported and observable; the VOLUME and DURATION impact on US-relevant P_und is not yet confirmed by a primary source (EIA/Kpler), hence PROVISIONAL and estimated, per docs/event_ledger.yaml's own WATCH entry for this trigger."
+
 # TOMBSTONE (2026-07-24): P_mkt_converge_lag removed — the 'converge' P_mkt mode it fed
 # is CUT per specs/06-us-crisis2-architecture.md §4 (cut list). Preserved at tag v1.0-benign-wrap.
 
@@ -815,28 +839,28 @@ recovery_onset_day:
 # preserved, clearly labeled, as validation/escape_sensitivity.py:tau_fast_eia_anchor_
 # variant_sweep — historical comparison only, never a live estimate.
 escape_date_band_central_day:
-  value: 259.0
+  value: 240.0
   unit: days
-  band: [208.0, 330.0]
-  source: "validation/escape_sensitivity.py, run 2026-07-24 (tau_fast dimension corrected same day — see block header above), full_de_escalation branch, central grid cell (T_ceiling, BP_now at their own params.yaml central values)."
-  as_of: 2026-07-24
-  rationale: "Model day on which G_resid(t) first falls to/below R_available(t) (src/model.py StepState.G <= .R_available) for the full_de_escalation scenario branch — day 259 = 2027-03-25 under the crisis-2.0 calendar convention (day 0 = 2026-07-09). Band [208, 330] spans the one-at-a-time sensitivity sweep across four dimensions: tau_fast [45,120]d (recovery_onset_day HELD at branch d's structural definition — CORRECTED, see block header), alpha [0.3,0.7] (PROVISIONAL, disclosed China-decomposition tension — see alpha's own params.yaml entry), perm_loss [0,5] mb/d, lag_arrival [30,75]d. Low end (208, 2027-02-02) driven by tau_fast=45 (fast restart, onset now held fixed rather than pushed later); high end (330, 2027-06-04) driven by tau_fast=120 (slow recovery, onset held at the same structural value). perm_loss=5 (its own band ceiling) does NOT escape within T_cal=365 at all — excluded from this numeric band, recorded as a qualitative caveat in specs/06 §7's findings-in-waiting entry (also flagged there as the live, war-development-driven tail-risk parameter)."
+  band: [190.0, 306.0]
+  source: "validation/escape_sensitivity.py, run 2026-07-25 (M2b build: price feedback ON, isoelastic form, flat_hold $97 — see src/model.py:flat_price_series, validation/escape_sweep.py PRICE_FEEDBACK_LEVEL), full_de_escalation branch, central grid cell (T_ceiling, BP_now at their own params.yaml central values)."
+  as_of: 2026-07-25
+  rationale: "UPDATED 2026-07-25 (M2b build, specs/06 §2 Module 2 part B): Module 2's isoelastic price feedback is now wired into the escape sweep/sensitivity scripts (price feedback ON, P_mkt held flat at $97 — the operative baseline P_mkt scenario, validation/price_feedback.py), superseding the prior feedback-OFF central day/band. Model day on which G_resid(t) first falls to/below R_available(t) is now day 240 = 2027-03-06 (crisis-2.0 calendar convention, day 0 = 2026-07-09) — an 18-day EARLIER shift vs. the prior feedback-OFF value (259 = 2027-03-25). The shift is NOT within reporting precision (it is ~7% of the point estimate and ~15% of the prior band width): confirmed via validation/price_feedback.py's escape_feedback_delta(), a small constant price-driven demand-destruction term (~0.45 mb/d at $97, steady state) compounds through the buffer trajectory (higher B(t) throughout the run from the reduced net draw raises R_available(t) too, since R_available is a function of B(t)) to move the crossing meaningfully earlier, not negligibly. Band [190, 306] spans the SAME four-dimension one-at-a-time sweep as before (tau_fast [45,120]d, alpha [0.3,0.7] PROVISIONAL, perm_loss [0,5] mb/d, lag_arrival [30,75]d), all re-run with feedback ON: low end (190, 2027-01-15) driven by tau_fast=45; high end (306, 2027-05-11) driven by tau_fast=120. perm_loss=5 still does NOT escape within T_cal=365 — same qualitative caveat as before (specs/06 §7). PRIOR FEEDBACK-OFF VALUES (superseded, preserved for history): central 259.0 days (2027-03-25), band [208.0, 330.0] — validation/escape_sensitivity.py run 2026-07-24, P_mkt held flat at P0 (no price-driven demand destruction modeled)."
   confidence: low
   observability: estimated
   market_priced: ignored
-  observability_note: "A MODEL-DERIVED sensitivity band (four independent recovery-shape/China-decomposition/lag params, all themselves estimated or provisional), not an external observation. Price feedback OFF for every draw in this band (Module 2 not yet built) — expected to shift these dates only slightly given eps_h's own small sourced magnitude (0.015, band [0.008,0.025]), per specs/06 §7."
+  observability_note: "A MODEL-DERIVED sensitivity band (four independent recovery-shape/China-decomposition/lag params, all themselves estimated or provisional, PLUS the P_mkt scenario choice — flat_hold $97 — itself a scenario input, never a forecast), not an external observation."
 
 cumulative_rationing_band_central_mbbl:
-  value: 960.6
+  value: 855.93
   unit: Mbbl
-  band: [741.7, 1262.5]
-  source: "validation/escape_sensitivity.py, run 2026-07-24 (tau_fast dimension corrected same day) — companion metric to escape_date_band_central_day, same sweep and same central grid cell."
-  as_of: 2026-07-24
-  rationale: "Integral of physical_rationing(t) from day 0 to the escape day (the cost, in Mbbl, of the lag between the full_de_escalation trigger and relief) — 960.6 Mbbl at the central cell. Band [741.7, 1262.5] spans the SAME corrected one-at-a-time sweep as escape_date_band_central_day (same four dimensions, same draws): low end (741.7) is tau_fast=45 (fast restart, held-fixed onset — now the SAME draw as escape_date_band's own low end, unlike the pre-correction band where the two extremes came from different draws); high end (1262.5) is lag_arrival=75. Excludes the joint worst-case corner (perm_loss=5 combined with the other three adverse ends), which does not escape within T_cal and therefore has no defined cumulative-to-escape value."
+  band: [658.72, 1142.97]
+  source: "validation/escape_sensitivity.py, run 2026-07-25 (M2b build: price feedback ON, same convention as escape_date_band_central_day) — companion metric to escape_date_band_central_day, same sweep and same central grid cell."
+  as_of: 2026-07-25
+  rationale: "UPDATED 2026-07-25 (M2b build): Integral of physical_rationing(t) from day 0 to the escape day, with price feedback ON — 855.93 Mbbl at the central cell (down from the prior feedback-OFF 960.6 Mbbl, consistent with both an earlier escape day AND a small price-driven reduction in the rationing rate along the way). Band [658.72, 1142.97] spans the SAME feedback-ON one-at-a-time sweep as escape_date_band_central_day (same four dimensions, same draws): low end (658.72) is tau_fast=45 (fast restart — same draw as escape_date_band's own low end); high end (1142.97) is lag_arrival=75 (hi). Excludes the joint worst-case corner (perm_loss=5 combined with the other three adverse ends), which does not escape within T_cal and therefore has no defined cumulative-to-escape value. PRIOR FEEDBACK-OFF VALUES (superseded, preserved for history): central 960.6 Mbbl, band [741.7, 1262.5] Mbbl — validation/escape_sensitivity.py run 2026-07-24."
   confidence: low
   observability: estimated
   market_priced: ignored
-  observability_note: "Same derivation caveats as escape_date_band_central_day — model-derived, price feedback OFF."
+  observability_note: "Same derivation caveats as escape_date_band_central_day — model-derived, price feedback ON (M2b)."
 
 shutin_peak_day:
   value: 155.0

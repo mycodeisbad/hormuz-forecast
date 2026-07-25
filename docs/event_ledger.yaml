@@ -285,6 +285,19 @@ events:
     commit: null
     market_reaction_observed: null
 
+  - id: EV-2026-07-26-02
+    date_occurred: 2026-07-26
+    date_logged: 2026-07-26
+    backfilled: false
+    headline: "docs/DATA_ROADMAP.md committed: a value-of-information ranking of which new data sources would most reduce the uncertainty of the params in this catalogue, by finding-leverage (escape-sweep dimension shift, WPSR band contribution share) rather than band width alone."
+    source: "docs/DATA_ROADMAP.md"
+    source_tier: primary
+    affects: []
+    adjudication: NO-CHANGE
+    adjudication_rationale: "Analysis and documentation only, per its own stated scope — no params.yaml value, src/, or data/ change accompanies this event. Built entirely from evidence already in this repo (params.yaml band/confidence/observability fields, validation/escape_sensitivity.py's actual four-dimension sweep results, the WPSR registration's band decomposition, this ledger's own watch-condition/exemption/violation lists) — no new external source was acquired or verified; §5/§6 of that document explicitly flag vendor coverage, licensing, latency, and vintage-retrievability as items this repo cannot determine and must not assume. Logged per this ledger's own 'NO-CHANGE entries are required' rule (specs/06 'Event ledger' subsection) so the absence of a param/src change is itself on the record, not silence."
+    commit: null
+    market_reaction_observed: null
+
 watch_conditions:
   - param: T_now_crisis2
     trigger: "A new Kpler/Lloyd's List Hormuz transit-count or volume estimate is published (WPSR-adjacent weekly cadence, per this param's own re-source flag)."

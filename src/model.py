@@ -138,6 +138,63 @@ def apply_buffer_scope(params: dict[str, float], buffer_scope: str) -> dict[str,
     return scoped
 
 
+# Scenario branches (M0b, 2026-07-24, specs/06 §2 Module 0 Correction 2/3,
+# §8 build order step 4). Param overlays only — no code forks in src/recovery.py.
+# Each branch reuses TWO existing knobs recovery.py already reads:
+#   - T_init_mbd: throughput_T's day-0 anchor (overridden here with the
+#     re-sourced T_now_crisis2 level instead of the snapshot's stale figure).
+#   - demining_days: throughput_T's ramp-start gate. Setting it to the SAME
+#     >>T_cal sentinel recovery_onset_day already uses for "no P_gulf
+#     recovery" (9999.0) makes throughput_T return T_start forever — the
+#     "T holds at a re-sourced flat LEVEL, not the old-clock deterioration
+#     curve" baseline simplification (specs/06 §2), with zero new branching
+#     logic in recovery.py itself.
+SCENARIO_BRANCHES: frozenset[str] = frozenset({
+    "crisis2_baseline", "bab_al_mandab_closure", "throughput_recovery",
+})
+
+
+def apply_scenario_branch(params: dict[str, float], branch: str) -> dict[str, float]:
+    """Overlay params for one of the three M0b scenario branches (specs/06
+    §2 Corrections 2/3). Returns a NEW dict; `params` is never mutated.
+
+    - crisis2_baseline: T holds flat at T_now_crisis2*T_prewar (re-sourced
+      corridor level, no recovery). BP unchanged (BP_now, 8.8).
+    - bab_al_mandab_closure: same flat T as baseline, PLUS BP decomposes —
+      the Fujairah/ADCOP leg survives, the Yanbu leg is cut to its
+      blockade residual (specs/06 §2 Correction 3).
+    - throughput_recovery: T starts at the SAME re-sourced level but is
+      allowed to ramp toward T_ceiling (demining_days stays at its sourced
+      value) — the de-escalation branch, recovery shape carried unchanged
+      from benign Block B (un-re-sourced, flagged at the param level).
+    """
+    if branch not in SCENARIO_BRANCHES:
+        raise ValueError(f"Unknown scenario_branch: {branch!r} (expected one of {sorted(SCENARIO_BRANCHES)})")
+
+    scoped = dict(params)
+    scoped["T_init_mbd"] = params["T_now_crisis2"] * params["T_prewar"]
+
+    if branch == "crisis2_baseline":
+        scoped["demining_days"] = params["recovery_onset_day"]  # >>T_cal sentinel: T never leaves T_start
+    elif branch == "bab_al_mandab_closure":
+        scoped["demining_days"] = params["recovery_onset_day"]
+        scoped["BP_now"] = params["BP_adcop_leg"] + params["BP_yanbu_residual_blockade"]
+        # bypass_BP (src/recovery.py) unconditionally ramps BP_now toward
+        # BP_ceiling at BP_rate — correct for the un-blockaded legs, but
+        # would silently ramp a "sustained blockade" back up to the
+        # pre-blockade 9.0 ceiling in ~(9.0-2.8)/0.133 =~ 47 days. Holding
+        # BP_ceiling==BP_now with BP_rate=0 makes bypass_BP return this
+        # branch's BP_now FLAT for the run's duration — reusing bypass_BP's
+        # existing ramp formula (BP_now + BP_rate*t, capped at BP_ceiling)
+        # rather than forking a new "blockade holds" code path.
+        scoped["BP_ceiling"] = scoped["BP_now"]
+        scoped["BP_rate"] = 0.0
+    elif branch == "throughput_recovery":
+        pass  # demining_days stays at its sourced value; T ramps toward T_ceiling*T_prewar
+
+    return scoped
+
+
 def _linear_ramp(t: float, start: float, end: float, ramp_days: float) -> float:
     if ramp_days <= 0:
         return end

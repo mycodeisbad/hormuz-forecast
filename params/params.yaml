@@ -776,6 +776,18 @@ T_now:
   market_priced: priced
   observability_note: "AIS-tracked (Kpler) current throughput — directly observable and known to market participants in near-real-time, unlike the stock-level metrics above."
 
+T_now_crisis2:
+  value: 0.15
+  unit: fraction_of_prewar
+  band: [0.05, 0.35]
+  source: "Lloyd's List, week ending 2026-07-20: Hormuz tanker/gas-carrier crossings down 66% WoW to ~13/day vs ~150/day pre-war baseline traffic, transiting 'in ebbs and flows' under US naval escort."
+  as_of: 2026-07-20
+  rationale: "M0b re-source of the corridor's CURRENT throughput level, superseding the stale benign-vintage T_now (0.45, Kpler 2026-06-24, void per specs/06). Vessel-count-to-volume conversion is explicit and NOT independently verified here: Lloyd's List reports transit COUNT (~13 vs ~150 vessels/day, an 91% count drop), not barrels; the 0.15 central assumes an average per-vessel volume broadly similar to pre-war (a count-share proxy for a volume-share fraction), which understates the true uncertainty if today's convoyed/escorted transits skew toward larger or smaller cargoes than the pre-war mix. Band [0.05, 0.35] is wide specifically to cover that unresolved vessel-count-to-volume gap, not just ordinary sourcing noise. Flag: re-source weekly alongside the WPSR registration cadence (specs/06 §5) as fresh Lloyd's List / Kpler reads land."
+  confidence: low
+  observability: observable
+  market_priced: priced
+  observability_note: "AIS-tracked transit counts (Lloyd's List) are directly observable in near-real-time; the count-to-volume conversion is the estimated component."
+
 T_init_mbd:
   value: 12.212809562698162
   unit: mb/d
@@ -964,6 +976,45 @@ BP_init:
   observability: estimated
   market_priced: ignored
   observability_note: "A MODEL OUTPUT re-used as a continuity-check reference, not an independently re-sourced external figure — same caveat as B_init/P_gulf_init/T_init_mbd."
+
+# BP LEG DECOMPOSITION (M0b, 2026-07-24, specs/06 §2 Module 0 Correction 3):
+# BP_now (8.8) splits into two structurally distinct legs for the bab_al_mandab_closure
+# scenario branch — the Houthi blockade (declared 2026-07-20) threatens the Red-Sea-transit
+# leg (Yanbu) but not the Gulf-internal leg (Fujairah/ADCOP, which never touches Bab
+# al-Mandab). BP_adcop_leg + BP_yanbu_leg == BP_now by construction (1.8 + 7.0 = 8.8).
+BP_adcop_leg:
+  value: 1.8
+  unit: mb/d
+  band: [1.5, 2.0]
+  source: "ADNOC operating bulletin, confirmed Abu Dhabi Crude Oil Pipeline throughput — same source cited in BP_now's own Barclays/Kpler decomposition."
+  as_of: 2026-07-02
+  rationale: "Fujairah/ADCOP leg: routes Gulf crude directly to the Fujairah terminal on the Gulf of Oman, entirely bypassing Bab al-Mandab and the Red Sea — Asia-robust, survives a Bab al-Mandab blockade intact (the blockade constrains Red-Sea-bound traffic, not Gulf-of-Oman-bound traffic). Held fixed across the bab_al_mandab_closure scenario branch."
+  confidence: medium
+  observability: observable
+  market_priced: priced
+
+BP_yanbu_leg:
+  value: 7.0
+  unit: mb/d
+  band: [5.5, 7.7]
+  source: "Barclays/Kpler Fig 2 — Yanbu ~7 mb/d (Petroline running near capacity, Saudi Aramco 95%+ utilisation, Barclays 2026-07-01). = BP_now - BP_adcop_leg."
+  as_of: 2026-07-02
+  rationale: "Pre-blockade (baseline) Yanbu/Petroline leg: crosses to the Red Sea via Petroline, then transits Bab al-Mandab — the leg the Houthi blockade (declared 2026-07-20) directly threatens. This is the BASELINE value (bab_al_mandab_closure scenario branch replaces it with BP_yanbu_residual_blockade, not this param)."
+  confidence: medium
+  observability: observable
+  market_priced: priced
+
+BP_yanbu_residual_blockade:
+  value: 1.0
+  unit: mb/d
+  band: [0.0, 2.0]
+  source: "Kpler tanker-diversion tracking, first diversions observed 2026-07-22 (2 days after the 2026-07-20 Houthi blockade declaration) — no post-blockade AIS-confirmed steady-state Yanbu volume published as of 2026-07-24; band spans full closure (0) to a partially-holding leg (2.0, ~29% of the 7.0 pre-blockade baseline)."
+  as_of: 2026-07-22
+  rationale: "bab_al_mandab_closure scenario branch's Yanbu-leg residual: DEGRADED, not carried at the pre-blockade 7.0 mb/d level, per specs/06 §2 Module 0 Correction 3 ('Yanbu-contingent bypass path is now a live scenario branch'). Central 1.0 mb/d assumes partial diversion/convoy-escorted trickle rather than full closure — genuinely unsourced beyond the diversion-onset date; widen or re-source as post-blockade AIS reads land."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "The blockade declaration and diversion onset are observable events; the resulting steady-state residual volume is not yet observable (no post-blockade AIS read published)."
 
 BP_ceiling:
   value: 9.0

@@ -33,11 +33,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-from src.buffer import load_params
+from src.buffer import CHINA_DECOMP_PLACEHOLDER_REQUIRED, PLACEHOLDER_REQUIRED, load_params
 from src.us_balance import (
     GlobalSignal,
     USBalanceStepState,
     WPSRWeekRow,
+    global_signal_from_steps,
     run_us_balance,
     weekly_balance_identity_residual,
     weekly_registration_rows,
@@ -225,6 +226,33 @@ def test_global_signal_is_a_plain_fixture_contract() -> None:
     ]
     assert fixture_series[0].t == 0
     assert fixture_series[1].G_resid == pytest.approx(1.1)
+
+
+def test_global_signal_from_steps_wired_to_real_module0_run() -> None:
+    """INTEGRATION (M0b, 2026-07-24): global_signal_from_steps must produce
+    a correctly-shaped GlobalSignal series from a REAL crisis-2.0
+    run_simulation output, not just the fixture above (which stays as the
+    fast-path shape/API check)."""
+    from src.model import SIMULATION_REQUIRED, IEA_DEPLETING_REQUIRED, _load_raw_params, _resolve_placeholders, run_simulation
+
+    raw = _load_raw_params(PARAMS_PATH)
+    p = load_params(PARAMS_PATH, required=SIMULATION_REQUIRED | IEA_DEPLETING_REQUIRED)
+    _resolve_placeholders(raw, p, set(PLACEHOLDER_REQUIRED) | CHINA_DECOMP_PLACEHOLDER_REQUIRED)
+
+    T_cal = 10
+    flat_p_mkt = {t: p["P0"] for t in range(T_cal + 1)}  # price feedback OFF, matches escape_sweep convention
+    result = run_simulation(
+        p, T_cal=T_cal, dt=1.0, p_mkt_mode="exogenous", exogenous_p_mkt=flat_p_mkt,
+    )
+
+    signal = global_signal_from_steps(result.steps, p["P0"])
+
+    assert len(signal) == T_cal + 1
+    assert all(isinstance(s, GlobalSignal) for s in signal)
+    assert [s.t for s in signal] == list(range(T_cal + 1))
+    assert [s.G_resid for s in signal] == [pytest.approx(step.G) for step in result.steps]
+    # price_pressure is flat 0 here: P_mkt held at P0 for every day.
+    assert all(s.price_pressure == pytest.approx(0.0) for s in signal)
 
 
 # --- WPSR week-ending (Friday) boundary alignment ---

@@ -8,11 +8,15 @@ scenario: crisis2   # benign (FROZEN, reproduce only via `git checkout v1.0-beni
                     # the config load-time validation guard (src/io.py:validate_config,
                     # specs/06 §2 "Config validation guard" check 3) rejects any benign
                     # config carrying a crisis-2.0-only key below.
-scenario_branch: baseline   # crisis-2.0-only, informational (not yet read by any code — Module 0/2 build work, specs/06 §8 steps 4-5).
-                             # baseline | bab_al_mandab_closure | spr_to_floor | china_reimport
-                             # per specs/06 §2 Module 0 Correction 2/3 (shut-in re-escalation,
-                             # bypass blockade) and §2 Module 2 Outputs (the three named
-                             # scenario-conditional P★ bound sets).
+scenario_branch: crisis2_baseline   # crisis-2.0-only. Module 0 branches (M0b, 2026-07-24) are now
+                             # WIRED via src.model.apply_scenario_branch/SCENARIO_BRANCHES — this
+                             # key itself is still not read automatically by main()/`make run`
+                             # (callers apply the overlay explicitly, e.g. validation/escape_sweep.py);
+                             # spr_to_floor/china_reimport remain informational-only pending Module 2.
+                             # crisis2_baseline | bab_al_mandab_closure | throughput_recovery
+                             #   -- Module 0 branches (specs/06 §2 Corrections 2/3), src/model.py
+                             # spr_to_floor | china_reimport
+                             #   -- Module 2 P* bound scenario sets (specs/06 §2 Module 2 Outputs), NOT YET BUILT
 # Rationing-race mechanism (specs/hormuz-rationing-race-spec.md):
 p_mkt_mode: futures_implied   # P_mkt(t) pluggable input, SURVIVING modes only: fundamentals | exogenous | futures_implied
                                # 'converge', 'eia_steo', and 'sanguine' are CUT (specs/06 §4 cut list, §9 Decisions D2) —

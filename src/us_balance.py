@@ -32,12 +32,14 @@ DESIGN, per the 2026-07-24 adjudication:
   forecast from the most recent two observed weekly levels
   (`us_crude_exports_weekly` / `_prior`) — see specs/06 §7.
 
-- **Module 0 interface (`GlobalSignal`) is a forward-looking contract only.**
-  Per specs/06 §8 build order, Module 0's re-initialization is a LATER build
-  step; this module defines the dataclass contract and tests it against
-  fixtures, but does not wire it to the live engine, and does not currently
-  consume it anywhere (exports are exogenous-observed, not signal-driven,
-  per above — the contract exists for whenever a future channel needs it).
+- **Module 0 interface (`GlobalSignal`) — WIRED 2026-07-24 (M0b).**
+  `global_signal_from_steps` builds the real daily `GlobalSignal` series from
+  a live crisis-2.0 `run_simulation` result (specs/06 §8 build order step 4);
+  `tests/test_us_balance.py`'s fixture-driven contract test stays as the
+  fast-path shape/API check, and a companion integration test now runs it
+  against actual Module 0 output. Exports remain exogenous-observed, not
+  signal-driven (per above) — the wiring exists for whenever a future
+  channel needs the live signal, not because export-pull consumes it yet.
 """
 
 from __future__ import annotations
@@ -56,6 +58,26 @@ class GlobalSignal:
     t: int
     G_resid: float  # global residual gap, mb/d
     price_pressure: float  # (P_mkt(t) - P0) / P0, dimensionless
+
+
+def global_signal_from_steps(steps: list, P0: float) -> list[GlobalSignal]:
+    """Module 0 -> Module 1 signal contract, WIRED to a real crisis-2.0 run
+    (M0b, 2026-07-24, specs/06 §2 Module 0 output contract). Takes any
+    StepState-like sequence (duck-typed on `.t`, `.G`, `.P_mkt` — matches
+    src.buffer.StepState without importing src.model, avoiding a
+    model<->us_balance import cycle) and P0 (the run's own reference price)
+    and derives the two-field GlobalSignal series:
+      - G_resid: src.buffer.StepState.G (R4's post-price-destruction gap)
+      - price_pressure: (P_mkt(t) - P0) / P0, dimensionless
+
+    This is the ONLY place price_pressure is derived from P_mkt — Module 1
+    itself never reads P_mkt directly, per specs/06 §2's "Module 1 consumes
+    this as an exogenous price/pressure signal" contract.
+    """
+    return [
+        GlobalSignal(t=int(s.t), G_resid=s.G, price_pressure=(s.P_mkt - P0) / P0)
+        for s in steps
+    ]
 
 
 @dataclass

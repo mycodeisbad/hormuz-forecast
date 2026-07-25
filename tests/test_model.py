@@ -8,14 +8,17 @@ import pytest
 from src.buffer import CHINA_DECOMP_PLACEHOLDER_REQUIRED, PLACEHOLDER_REQUIRED
 from src.model import (
     IEA_DEPLETING_REQUIRED,
+    SCENARIO_BRANCHES,
     SIMULATION_REQUIRED,
     _load_raw_params,
     _resolve_placeholders,
+    apply_scenario_branch,
     hidden_supply_taper,
     load_config,
     load_params,
     run_simulation,
 )
+from src.recovery import bypass_BP, throughput_T
 from tests.conftest import sanguine_series
 
 # Calendar windows relative to crisis onset day 0 = 2026-02-25.
@@ -631,3 +634,80 @@ def test_unified_no_double_count_at_t0(params_iea: dict[str, float], config: dic
 # (exhaustion ~day 250) but does not hold for the crisis-2.0 re-initialized pool (185.6
 # Mbbl, already ~54% drawn — exhaustion ~day 116, per params.yaml's china_reserve_stock
 # rationale). Full test preserved at git tag v1.0-benign-wrap.
+
+
+# --- M0b: scenario branches (specs/06 §2 Module 0 Corrections 2/3) ---
+
+
+def test_apply_scenario_branch_rejects_unknown_branch(params: dict[str, float]) -> None:
+    with pytest.raises(ValueError):
+        apply_scenario_branch(params, "not_a_real_branch")
+
+
+def test_apply_scenario_branch_does_not_mutate_input(params: dict[str, float]) -> None:
+    original = dict(params)
+    for branch in SCENARIO_BRANCHES:
+        apply_scenario_branch(params, branch)
+    assert params == original
+
+
+def test_crisis2_baseline_T_holds_flat_at_T_now_crisis2(params: dict[str, float]) -> None:
+    """crisis2_baseline: T must equal T_now_crisis2*T_prewar at t=0 AND stay
+    exactly there for the whole run (demining_days overlaid to the
+    recovery_onset_day sentinel — no old-clock deterioration/recovery curve,
+    per the M0b baseline simplification, specs/06 §7)."""
+    branch_params = apply_scenario_branch(params, "crisis2_baseline")
+    expected_T = params["T_now_crisis2"] * params["T_prewar"]
+    assert branch_params["T_init_mbd"] == pytest.approx(expected_T)
+    for t in [0.0, 1.0, 100.0, 365.0]:
+        assert throughput_T(t, branch_params) == pytest.approx(expected_T)
+
+
+def test_throughput_recovery_branch_ramps_toward_T_ceiling(params: dict[str, float]) -> None:
+    """throughput_recovery: T starts at the same re-sourced level but is
+    allowed to ramp (demining_days stays sourced) toward T_ceiling*T_prewar
+    — must differ from the flat baseline value well into the run."""
+    branch_params = apply_scenario_branch(params, "throughput_recovery")
+    start_T = params["T_now_crisis2"] * params["T_prewar"]
+    assert throughput_T(0.0, branch_params) == pytest.approx(start_T)
+    late_T = throughput_T(300.0, branch_params)
+    assert late_T > start_T + 1.0, (
+        "throughput_recovery's T should have materially ramped by day 300, "
+        f"got {late_T:.2f} vs start {start_T:.2f}"
+    )
+
+
+def test_bab_al_mandab_closure_BP_holds_flat_at_residual(params: dict[str, float]) -> None:
+    """bab_al_mandab_closure: BP must equal BP_adcop_leg + BP_yanbu_residual_blockade
+    at t=0 AND stay there — the blockade HOLDS (BP does not ramp back toward
+    the pre-blockade BP_ceiling=9.0), per specs/06 §2 Correction 3."""
+    branch_params = apply_scenario_branch(params, "bab_al_mandab_closure")
+    expected_BP = params["BP_adcop_leg"] + params["BP_yanbu_residual_blockade"]
+    assert branch_params["BP_now"] == pytest.approx(expected_BP)
+    for t in [0.0, 1.0, 100.0, 365.0]:
+        assert bypass_BP(t, branch_params) == pytest.approx(expected_BP)
+
+
+def test_bab_al_mandab_leg_decomposition_sums_to_BP_now(params: dict[str, float]) -> None:
+    """BP_adcop_leg (Asia-robust, blockade-survives) + BP_yanbu_leg
+    (pre-blockade, blockade-contingent) must sum EXACTLY to BP_now (8.8) —
+    the decomposition partitions the sourced total, it doesn't invent one."""
+    assert params["BP_adcop_leg"] + params["BP_yanbu_leg"] == pytest.approx(params["BP_now"])
+
+
+def test_scenario_branches_pass_config_guard(params: dict[str, float]) -> None:
+    """Every M0b scenario branch's overlay must still validate cleanly under
+    the crisis-2.0 config guard (src.io.validate_config) — new params.yaml
+    entries must not accidentally trip the removed-param guard, and the
+    branches themselves carry no config-level keys the guard rejects."""
+    from src.io import validate_config
+
+    raw = _load_raw_params(PARAMS_PATH)
+    base_config = load_config(CONFIG_PATH)
+    for branch in SCENARIO_BRANCHES:
+        overlaid = apply_scenario_branch(params, branch)
+        assert overlaid  # overlay succeeded (no exception) for this branch
+        config = dict(base_config)
+        config["scenario_branch"] = branch
+        config["p_mkt_mode"] = "exogenous"  # avoid the unrelated stale-futures-anchor guard
+        validate_config(config, raw)  # must not raise

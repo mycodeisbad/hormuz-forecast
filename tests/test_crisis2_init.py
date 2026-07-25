@@ -14,6 +14,7 @@ explicit-fixture test runs exercise the crisis-2.0 engine.
 
 from __future__ import annotations
 
+import datetime
 from pathlib import Path
 
 import pytest
@@ -48,6 +49,16 @@ SNAPSHOT = {
     "R_max": 7.0,
 }
 
+# Calendar convention (pinned 2026-07-24, specs/06 §2 Init epoch subsection):
+# crisis-2.0 simulated day t = 2026-07-09 + t. 2026-07-08 is the epoch's own
+# reference date (the snapshot's CLOSING balance); day 0's simulated step is
+# the first day of NEW flow acting on that balance, i.e. 2026-07-09.
+CRISIS2_DAY0_CALENDAR_DATE = datetime.date(2026, 7, 9)
+
+
+def crisis2_calendar_date(model_day: float) -> datetime.date:
+    return CRISIS2_DAY0_CALENDAR_DATE + datetime.timedelta(days=round(model_day))
+
 
 @pytest.fixture
 def params() -> dict[str, float]:
@@ -62,6 +73,17 @@ def _sim_kwargs(params: dict[str, float], T_cal: int) -> dict:
         T_cal=T_cal, dt=1.0, p_mkt_mode="exogenous",
         exogenous_p_mkt=sanguine_series(params["P0"], T_cal),
     )
+
+
+# --- Calendar convention ---
+
+
+def test_day0_calendar_date_is_jul9() -> None:
+    """Crisis-2.0 model day 0 must map to 2026-07-09, not 2026-07-08 (the
+    epoch's own reference/closing-balance date) — pinned 2026-07-24,
+    specs/06 §2 Init epoch subsection."""
+    assert crisis2_calendar_date(0) == datetime.date(2026, 7, 9)
+    assert crisis2_calendar_date(1) == datetime.date(2026, 7, 10)
 
 
 # --- Item 1: fresh-buffer-trap param split ---
@@ -183,14 +205,31 @@ def test_recovery_onset_day_is_void_in_baseline(params: dict[str, float]) -> Non
 
 
 def test_day0_supply_state_matches_snapshot(params: dict[str, float]) -> None:
-    """A 1-day crisis-2.0 run's day-0 P_gulf/T/BP must reproduce the
-    snapshot EXACTLY — these are direct day-0 anchor overrides
-    (P_gulf_init, T_init_mbd, BP_now), not derived quantities."""
+    """A 1-day crisis-2.0 run's day-0 P_gulf/T must reproduce the snapshot
+    EXACTLY — direct day-0 anchor overrides (P_gulf_init, T_init_mbd), not
+    derived quantities. BP is checked SEPARATELY via BP_init (see
+    test_BP_split_continuity_vs_forward_looking below) — the split
+    corrects a 2026-07-24 evidence-hierarchy inversion (specs/06 §6):
+    bypass_BP's own forward-looking t=0 anchor is BP_now (8.8, sourced
+    Yanbu+ADCOP), NOT the snapshot's model-state BP=9.0."""
     result = run_simulation(params, **_sim_kwargs(params, T_cal=0), include_cape_routing=True, cape_stateful=True)
     step0 = result.steps[0]
     assert step0.P_gulf == pytest.approx(SNAPSHOT["P_gulf_mbd"])
     assert step0.T == pytest.approx(SNAPSHOT["T_throughput_mbd"])
-    assert step0.BP == pytest.approx(SNAPSHOT["BP_bypass_mbd"])
+
+
+def test_BP_split_continuity_vs_forward_looking(params: dict[str, float]) -> None:
+    """BP_init (continuity-only) must equal the snapshot's model-state BP;
+    BP_now (forward-looking, bypass_BP's actual t=0 anchor) must be the
+    RESTORED sourced Yanbu+ADCOP figure — the two are deliberately
+    different values, not a bug."""
+    assert params["BP_init"] == pytest.approx(SNAPSHOT["BP_bypass_mbd"])
+    assert params["BP_now"] == pytest.approx(8.8)
+
+    result = run_simulation(params, **_sim_kwargs(params, T_cal=0), include_cape_routing=True, cape_stateful=True)
+    step0 = result.steps[0]
+    assert step0.BP == pytest.approx(params["BP_now"])
+    assert step0.BP != pytest.approx(params["BP_init"])
 
 
 # --- Item 5: THE CONTINUITY TEST (acceptance gate) ---
@@ -223,7 +262,13 @@ def test_continuity_day0_reproduces_snapshot_state(params: dict[str, float]) -> 
     # Supply-state day-0 anchors, exact.
     assert step0.P_gulf == pytest.approx(SNAPSHOT["P_gulf_mbd"])
     assert step0.T == pytest.approx(SNAPSHOT["T_throughput_mbd"])
-    assert step0.BP == pytest.approx(SNAPSHOT["BP_bypass_mbd"])
+    # BP: continuity reads BP_init (the snapshot's model-state figure)
+    # directly from params, NOT from the simulated step — bypass_BP's own
+    # forward-looking t=0 anchor is the sourced BP_now (8.8), a
+    # deliberately different value after the 2026-07-24 BP split (specs/06
+    # §6 evidence-hierarchy-inversion note). See
+    # test_BP_split_continuity_vs_forward_looking for the dedicated check.
+    assert params["BP_init"] == pytest.approx(SNAPSHOT["BP_bypass_mbd"])
 
 
 # --- Conservation: every ledger integrates draws to level change; no negative stocks ---
@@ -297,6 +342,8 @@ def test_china_exhaustion_day_derived_and_simulated(params: dict[str, float]) ->
     )
     assert exhaustion_day is not None, "china ledger never exhausted within 200 days"
     assert exhaustion_day == pytest.approx(naive_day, abs=2.0)
+    # Calendar date, per the 2026-07-09+t convention — ~2026-11-02.
+    assert crisis2_calendar_date(naive_day) == datetime.date(2026, 11, 2)
 
 
 def test_iea_naive_exhaustion_day_derived(params: dict[str, float]) -> None:
@@ -307,6 +354,8 @@ def test_iea_naive_exhaustion_day_derived(params: dict[str, float]) -> None:
     naive_day = params["iea_committed_stock"] / params["iea_strategic_draw"]
     assert naive_day == pytest.approx(104.0 / 1.8)
     assert 50.0 < naive_day < 65.0  # sanity band around the documented ~58
+    # Calendar date, per the 2026-07-09+t convention — ~2026-09-05.
+    assert crisis2_calendar_date(naive_day) == datetime.date(2026, 9, 5)
 
 
 def test_iea_taper_extends_exhaustion_beyond_naive_estimate(params: dict[str, float]) -> None:
@@ -335,3 +384,5 @@ def test_cape_end_day_derived_and_matches_82(params: dict[str, float]) -> None:
     rate = params["cape_routing_mbbl"] / params["cape_arrival_duration_days"]
     day = params["cape_remaining"] / rate
     assert day == pytest.approx(82.0, abs=0.5)
+    # Calendar date, per the 2026-07-09+t convention — ~2026-09-29.
+    assert crisis2_calendar_date(day) == datetime.date(2026, 9, 29)

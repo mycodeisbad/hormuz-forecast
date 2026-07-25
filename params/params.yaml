@@ -934,16 +934,36 @@ BP_prewar:
   market_priced: priced
   observability_note: "AIS-tracked pipeline/terminal flow — explicitly named in the task's observable examples ('bypass')."
 
+# BP SPLIT (2026-07-24, M0a follow-up — caught evidence-hierarchy inversion, specs/06 §6):
+# the 2026-07-24 M0a build had overwritten BP_now's SOURCED Yanbu+ADCOP figure (8.8) with
+# the crisis2_init_state.json MODEL-STATE snapshot value (9.0) — a model output silently
+# replacing a primary-sourced input, backwards in the evidence hierarchy (the 9.0 figure
+# is itself DERIVED from an earlier run that used 8.8 as ITS OWN input, per BP_init's
+# rationale below). Split: BP_now restores the sourced Yanbu+ADCOP figure for any
+# FORWARD-LOOKING use (bypass_BP's own t=0 anchor going forward); BP_init is the
+# snapshot's model-state continuation value, read ONLY by the day-0 continuity test.
 BP_now:
-  value: 9.0
+  value: 8.8
   unit: mb/d
-  band: [8.0, 9.5]
-  source: "CRISIS-2.0 RE-INIT (2026-07-24, M0a build): predictions/crisis2_init_state.json model_state_at_epoch.supply_and_recovery_state.BP_bypass_mbd = 9.0 exactly — the crisis-2.0 init epoch's bypass level, direct from the registered snapshot (superseding the 8.8 mb/d Barclays/Kpler read below, which was the input to the OLD benign-clock run that PRODUCED this 9.0 snapshot value via its own BP_now+BP_rate*t ramp over 133 days)."
-  as_of: 2026-07-08
-  rationale: "BP_now is read DIRECTLY as bypass_BP's t=0 anchor (src/recovery.py, no override wrapper needed — unlike P_gulf/T, this param already IS the day-0 value, not a fraction/derived quantity). BENIGN v1.0 PROVENANCE (superseded for crisis-2.0, preserved for history): Barclays/Kpler Fig 2 — Yanbu ~7 mb/d + ADCOP ~1.8 mb/d = 8.8 mb/d (as_of 2026-07-02). ACCURACY CORRECTION note preserved: this value has ~ZERO EFFECT ON MODEL OUTPUTS regardless of exact figure — BP_now sits deep in the corridor's non-binding slack range (P_gulf < T + BP at all times in the crisis phase), so the 8.8->9.0 update is provenance-accuracy only, not a mechanism-changing correction. band tightened to [8.0, 9.5] since BP_ceiling is also 9.0 (BP_now already effectively at ceiling — see cross-check in B_taper_ref's own rationale note)."
+  band: [6.0, 9.5]
+  source: "Barclays/Kpler Fig 2 — Yanbu ~7 mb/d (Petroline running near capacity, Saudi Aramco stated pipeline at 95%+ utilisation crisis-period, Barclays 2026-07-01) + ADCOP ~1.8 mb/d (Abu Dhabi Crude Oil Pipeline, confirmed throughput per ADNOC operating bulletin). Total 8.8 mb/d. Band [6, 9.5]: floor 6.0 (Barclays lower-bound crosscheck), ceiling 9.5 = Petroline ~5+ADCOP ~1.8+small terminal overflow, consistent with BP_ceiling=9."
+  as_of: 2026-07-02
+  rationale: "RESTORED 2026-07-24 (M0a follow-up): this is the primary-sourced Yanbu+ADCOP figure — the correct value for bypass_BP's own forward-looking t=0 anchor (src/recovery.py). It was briefly overwritten same-day by the crisis2_init_state.json snapshot's model-state BP=9.0 (see BP_init below); that overwrite is the evidence-hierarchy inversion this restoration corrects — a MODEL OUTPUT (9.0, itself computed FROM this 8.8 input via the old benign-clock run's BP_now+BP_rate*t ramp over 133 days) had silently replaced the PRIMARY-SOURCED input it was derived from. 0.2 Mbbl/d GAP, DOCUMENTED NOT RECONCILED: the benign run's 133-day ramp from 8.8 at BP_rate=0.133 mb/d/day reaches BP_ceiling=9.0 well before day 133 (ramp completes in (9.0-8.8)/0.133 ≈ 1.5 days) and then holds flat at the ceiling — so the snapshot's 9.0 is simply 'BP_now ramped to its own ceiling', not a genuinely independent re-observation; the two values are NOT in tension, they are the same physical quantity at two different points on its own known ramp. ACCURACY CORRECTION note preserved: this value has ~ZERO EFFECT ON MODEL OUTPUTS regardless of exact figure — BP_now sits deep in the corridor's non-binding slack range (P_gulf < T + BP at all times in the crisis phase)."
   confidence: medium
   observability: observable
   market_priced: priced
+
+BP_init:
+  value: 9.0
+  unit: mb/d
+  band: [9.0, 9.0]
+  source: "CRISIS-2.0 RE-INIT (2026-07-24, M0a build): predictions/crisis2_init_state.json model_state_at_epoch.supply_and_recovery_state.BP_bypass_mbd = 9.0 exactly — the crisis-2.0 init epoch's bypass level, direct from the registered snapshot. This is a MODEL-STATE value (BP_now=8.8 ramped to BP_ceiling=9.0 over the old benign run's 133 days, per BP_now's own rationale), not an independent external re-observation — read ONLY by the day-0 continuity test (tests/test_crisis2_init.py), never as a forward-looking mechanism input. bypass_BP's own t=0 anchor for ANY live/forward run is BP_now (8.8), not this param."
+  as_of: 2026-07-08
+  rationale: "Split from BP_now 2026-07-24 (M0a follow-up) after catching an evidence-hierarchy inversion: BP_now had been overwritten with this same 9.0 model-state figure, which is backwards — a model OUTPUT should never silently replace the sourced INPUT it was computed from. BP_init exists solely so the continuity test can assert the snapshot's day-0 BP figure is reproduced, without contaminating BP_now's role as the sourced forward-looking anchor. Degenerate band [9.0, 9.0]: this is a point read from a specific run's specific output, not an independently-uncertain quantity."
+  confidence: low
+  observability: estimated
+  market_priced: ignored
+  observability_note: "A MODEL OUTPUT re-used as a continuity-check reference, not an independently re-sourced external figure — same caveat as B_init/P_gulf_init/T_init_mbd."
 
 BP_ceiling:
   value: 9.0

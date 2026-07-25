@@ -156,12 +156,28 @@ def test_date_logged_not_before_date_occurred_unless_backfilled(ledger: dict) ->
             assert logged >= occurred, f"{ev['id']}: date_logged {logged} < date_occurred {occurred} but not flagged backfilled"
 
 
-def test_backfilled_events_are_flagged_honestly(ledger: dict) -> None:
-    """Every event in this initial build is a retrospective reconstruction —
-    all must be flagged backfilled: true (no event predates this task's own
-    registration by claiming to have been pre-registered)."""
+def test_initial_batch_events_are_flagged_backfilled_honestly(ledger: dict) -> None:
+    """Every event in the initial ledger build (dated on or before 2026-07-24,
+    the ledger's own construction date) is a retrospective reconstruction —
+    all must be flagged backfilled: true. Events registered contemporaneously
+    afterward (e.g. a WPSR pre-registration committed the same day it is
+    dated) may legitimately be backfilled: false — see
+    test_non_backfilled_events_are_logged_same_day below."""
+    cutoff = date(2026, 7, 24)
     for ev in ledger["events"]:
-        assert ev["backfilled"] is True, f"{ev['id']}: expected backfilled=True for this initial ledger build"
+        if ev["date_occurred"] <= cutoff:
+            assert ev["backfilled"] is True, f"{ev['id']}: expected backfilled=True for the initial ledger build"
+
+
+def test_non_backfilled_events_are_logged_same_day(ledger: dict) -> None:
+    """A non-backfilled event claims to be a contemporaneous registration —
+    date_logged must equal date_occurred (same-day), not a later reconstruction
+    wearing a False flag."""
+    for ev in ledger["events"]:
+        if not ev["backfilled"]:
+            assert ev["date_logged"] == ev["date_occurred"], (
+                f"{ev['id']}: backfilled=False but date_logged != date_occurred"
+            )
 
 
 # --- affects: every param must exist in params.yaml or be a known-removed param ---

@@ -259,6 +259,19 @@ events:
     commit: 39420cd
     market_reaction_observed: "This IS the market-reaction data point (Brent settlement itself) — logged here rather than duplicated as a separate field."
 
+  - id: EV-2026-07-25-01
+    date_occurred: 2026-07-25
+    date_logged: 2026-07-25
+    backfilled: false
+    headline: "First weekly WPSR registration under the crisis-2.0 spine committed: week ending 2026-07-24, total US crude change (commercial + SPR combined) central -2.282 Mbbl draw, band [-21.650, 6.591] Mbbl — registered before the 2026-07-29 EIA release."
+    source: "predictions/2026-07-28-wpsr-registration.md"
+    source_tier: primary
+    affects: ["us_crude_production_weekly", "us_crude_imports_weekly", "us_crude_exports_weekly", "us_refinery_crude_inputs", "eia_adjustment_term", "spr_draw_week_jul10_mbbl", "spr_draw_week_jul17_mbbl", "spr_current_pace"]
+    adjudication: NO-CHANGE
+    adjudication_rationale: "This event IS the registration itself, not a params.yaml edit — a persistence forecast carrying forward the week-ending-2026-07-17 sourced inputs unchanged, per specs/06 §5's weekly spine. No param values were touched (parameters stay FROZEN between this commit and grading, per the registration's own seal). The commercial-crude figure is reported conditionally on three named SPR paths (halt/persistence/accelerated), each explicitly a policy input, not a prediction (specs/06 §1b, §5, §6) — only the SPR-policy-independent total-crude figure is the graded primary metric. Grading lands in a separate, not-yet-created file (predictions/2026-07-29-wpsr-grade.md) after the release."
+    commit: null
+    market_reaction_observed: null
+
 watch_conditions:
   - param: T_now_crisis2
     trigger: "A new Kpler/Lloyd's List Hormuz transit-count or volume estimate is published (WPSR-adjacent weekly cadence, per this param's own re-source flag)."

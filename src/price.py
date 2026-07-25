@@ -120,16 +120,32 @@ def compute_p_mkt(
     raise ValueError(f"Unknown P_mkt mode: {mode!r} (expected one of {sorted(P_MKT_MODES)})")
 
 
-def price_elastic_demand_target(P_mkt: float, P0: float, D_base: float, eps_h: float) -> float:
-    """R3 target: ΔD_price_target = D_base * eps_h * (P_mkt - P0) / P0.
+def price_elastic_demand_target(
+    P_mkt: float, P0: float, D_base: float, eps_h: float, form: str = "linear"
+) -> float:
+    """R3 target demand destruction, in either functional form (specs/06 §2
+    Module 2). `eps_h` is shared, unchanged, between both forms — it is
+    reinterpreted, not re-derived, as the constant elasticity matched at P0
+    (identical local slope at P0 by construction; divergent at high prices).
 
-    Clamped to [0, D_base]: price only ever destroys demand (a price drop
-    below P0 does not create negative destruction / added demand in this
-    MVP), and destruction cannot exceed total baseline demand.
+      - "linear" (default, benign reproduction only):
+        ΔD_target = D_base * eps_h * (P_mkt - P0) / P0.
+      - "isoelastic" (crisis-2.0 live form):
+        ΔD_target = D_base * (1 - (P_mkt/P0)^(-eps_h)) — a bounded percentage
+        response that saturates toward D_base rather than growing without limit.
+
+    Clamped to [0, D_base] under both forms: price only ever destroys demand
+    (a price drop below P0 does not create negative destruction / added
+    demand in this MVP), and destruction cannot exceed total baseline demand.
     """
     if P0 <= 0:
         raise ValueError("P0 must be positive")
-    raw = D_base * eps_h * (P_mkt - P0) / P0
+    if form == "linear":
+        raw = D_base * eps_h * (P_mkt - P0) / P0
+    elif form == "isoelastic":
+        raw = D_base * (1.0 - (P_mkt / P0) ** (-eps_h))
+    else:
+        raise ValueError(f"Unknown demand-destruction form: {form!r} (expected 'linear' or 'isoelastic')")
     return min(max(raw, 0.0), D_base)
 
 
@@ -141,6 +157,7 @@ def price_elastic_demand_destruction(
     eps_h: float,
     lag_demand: float,
     lag_form: str = "linear",
+    form: str = "linear",
 ) -> float:
     """R3: ΔD_price(t) adjusts toward its target with a lag.
 
@@ -148,8 +165,13 @@ def price_elastic_demand_destruction(
       - "linear" (default): linear-approach, ΔD(t) = ΔD(t-1) + (target-ΔD(t-1))/lag_demand.
       - "exponential": exponential smoothing with an equivalent e-folding
         time of lag_demand days (alpha = 1 - exp(-1/lag_demand)).
+
+    `form` selects the demand-destruction functional form fed to
+    price_elastic_demand_target (specs/06 §2 Module 2) — "linear" (benign
+    reproduction) or "isoelastic" (crisis-2.0 live form). Independent of
+    `lag_form`, which governs the time dynamics, not the price-response shape.
     """
-    target = price_elastic_demand_target(P_mkt, P0, D_base, eps_h)
+    target = price_elastic_demand_target(P_mkt, P0, D_base, eps_h, form=form)
 
     if lag_demand <= 0:
         new_delta_D = target
@@ -164,13 +186,25 @@ def price_elastic_demand_destruction(
     return min(max(new_delta_D, 0.0), D_base)
 
 
-def solve_P_star(G_raw: float, R_available: float, D_base: float, eps_h: float, P0: float) -> float:
-    """R7: solve for the rationing-avoidance price.
+def solve_P_star(
+    G_raw: float, R_available: float, D_base: float, eps_h: float, P0: float, form: str = "linear"
+) -> float:
+    """R7: solve for the rationing-avoidance price, inverting whichever
+    demand-destruction form (specs/06 §2 Module 2) is selected.
 
-    P_star = P0 * (1 + (G_raw - R_available) / (D_base * eps_h)).
-    G_raw is the gap BEFORE price-driven demand destruction (demand at P0
-    minus supply). Guards against eps_h <= 0 (division by zero / sign flip)
-    and non-positive D_base or P0.
+    Let f = (G_raw - R_available) / D_base — the fraction of baseline demand
+    that must be destroyed by price alone to close the gap.
+
+      - "linear" (default, benign reproduction only):
+        P_star = P0 * (1 + f / eps_h).
+      - "isoelastic" (crisis-2.0 live form — inverts price_elastic_demand_target's
+        isoelastic form): P_star = P0 * (1 - f)^(-1/eps_h). f >= 1 means the gap
+        demands destroying all (or more than) baseline demand — undefined/
+        infeasible in real terms, so P_star is returned as +inf, which the
+        dual guard (p_star_tag) always flags ordinal-only.
+
+    Guards against eps_h <= 0 (division by zero / sign flip) and non-positive
+    D_base or P0, under either form.
     """
     if eps_h <= 0:
         raise ValueError(f"eps_h must be positive to solve P_star, got {eps_h!r}")
@@ -178,7 +212,14 @@ def solve_P_star(G_raw: float, R_available: float, D_base: float, eps_h: float, 
         raise ValueError(f"D_base must be positive to solve P_star, got {D_base!r}")
     if P0 <= 0:
         raise ValueError(f"P0 must be positive to solve P_star, got {P0!r}")
-    return P0 * (1.0 + (G_raw - R_available) / (D_base * eps_h))
+    if form == "linear":
+        return P0 * (1.0 + (G_raw - R_available) / (D_base * eps_h))
+    if form == "isoelastic":
+        f = (G_raw - R_available) / D_base
+        if f >= 1.0:
+            return math.inf
+        return P0 * (1.0 - f) ** (-1.0 / eps_h)
+    raise ValueError(f"Unknown P_star form: {form!r} (expected 'linear' or 'isoelastic')")
 
 
 def p_star_out_of_valid_range(P_star: float, P0: float, ceiling: float = 150.0, multiple: float = 2.0) -> bool:
@@ -211,6 +252,58 @@ def p_star_out_of_valid_range(P_star: float, P0: float, ceiling: float = 150.0, 
     MODEL_CARD.md finding #2 for the full interpretation.
     """
     return P_star > ceiling or P_star > multiple * P0
+
+
+def implied_demand_destruction_frac(G_raw: float, R_available: float, D_base: float) -> float:
+    """f = (G_raw - R_available) / D_base — the fraction of baseline demand
+    the isoelastic form's P_star implies destroying by price alone. By
+    construction of solve_P_star's isoelastic inversion, this equals the
+    isoelastic demand-destruction target evaluated at P_star / D_base
+    exactly (specs/06 §2 Module 2 dual guard, condition (i))."""
+    return (G_raw - R_available) / D_base
+
+
+def p_star_tag(
+    P_star: float,
+    f: float,
+    max_historical_demand_destruction_frac: float,
+    p_star_historical_max_real: float,
+) -> str:
+    """Dual guard (specs/06 §2 Module 2, §9 Decisions D3): a cardinal P_star
+    claim is permitted only where BOTH hold — f <= max_historical_demand_
+    destruction_frac (condition i) AND P_star <= p_star_historical_max_real
+    (condition ii). Returns 'cardinal' or 'ordinal'.
+
+    At all eps_h in the sourced band, condition (ii) binds first: the
+    f-terms cardinal ceiling implied by condition (ii) alone
+    (1 - (p_star_historical_max_real/P0)^(-eps_h), see gap_price_clearable)
+    is far below the 5% threshold in condition (i) — condition (i) is a
+    backstop, not the binding constraint, under this param set.
+    """
+    if f > max_historical_demand_destruction_frac:
+        return "ordinal"
+    if P_star > p_star_historical_max_real:
+        return "ordinal"
+    return "cardinal"
+
+
+def gap_price_clearable(
+    R_available: float,
+    D_base: float,
+    P0: float,
+    eps_h: float,
+    p_star_historical_max_real: float,
+) -> float:
+    """The largest total gap (mb/d, R_available + price-destroyed demand)
+    price could clear while staying inside the dual guard's price-level
+    ceiling (condition ii) — the citable cardinal quantity when P_star itself
+    is ordinal-only (specs/06 §2 Module 2, item 3).
+
+    f_max is the isoelastic demand-destruction fraction at which P_star
+    exactly equals p_star_historical_max_real: f_max = 1 - (ceiling/P0)^(-eps_h).
+    """
+    f_max = 1.0 - (p_star_historical_max_real / P0) ** (-eps_h)
+    return R_available + f_max * D_base
 
 
 def mispricing_shortfall(P_star: float, P_mkt: float) -> float:

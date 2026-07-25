@@ -42,6 +42,8 @@ class StepState:
     china_reserve_remaining: float = 0.0  # Mbbl remaining in China's reserve stock (0 when not decomposing)
     iea_committed_remaining: float = 0.0  # Mbbl remaining in IEA committed release ledger (0 when not depleting)
     cape_remaining: float = 0.0  # Mbbl remaining in the crisis-2.0 in-flight cape ledger (0 when not stateful-cape)
+    p_star_tag: str = "cardinal"  # 'cardinal' | 'ordinal' — dual guard (specs/06 §2 Module 2, §9 D3)
+    gap_price_clearable: float = 0.0  # mb/d, the citable cardinal quantity when p_star_tag == 'ordinal'
 
 
 def load_params(

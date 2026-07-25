@@ -25,10 +25,11 @@ p_mkt_mode: futures_implied   # P_mkt(t) pluggable input, SURVIVING modes only: 
                                # conflict (load-bearing test infrastructure for ~15 tests) — RESOLVED 2026-07-24: its
                                # deterministic P_mkt=P0 behavior was demoted to tests/conftest.py:sanguine_series
                                # (consumed via 'exogenous'), and the production mode was removed for real.
-futures_anchors_status: STALE   # informational marker: the live futures_anchor_day_*/price_* params in params.yaml
-                                  # are still the BENIGN-era term structure (peak $124.61 Apr 10 -> $73.63 Jun 26,
-                                  # 2026). Re-sourcing to the live crisis-2.0 term structure (front WTI low-to-mid
-                                  # $80s, Brent Sep ~$88.1, as_of 2026-07-17) is Build order §8 step 5, NOT done here.
+futures_anchors_status: CRISIS2_VINTAGE   # RESOLVED 2026-07-24 (Build order §8 step 5): futures_anchor_day_*/price_*
+                                  # in params.yaml are now crisis-2.0-clock (day 0 = 2026-07-09), re-sourced through
+                                  # 2026-07-24 ($84.95 day 6 -> $97.00 day 15, post-Kuwait-strike path). Re-source
+                                  # weekly alongside the EIA WPSR cadence; anchors_valid_for_scenario only needs
+                                  # revisiting when the anchors themselves are next re-sourced.
 cape_new_loadings: 0.0   # HARD-CODED INVARIANT — must stay 0.0. New Cape-routing loadings beyond the sourced
                           # 2026-06-17 Kpler snapshot are prohibited (no-extrapolation rule). The config load-time
                           # validation guard (src/io.py, check 4) rejects any non-zero value under scenario=crisis2.
@@ -38,6 +39,9 @@ spr_switch_b_emergency: false   # crisis-2.0-only, informational (not yet read b
                                   # EPCA §161(d) emergency-authority policy switch, default OFF. Never a model
                                   # prediction — SPR draws/policy triggers are scenario-conditioning inputs only
                                   # (specs/06 §1(b), §6).
+price_star_form: isoelastic  # R3/R7 demand-destruction functional form: isoelastic (crisis-2.0 live form,
+                               # specs/06 §2 Module 2) | linear (benign reproduction ONLY — the config
+                               # validation guard, src/io.py check 1c, rejects 'linear' for scenario != benign).
 r_available_shape: linear  # R5 taper shape: linear | step | convex (robustness-checked, see validation/robustness.py)
 lag_form: linear          # R3 demand-adjustment response form: linear | exponential (robustness-checked)
 buffer_scope: commercial # B(t) scope: commercial (primary case, OECD-commercial only) | all_reserves (upper-bound bracket, adds strategic+China)

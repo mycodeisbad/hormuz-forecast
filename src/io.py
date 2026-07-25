@@ -89,6 +89,19 @@ def validate_config(config: dict[str, Any], raw_params: dict[str, Any]) -> None:
                 "running crisis2 with futures_implied."
             )
 
+    # 1c. Linear-form guard (specs/06 §2 Module 2, build order §8 step 5):
+    #     the linear demand-destruction form (and its P*>2xP0 guard) is
+    #     retained ONLY for benign reproduction — crisis-2.0 runs must use
+    #     the isoelastic form + dual guard. config.yaml's price_star_form
+    #     defaults to 'isoelastic' when absent, so this only fires on an
+    #     explicit, wrong override.
+    if scenario != "benign" and config.get("price_star_form", "isoelastic") == "linear":
+        raise ConfigValidationError(
+            "config.yaml price_star_form='linear' is retained for benign reproduction "
+            "only; scenario != 'benign' must use the isoelastic form + dual guard, per "
+            "specs/06-us-crisis2-architecture.md §2 Module 2."
+        )
+
     # 2. Removed-param guard: a scenario="crisis2" run must not be reading a
     #    params.yaml that still carries a CUT param key (stale file guard).
     if scenario == "crisis2":

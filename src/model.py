@@ -7,6 +7,7 @@ specs/hormuz-rationing-race-spec.md. Does not build Block D (price -> output).
 from __future__ import annotations
 
 import math
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -26,7 +27,16 @@ from src.buffer import (
     net_draw,
 )
 from src.io import validate_config
-from src.price import compute_p_mkt, mispricing_shortfall, price_elastic_demand_destruction, rationing_avoided, solve_P_star
+from src.price import (
+    compute_p_mkt,
+    gap_price_clearable,
+    implied_demand_destruction_frac,
+    mispricing_shortfall,
+    p_star_tag,
+    price_elastic_demand_destruction,
+    rationing_avoided,
+    solve_P_star,
+)
 from src.rationing import RaceOutcome, available_drawdown_rate, compute_race_outcome, draw_inventory, effective_floor
 from src.recovery import (
     BLOCK_B_REQUIRED,
@@ -320,6 +330,7 @@ def run_simulation(
     p_mkt_mode: str = "futures_implied",
     r_available_shape: str = "linear",
     lag_form: str = "linear",
+    price_star_form: str = "isoelastic",
     exogenous_p_mkt: dict[int, float] | None = None,
     eia_anchors: list[tuple[float, float]] | None = None,
     futures_anchors: list[tuple[float, float]] | None = None,
@@ -556,7 +567,9 @@ def run_simulation(
 
         # R7: solved rationing-avoidance price (depends only on G_raw and
         # R_available — never on P_mkt, so no circularity with R2 below).
-        P_star = solve_P_star(G_raw, R_available, effective_D_base, params["eps_h"], params["P0"])
+        P_star = solve_P_star(
+            G_raw, R_available, effective_D_base, params["eps_h"], params["P0"], form=price_star_form,
+        )
 
         # R2: market price is supplied, not solved.
         P_mkt = compute_p_mkt(
@@ -567,7 +580,21 @@ def run_simulation(
         # R3: price-elastic demand destruction, lagged toward its target.
         delta_D_price = price_elastic_demand_destruction(
             delta_D_price, P_mkt, params["P0"], effective_D_base, params["eps_h"],
-            params["lag_demand"], lag_form=lag_form,
+            params["lag_demand"], lag_form=lag_form, form=price_star_form,
+        )
+
+        # Dual guard (specs/06 §2 Module 2, §9 D3): cardinal only where BOTH
+        # implied demand destruction and the P_star level stay inside
+        # historical experience. gap_price_clearable is the citable cardinal
+        # quantity when P_star itself is ordinal-only.
+        f_implied = implied_demand_destruction_frac(G_raw, R_available, effective_D_base)
+        star_tag = p_star_tag(
+            P_star, f_implied,
+            params["max_historical_demand_destruction_frac"], params["p_star_historical_max_real"],
+        )
+        gap_clearable = gap_price_clearable(
+            R_available, effective_D_base, params["P0"], params["eps_h"],
+            params["p_star_historical_max_real"],
         )
 
         D = demand(effective_D_base, delta_D_price)
@@ -605,6 +632,8 @@ def run_simulation(
                 china_reserve_remaining=china_reserve_remaining,
                 iea_committed_remaining=iea_committed_remaining,
                 cape_remaining=cape_remaining_state,
+                p_star_tag=star_tag,
+                gap_price_clearable=gap_clearable,
             )
         )
 
@@ -659,6 +688,11 @@ def _format_outcome(result: SimulationResult) -> str:
 
 
 def main() -> None:
+    # ponytail: Windows consoles default stdout to the system codepage (cp1252),
+    # which can't encode the unicode arrows/approx signs in the report prints
+    # below — reconfigure to utf-8 so `make run` completes on Windows.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     config = load_config(ROOT / "config.yaml")
     raw = _load_raw_params(ROOT / "params" / "params.yaml")
     validate_config(config, raw)
@@ -675,6 +709,7 @@ def main() -> None:
     dt = float(config["dt"])
     r_available_shape = str(config.get("r_available_shape", "linear"))
     lag_form = str(config.get("lag_form", "linear"))
+    price_star_form = str(config.get("price_star_form", "isoelastic"))
 
     # Baseline balance identity (must still hold; price-elastic demand
     # destruction does not touch this — at P_mkt=P0, delta_D_price=0).
@@ -691,6 +726,7 @@ def main() -> None:
     result = run_simulation(
         commercial_params, T_cal=T_cal, dt=dt,
         p_mkt_mode=p_mkt_mode, r_available_shape=r_available_shape, lag_form=lag_form,
+        price_star_form=price_star_form,
     )
     result.config = config
     result.placeholders_used = placeholders_used
@@ -698,6 +734,7 @@ def main() -> None:
     result_all_reserves = run_simulation(
         all_reserves_params, T_cal=T_cal, dt=dt,
         p_mkt_mode=p_mkt_mode, r_available_shape=r_available_shape, lag_form=lag_form,
+        price_star_form=price_star_form,
     )
 
     # Hidden-supply scope reconciliation: commercial-alone (no offset, the
@@ -707,6 +744,7 @@ def main() -> None:
     result_with_offset = run_simulation(
         commercial_params, T_cal=T_cal, dt=dt,
         p_mkt_mode=p_mkt_mode, r_available_shape=r_available_shape, lag_form=lag_form,
+        price_star_form=price_star_form,
         include_hidden_supply=True,
     )
 
@@ -718,6 +756,7 @@ def main() -> None:
     result_iea = run_simulation(
         commercial_params, T_cal=T_cal, dt=dt,
         p_mkt_mode=p_mkt_mode, r_available_shape=r_available_shape, lag_form=lag_form,
+        price_star_form=price_star_form,
         include_hidden_supply=True,
         include_iea_depleting=True,
     )
@@ -734,6 +773,7 @@ def main() -> None:
     result_unified = run_simulation(
         params_unified, T_cal=T_cal, dt=dt,
         p_mkt_mode=p_mkt_mode, r_available_shape=r_available_shape, lag_form=lag_form,
+        price_star_form=price_star_form,
         include_hidden_supply=True,
         include_china_decomposition=True,
         include_iea_depleting=True,
@@ -750,6 +790,7 @@ def main() -> None:
         commercial_params, T_cal=T_cal, dt=dt,
         p_mkt_mode="futures_implied",
         r_available_shape=r_available_shape, lag_form=lag_form,
+        price_star_form=price_star_form,
         include_hidden_supply=True,
     )
 
@@ -767,7 +808,7 @@ def main() -> None:
     print("Rationing-race model run complete")
     print(f"  T_cal={T_cal} dt={dt} scenario={config.get('scenario')} p_mkt_mode={p_mkt_mode}")
     print(f"  Baseline identity OK: P_und+P_gulf_prewar={identity:.2f} == D_base={params['D_base']:.2f}")
-    print(f"  t=0: G(0)={s0.G:.3f}  P_star(0)={s0.P_star:.2f}  P_mkt(0)={s0.P_mkt:.2f}  delta_D_price(0)={s0.delta_D_price:.4f}")
+    print(f"  t=0: G(0)={s0.G:.3f}  P_star(0)={s0.P_star:.2f} [{s0.p_star_tag}]  P_mkt(0)={s0.P_mkt:.2f}  delta_D_price(0)={s0.delta_D_price:.4f}")
     print(f"  Block B (real curves):       {_format_outcome(result)}")
     print(f"  All-reserves upper bound:    {_format_outcome(result_all_reserves)}")
     trough_no_offset = min(result.steps, key=lambda s: s.B)
@@ -782,6 +823,19 @@ def main() -> None:
     )
     print(f"  PLACEHOLDER (unsourced, band-midpoint) params used: {sorted(placeholders_used)}")
     print(f"  chart -> {chart_path}")
+
+    print()
+    print(f"Module 2 (isoelastic P_star, dual guard) — form={price_star_form}:")
+    by_day = {int(s.t): s for s in result.steps}
+    for d in (0, 30, 90):
+        step = by_day.get(d)
+        if step is None:
+            continue
+        print(
+            f"  day {d:3d}: P_mkt=${step.P_mkt:.2f}  P_star_tag={step.p_star_tag}  "
+            f"gap(G_raw-R_available)={step.G_raw - step.R_available:.2f} mb/d  "
+            f"gap_price_clearable={step.gap_price_clearable:.2f} mb/d"
+        )
 
     # ── IEA depleting-flow cascade report ─────────────────────────────────────
     def _q_avg_G(steps: list, days: range) -> float:
@@ -872,8 +926,14 @@ def main() -> None:
     print(f"    Day ~{iea_taper_onset}  IEA release taper begins ({params['iea_committed_stock']:.0f} Mbbl ledger, {params['iea_taper_cushion']:.0f} Mbbl cushion)")
     print(f"    Day ~{iea_practical_exh}  IEA practical exhaustion — commercial buffer absorbs full gap")
 
+    q3_ordinal_n = sum(1 for s in Q3_steps if s.p_star_tag == "ordinal")
     print()
     print("Futures-implied timing mispricing (Q3 = days 126-217):")
+    if q3_ordinal_n:
+        print(
+            f"  Q3 P_star: ordinal on {q3_ordinal_n}/{len(Q3_steps)} days (dual guard, specs/06 §2 Module 2) — "
+            "the $-figures below are NOT citable $/bbl forecasts, direction/magnitude-of-decoupling signal only."
+        )
     print(f"  Q3 avg P_star (rationing-avoidance price): ${q3_avg_p_star:.2f}")
     print(f"  Q3 avg P_mkt  (Brent futures actual path): ${q3_avg_p_mkt:.2f}")
     print(f"  Q3 avg mispricing shortfall (P_star - P_mkt when below): ${q3_avg_shortfall:.2f}/bbl")

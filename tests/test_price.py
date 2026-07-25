@@ -6,9 +6,12 @@ import pytest
 
 from src.price import (
     compute_p_mkt,
+    gap_price_clearable,
+    implied_demand_destruction_frac,
     mispricing_shortfall,
     p_mkt_exogenous,
     p_mkt_fundamentals,
+    p_star_tag,
     price_elastic_demand_destruction,
     price_elastic_demand_target,
     rationing_avoided,
@@ -170,3 +173,111 @@ def test_rationing_avoided_verdict() -> None:
     assert rationing_avoided(P_mkt=150.0, P_star=150.0) is True
     assert rationing_avoided(P_mkt=160.0, P_star=150.0) is True
     assert rationing_avoided(P_mkt=100.0, P_star=150.0) is False
+
+
+# --- Module 2: isoelastic form + dual guard (specs/06 §2 Module 2, §9 D3) ---
+
+P0 = 72.0
+D_BASE = 102.5
+EPS_H = 0.015
+MAX_FRAC = 0.05
+P_STAR_CEILING = 222.0
+
+
+def test_isoelastic_matches_linear_slope_at_p0() -> None:
+    """The isoelastic and linear demand-destruction forms must be locally
+    identical at P0 — same eps_h, same slope, by construction (specs/06 §2
+    Module 2 eps_h mapping convention). Checked via a tiny symmetric bump
+    around P0, since both forms are exactly 0 at P0 itself."""
+    bump = 1e-3
+    linear_up = price_elastic_demand_target(P0 + bump, P0, D_BASE, EPS_H, form="linear")
+    iso_up = price_elastic_demand_target(P0 + bump, P0, D_BASE, EPS_H, form="isoelastic")
+    assert linear_up == pytest.approx(iso_up, rel=1e-3)
+
+
+def test_isoelastic_diverges_from_linear_at_high_price() -> None:
+    """Deliberately divergent at high prices, by design (specs/06 §2 Module 2
+    'form change') — isoelastic saturates toward D_base; linear does not."""
+    linear_far = price_elastic_demand_target(10_000.0, P0, D_BASE, EPS_H, form="linear")
+    iso_far = price_elastic_demand_target(10_000.0, P0, D_BASE, EPS_H, form="isoelastic")
+    assert linear_far == pytest.approx(D_BASE)  # clamped ceiling reached, unbounded by construction
+    assert iso_far < linear_far  # isoelastic saturates well below D_base at the same price
+    assert 0.0 < iso_far < D_BASE
+
+
+def test_price_elastic_demand_target_unknown_form_raises() -> None:
+    with pytest.raises(ValueError):
+        price_elastic_demand_target(100.0, P0, D_BASE, EPS_H, form="quadratic")
+
+
+def test_solve_p_star_isoelastic_at_p0_when_gap_matches_available() -> None:
+    P_star = solve_P_star(G_raw=5.0, R_available=5.0, D_base=D_BASE, eps_h=EPS_H, P0=P0, form="isoelastic")
+    assert P_star == pytest.approx(P0)
+
+
+def test_solve_p_star_isoelastic_round_trips_through_demand_target() -> None:
+    """P_star's isoelastic inversion must round-trip: plugging P_star back
+    into the isoelastic demand-destruction target must reproduce the gap
+    fraction f exactly (this is the algebraic identity the dual guard's
+    condition (i) relies on)."""
+    G_raw, R_available = 20.0, 12.0
+    f = (G_raw - R_available) / D_BASE
+    P_star = solve_P_star(G_raw=G_raw, R_available=R_available, D_base=D_BASE, eps_h=EPS_H, P0=P0, form="isoelastic")
+    implied = price_elastic_demand_target(P_star, P0, D_BASE, EPS_H, form="isoelastic")
+    assert implied == pytest.approx(f * D_BASE, rel=1e-6)
+
+
+def test_solve_p_star_isoelastic_returns_inf_when_f_at_or_above_one() -> None:
+    """f = (G_raw - R_available)/D_base >= 1 means destroying all baseline
+    demand still wouldn't close the gap — undefined in real terms, flagged
+    as +inf (always ordinal via p_star_tag, never a finite $/bbl figure)."""
+    P_star = solve_P_star(G_raw=D_BASE, R_available=0.0, D_base=D_BASE, eps_h=EPS_H, P0=P0, form="isoelastic")
+    assert P_star == float("inf")
+
+
+def test_solve_p_star_unknown_form_raises() -> None:
+    with pytest.raises(ValueError):
+        solve_P_star(G_raw=10.0, R_available=5.0, D_base=D_BASE, eps_h=EPS_H, P0=P0, form="quadratic")
+
+
+def test_dual_guard_condition_ii_binds_before_condition_i() -> None:
+    """Derived from the sourced params (specs/06 §9 D3): at eps_h in
+    [0.008, 0.025], the f-terms cardinal ceiling implied by condition (ii)
+    (P_star <= 222) is far below condition (i)'s 5% threshold — condition
+    (ii) always binds first."""
+    for eps_h in (0.008, 0.015, 0.025):
+        f_max = 1.0 - (P_STAR_CEILING / P0) ** (-eps_h)
+        assert f_max < MAX_FRAC, f"eps_h={eps_h}: f_max={f_max} not below MAX_FRAC={MAX_FRAC}"
+    # central eps_h: f_max ~1.7%, band top (eps_h=0.025): ~2.8%, both < 5%.
+    f_max_central = 1.0 - (P_STAR_CEILING / P0) ** (-0.015)
+    assert f_max_central == pytest.approx(0.017, abs=0.002)
+
+
+def test_p_star_tag_cardinal_inside_both_guards() -> None:
+    """A small gap, comfortably inside both guard conditions, must tag cardinal."""
+    G_raw, R_available = 6.0, 5.0  # f = 1/102.5 ~ 0.0098, well under either bound
+    P_star = solve_P_star(G_raw=G_raw, R_available=R_available, D_base=D_BASE, eps_h=EPS_H, P0=P0, form="isoelastic")
+    f = implied_demand_destruction_frac(G_raw, R_available, D_BASE)
+    assert p_star_tag(P_star, f, MAX_FRAC, P_STAR_CEILING) == "cardinal"
+
+
+def test_p_star_tag_ordinal_when_gap_exceeds_guard() -> None:
+    """A crisis-2.0-scale gap (~9 mb/d) blows through the guard — must tag
+    ordinal, and specifically via condition (ii) since it binds first."""
+    G_raw, R_available = 12.0, 10.0  # f ~ 0.0195, > f_max (~0.017) but < MAX_FRAC (0.05)
+    P_star = solve_P_star(G_raw=G_raw, R_available=R_available, D_base=D_BASE, eps_h=EPS_H, P0=P0, form="isoelastic")
+    f = implied_demand_destruction_frac(G_raw, R_available, D_BASE)
+    assert f < MAX_FRAC  # condition (i) alone would NOT flag this
+    assert P_star > P_STAR_CEILING  # condition (ii) is what actually fires
+    assert p_star_tag(P_star, f, MAX_FRAC, P_STAR_CEILING) == "ordinal"
+
+
+def test_gap_price_clearable_matches_f_max_boundary() -> None:
+    """gap_price_clearable(R_available) must equal exactly the gap whose
+    isoelastic P_star sits at the guard ceiling — i.e. tagging that gap
+    should land exactly on the cardinal/ordinal boundary."""
+    R_available = 90.0
+    gap = gap_price_clearable(R_available, D_BASE, P0, EPS_H, P_STAR_CEILING)
+    G_raw = gap  # by construction, R_available=90 => G_raw - R_available = f_max*D_base
+    P_star = solve_P_star(G_raw=G_raw, R_available=R_available, D_base=D_BASE, eps_h=EPS_H, P0=P0, form="isoelastic")
+    assert P_star == pytest.approx(P_STAR_CEILING, rel=1e-6)

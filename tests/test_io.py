@@ -111,6 +111,55 @@ def test_guard_accepts_futures_implied_under_crisis2_once_anchors_resourced() ->
     )
 
 
+# --- Guard check 1c: linear-form guard (Module 2) ---
+
+
+def test_guard_rejects_linear_price_star_form_under_crisis2() -> None:
+    with pytest.raises(ConfigValidationError):
+        validate_config(
+            {
+                "scenario": "crisis2", "p_mkt_mode": "futures_implied",
+                "cape_new_loadings": 0.0, "price_star_form": "linear",
+            },
+            FRESH_VINTAGE_RAW_PARAMS,
+        )
+
+
+def test_guard_accepts_isoelastic_price_star_form_under_crisis2() -> None:
+    validate_config(
+        {
+            "scenario": "crisis2", "p_mkt_mode": "futures_implied",
+            "cape_new_loadings": 0.0, "price_star_form": "isoelastic",
+        },
+        FRESH_VINTAGE_RAW_PARAMS,
+    )
+
+
+def test_guard_defaults_price_star_form_to_isoelastic_when_absent() -> None:
+    """A crisis2 config that omits price_star_form entirely must not be
+    rejected — the guard's default (isoelastic) is the safe value."""
+    validate_config(
+        {"scenario": "crisis2", "p_mkt_mode": "futures_implied", "cape_new_loadings": 0.0},
+        FRESH_VINTAGE_RAW_PARAMS,
+    )
+
+
+def test_guard_check_1c_exempts_benign_scenario() -> None:
+    """The linear-form guard is scoped like checks 1/1b (non-benign only) —
+    the frozen v1.0-benign-wrap config never carries a price_star_form key at
+    all (scope guard, check 3, already rejects any extra benign key), so this
+    just confirms check 1c itself never fires for scenario='benign'."""
+    validate_config(
+        {
+            "T_cal": 365, "dt": 1, "seed": 42, "scenario": "benign",
+            "p_mkt_mode": "eia_steo", "r_available_shape": "linear",
+            "lag_form": "linear", "buffer_scope": "commercial",
+            "include_hidden_supply": False,
+        },
+        {},
+    )
+
+
 # --- Guard check 2: removed-param guard ---
 
 
@@ -195,22 +244,18 @@ def test_guard_defaults_cape_new_loadings_to_zero_when_absent() -> None:
 # --- Live-config sanity check ---
 
 
-def test_live_config_yaml_currently_blocked_pending_anchor_resourcing() -> None:
-    """The repo's actual config.yaml (scenario=crisis2, p_mkt_mode=futures_implied)
-    is, as of 2026-07-24, correctly BLOCKED by the stale-futures-anchor guard
-    (check 1b) — config.yaml's own `futures_anchors_status: STALE` comment
-    already documents this; the guard now enforces it instead of leaving it
-    informational. This is expected until the anchors are re-sourced and
-    re-indexed to the crisis-2.0 clock (specs/06 §2 Module 2 build step),
-    at which point futures_anchor_vintage.anchors_valid_for_scenario in
-    params.yaml gets updated to cover 'crisis2' and this test should be
-    replaced with a pass-the-guard assertion again."""
+def test_live_config_yaml_passes_the_guard() -> None:
+    """RESOLVED 2026-07-24 (Build order §8 step 5, Module 2): the repo's actual
+    config.yaml (scenario=crisis2, p_mkt_mode=futures_implied, price_star_form=
+    isoelastic) now passes the config validation guard — futures_anchor_day_*/
+    price_* in params.yaml were re-sourced and re-indexed to the crisis-2.0
+    clock, and futures_anchor_vintage.anchors_valid_for_scenario now covers
+    'crisis2'. `make run` is unblocked."""
     with open(ROOT / "config.yaml", encoding="utf-8") as f:
         config = yaml.safe_load(f)
     with open(PARAMS_PATH, encoding="utf-8") as f:
         raw_params = yaml.safe_load(f)
-    with pytest.raises(ConfigValidationError):
-        validate_config(config, raw_params)
+    validate_config(config, raw_params)  # must not raise
 
 
 # --- Metadata completeness ---

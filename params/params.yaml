@@ -442,229 +442,126 @@ B_floor_allreserves:
 # and §9 Decisions D2 — both STEO vintages assumed the MOU held, void since 2026-07-08.
 # Full values/rationale preserved at git tag v1.0-benign-wrap.
 
-# --- FUTURES CURVE ANCHORS (P_mkt 'futures_implied' mode) ---
-# Observed Brent front-month price path during the crisis, sampled at key
-# inflection points. Source: multiple (noted per anchor).
-# DAY INDEX: day 0 = 2026-02-25 (crisis onset), same convention as EIA anchors.
-#
-# PURPOSE: an INDEPENDENT market-expectation track to corroborate (or
-# challenge) the EIA STEO price path.  Where eia_steo uses an institution's
-# forecast, futures_implied uses the MARKET'S own quoted forward prices —
-# an independent test of the timing-mispricing finding.
-#
-# KEY SOURCED FACT: Brent front peaked ~$117 on ~Apr 30 (day 64) while the
-# December 2026 contract was simultaneously pricing ~$82 ("Brent Backwardation
-# Bet: $117 Now, $82 December" — fvr07.substack.com, ~Apr 30 2026).  The
-# curve then sold off sharply by Jun 12 (day 107) to ~$77, DESPITE
-# commercial inventories STILL FALLING (EIA: 8.3 Mbbl draw in the week to
-# Jun 12, stocks 6% below 5-yr average — commodity-board.com).
-# By Jun 25 (day 120) Brent had settled near $74, with the curve slipping
-# toward contango for forward months (Base Research LinkedIn post, ~Jun 25).
-#
-# KEY COMPARISON vs EIA STEO: EIA priced Dec-2026 at $89; the market
-# (as of the Apr 30 curve) implied Dec-2026 at $82 — the market was even
-# MORE bearish on persistence than the EIA, yet the physical system (model
-# Q3 draw 7.29 mb/d > Q2 6.35 mb/d; China reserve exhaustion ~day 133)
-# was actually ACCELERATING into Q3 as the curve priced resolution.
+# TOMBSTONE (2026-07-24, Module 2 build step, specs/06 §8 step 5): the eight
+# benign-clock futures_anchor_day_0..7/price_0..7 entries (day 0 = 2026-02-25,
+# Apr-Jun 2026 EIA spot path) are REPLACED below by four crisis-2.0-clock
+# anchors (day 0 = 2026-07-09, per specs/06 §2 Module 0 "Calendar convention").
+# Full old values/rationale preserved in git history and at tag
+# v1.0-benign-wrap — this is a re-sourcing + re-indexing, not new data loss.
+
+# --- FUTURES CURVE ANCHORS (P_mkt 'futures_implied' mode) — CRISIS-2.0 VINTAGE ---
+# Observed Brent front-month settlement path since the crisis-2.0 clock reset
+# (day 0 = 2026-07-09), re-sourced 2026-07-24 (specs/06 §8 build order step 5).
+# The model's futures_implied_anchors_from_params() sorts all anchors by day
+# value, so index numbers do not need to be sequential.
 futures_anchor_day_0:
-  value: 0.0
+  value: 6.0
   unit: days
   band: null
-  source: "Model clock convention: day 0 = 2026-02-25 (crisis onset)."
-  as_of: 2026-07-02
-  rationale: "Calendar anchor — same as eia_anchor_day_0."
-  confidence: medium
+  source: "Model clock convention: day t = 2026-07-09 + t (crisis-2.0 clock, specs/06 §2 Module 0 'Calendar convention'). Day 6 = 2026-07-15."
+  as_of: 2026-07-15
+  rationale: "First re-sourced crisis-2.0 anchor. Before this day, the interpolator flat-backfills from this anchor's price (documented behavior of src.price._piecewise_linear_price_path, clamped before the first anchor) — no earlier crisis-2.0-clock Brent print was retrieved."
+  confidence: high
   observability: observable
   market_priced: priced
 
 futures_anchor_price_0:
-  value: 72.0
+  value: 84.95
   unit: USD/bbl
-  band: null
-  source: "= P0 (pre-shock Brent). Same as eia_anchor_price_0."
-  as_of: 2026-07-02
-  rationale: "Pre-war Brent baseline. Day-0 futures_implied price = P0 by convention."
-  confidence: medium
+  band: [83.0, 87.0]
+  source: "Sep-2026 Brent futures settlement, 2026-07-15."
+  as_of: 2026-07-15
+  rationale: "First crisis-2.0-clock settlement point, well above P0 ($72) but below the later post-Kuwait-strike spike."
+  confidence: high
   observability: observable
   market_priced: priced
 
 futures_anchor_day_1:
-  value: 44.0
+  value: 8.0
   unit: days
-  band: [37.0, 51.0]
-  source: "CORRECTED 2026-07-06: EIA weekly Europe Brent Spot Price FOB (eia.gov/dnav/pet/hist/LeafHandler.ashx, retrieved 2026-07-06): week ending Apr 10, 2026 = $124.61/bbl (highest weekly print in the crisis). Day 44 = Feb 25 + 44 days = Apr 10. PRIOR VALUE (day 64, $117) was wrong: it was anchored to a Substack narrative post citing '$117 Now' on ~Apr 30, but EIA spot data shows the actual PEAK was the week of Apr 10 at $124.61. The Apr 30 Substack post likely cited an intraday or mid-session quote after the spot had already pulled back from its peak (~Apr 24: $109.62, May 1: $119.63 secondary). Band [37, 51] spans the Apr 3-Apr 17 window (Apr 3: $123.94, Apr 10: $124.61, Apr 17: $114.43) where prices were highest."
-  as_of: 2026-04-10
-  rationale: "True spot Brent peak per EIA weekly series. The simultaneous Dec-2026 futures price was ~$82 (Substack fvr07.substack.com, Apr 30 2026: '$117 Now, $82 in December' — the $82 Dec forward is still valid even though the $117 spot front figure was for a slightly different date). The PEAK-TO-TROUGH timing finding (spot peak Apr 10 → near-P0 by Jun 26, ~77 days) is actually sharper than the prior parameterization implied. SECONDARY PEAK: the spot recovered to $119.63 on May 1 (day 65) after pulling back to $109.62 on Apr 24 — captured by futures_anchor_day_6/price_6 below."
+  band: null
+  source: "Model clock convention: day t = 2026-07-09 + t. Day 8 = 2026-07-17."
+  as_of: 2026-07-17
+  rationale: "Post-Kuwait-strike close — captures the discrete supply-shock repricing two days after the day-6 anchor."
   confidence: high
   observability: observable
   market_priced: priced
 
 futures_anchor_price_1:
-  value: 124.61
+  value: 88.10
   unit: USD/bbl
-  band: [123.94, 125.0]
-  source: "CORRECTED 2026-07-06: EIA weekly Europe Brent Spot Price FOB (eia.gov/dnav/pet, retrieved 2026-07-06): week ending Apr 10, 2026 = $124.61/bbl. Corroborating: week ending Apr 3, 2026 = $123.94 (tight band [123.94, 125] spans these two consecutive weeks). Prior value $117 was a narrative-post quote (Substack, ~Apr 30) which post-dated the true spot peak. The Dec-2026 forward price (~$82) quoted in the Substack Apr 30 post remains valid as an independent forward curve data point (see futures_anchor_price_4 rationale)."
-  as_of: 2026-04-10
-  rationale: "True EIA-sourced Brent spot peak. The previous $117 figure was a secondary-source narrative anchor that understated the actual spot peak by ~$7.61/bbl. The corrected value tightens the band substantially: EIA weekly data provides a narrow [123.94, 124.61] range for the peak week (Apr 3-10) vs. the old [113, 124] range from multiple secondary sources. The $124.61 → $73.63 (day 121) round-trip is still the same timing argument, now with a confirmed EIA source on both ends."
+  band: [86.0, 90.0]
+  source: "Close, 2026-07-17, post-Kuwait-strike."
+  as_of: 2026-07-17
+  rationale: "Confirms the curve moving further above P0 following the Kuwait strike, consistent with an escalating-not-de-escalating near-term risk premium."
   confidence: high
   observability: observable
   market_priced: priced
 
 futures_anchor_day_2:
-  value: 107.0
+  value: 14.0
   unit: days
-  band: [105.0, 110.0]
-  source: "2026-06-12: EIA weekly Europe Brent Spot Price FOB (eia.gov/dnav/pet, retrieved 2026-07-06): week ending Jun 12, 2026 = $93.76/bbl. Day 107 = Feb 25 + 107 days = Jun 12. NOTE: the prior secondary source (commodity-board.com CMB News, cited '$77') was WRONG for this date — EIA weekly spot was $93.76, not $77. The $77 level was not reached until Jun 26 (day 121, see futures_anchor_day_3). The CMB article narrative ('sharp selloff on Jun 12') is factually accurate — price DID fall sharply that week — but the level cited ($77) was either WTI, a different date, or an error. EIA spot is the authoritative source."
-  as_of: 2026-06-12
-  rationale: "Jun 12 is still the key inflection date — ceasefire diplomacy accelerated and prices began falling sharply (from $97-99 in early Jun to $93.76 on Jun 12 to $81 on Jun 19 to $73.63 on Jun 26). The EIA-sourced correction changes the MAGNITUDE of the selloff to this specific date but NOT the timing-mismatch finding: the commercial inventory STILL FELL 8.3 Mbbl in the week ending Jun 12 (EIA weekly petroleum status report) while spot was dropping. The price decline from the $119-124 April peak to $93.76 on Jun 12 (a ~$30 drop in 9 weeks) is still a dramatic selloff preceding the Q3 physical trough."
+  band: null
+  source: "Model clock convention: day t = 2026-07-09 + t. Day 14 = 2026-07-23."
+  as_of: 2026-07-23
+  rationale: "Later read in the same escalation leg, six days after the day-8 anchor."
   confidence: high
   observability: observable
   market_priced: priced
 
 futures_anchor_price_2:
-  value: 93.76
+  value: 99.17
   unit: USD/bbl
-  band: [91.0, 97.0]
-  source: "CORRECTED 2026-07-06: EIA weekly Europe Brent Spot Price FOB (eia.gov/dnav/pet, retrieved 2026-07-06): week ending Jun 12, 2026 = $93.76/bbl. Band [91, 97] spans the Jun 5 ($98.95) to Jun 12 ($93.76) range, reflecting week-to-week settlement variability. Prior value $77/bbl (from commodity-board.com CMB News) was incorrect — the $77 level was not reached until Jun 26 (day 121). This correction narrows the apparent selloff magnitude at day 107 but does not change the finding: the price path was still sharply declining into Q3."
-  as_of: 2026-06-12
-  rationale: "EIA-sourced Jun 12 spot price, replacing the erroneous $77 secondary-source figure. The timeline of the decline is now fully EIA-sourced through Jun 26 (day 121): $98.95 (Jun 5) → $93.76 (Jun 12) → $81.00 (Jun 19) → $73.63 (Jun 26). The market priced near-P0 by Jun 26, SIX DAYS BEFORE Q3 started (day 126) — the timing-mismatch argument is unchanged."
+  band: [97.0, 101.0]
+  source: "2026-07-23 print."
+  as_of: 2026-07-23
+  rationale: "Approaching the $100 level intraday before the day-15 retreat below."
   confidence: high
   observability: observable
   market_priced: priced
 
 futures_anchor_day_3:
-  value: 121.0
+  value: 15.0
   unit: days
-  band: [119.0, 123.0]
-  source: "UPDATED 2026-07-06: EIA weekly Europe Brent Spot Price FOB (eia.gov/dnav/pet, retrieved 2026-07-06): week ending Jun 26, 2026 = $73.63/bbl. Day 121 = Feb 25 + 121 days = Jun 27 (Friday; the EIA week-ending date is Jun 26, Thursday). Corroborating: Barchart CBQ26 (Aug-2026 contract) 1-month low $71.38 on Jun 26 2026 (Q3 forward strip). Base Research LinkedIn (Jun 25): 'Brent futures prices have slipped into contango throughout 2026 and 2027.'"
-  as_of: 2026-06-26
-  rationale: "EIA-sourced near-P0 settlement confirming the prior estimate ($74, day 120) was approximately correct: EIA actual Jun 26 = $73.63, prior estimate $74 — $0.37 difference, well within the band. Updated to the exact EIA figure and the EIA-week-ending date (Jun 26, day 121 using Feb 25 + days convention). The Q3 onset is day 126 (Jul 1); Brent near P0 FIVE days before Q3 starts while Q3 is the model's physical trough quarter — the timing-mismatch argument is unchanged and now fully sourced from EIA spot data."
+  band: null
+  source: "Model clock convention: day t = 2026-07-09 + t. Day 15 = 2026-07-24."
+  as_of: 2026-07-24
+  rationale: "Most recent sourced anchor as of this build. After this day the interpolator flat-holds this price (documented clamp-after-last-anchor behavior) and the value is STALE-BEYOND 2026-07-24 until the next weekly re-source."
   confidence: high
   observability: observable
   market_priced: priced
 
 futures_anchor_price_3:
-  value: 73.63
+  value: 97.0
   unit: USD/bbl
-  band: [71.38, 75.0]
-  source: "UPDATED 2026-07-06: EIA weekly Europe Brent Spot Price FOB (eia.gov/dnav/pet, retrieved 2026-07-06): week ending Jun 26, 2026 = $73.63/bbl. Band floor: Barchart CBQ26 (Aug-2026) 1-month low $71.38 on Jun 26 (Q3 forward strip). Band ceiling: $75 (Citi Q3 2026 forecast as of Jun 29; EIA STEO Q3 forecast 'below $80/bbl' is a wider bound)."
-  as_of: 2026-06-26
-  rationale: "The $73.63 EIA spot price on Jun 26 (day 121) is now the primary sourced anchor for the near-Q3 price level, replacing the estimated $74 figure. The correction is minimal in magnitude but important for provenance: ALL four in-crisis anchors are now sourced from EIA weekly spot data (Apr 10 $124.61, Jun 12 $93.76, Jun 19 $81.00 [not a named anchor but part of the path], Jun 26 $73.63), eliminating reliance on secondary narrative sources for the actual price levels. The model's Q3 P_mkt average (~$72-73 interpolated toward day-265 $70) remains validated as the market's Q3 FORWARD EXPECTATION."
+  band: [95.0, 99.0]
+  source: "Settlement, 2026-07-24 — a ~4% retreat from an intraday print above $100 the same session."
+  as_of: 2026-07-24
+  rationale: "Most recent sourced Brent settlement. Re-source weekly, alongside the EIA WPSR release cadence (Wednesdays) — this anchor set is a snapshot, not a standing feed."
   confidence: high
   observability: observable
   market_priced: priced
 
-futures_anchor_day_4:
-  value: 265.0
-  unit: days
-  band: [255.0, 279.0]
-  source: "Approximate day-index for late November 2026 (day 265 = ~Nov 17). Used as proxy for the Dec 2026 forward settling point, consistent with Dec 2026 futures delivery month."
-  as_of: 2026-07-02
-  rationale: "Calendar anchor for the Dec-2026 implied futures price — the delivery period corresponding to the model's EIA trough window (day 279-309 = Dec 2026). Using day 265 as the start of the Dec 2026 settlement approach."
-  confidence: medium
-  observability: estimated
-  market_priced: priced
-
-futures_anchor_price_4:
-  value: 70.0
-  unit: USD/bbl
-  band: [67.0, 75.0]
-  source: "Derived/estimated (2026-07-02): At the Apr 30 peak the Dec-2026 forward was $82 (Substack) with front at $117 (spread = $35). By Jun 25, front had fallen to $74; the curve had shifted to contango (forward months above front), so Dec-2026 was likely at or above $74, say $74-78. However by Jul-Aug as the curve normalized further, Dec-2026 probably settled near $70-74. Using $70 as a conservative estimate acknowledging the curve flattened toward pre-war levels. Band [67, 75] reflects the uncertainty in Dec-2026 forward levels after the Jun selloff."
-  as_of: 2026-07-02
-  rationale: "Estimated Dec-2026 futures-implied price. NOTE: $70 vs EIA STEO $89 for 4Q26 is the independent tension — the market (as of the futures curve post-selloff) implied a $19/bbl more bearish Dec-2026 than the EIA's forecast. Both the EIA ($89) and the market ($70-82) priced Dec-2026 BELOW the physical rationing-avoidance P_star that the model computes for Q3 (which depends on inventory trajectory, not price-path assumptions)."
-  confidence: low
-  observability: estimated
-  market_priced: priced
-
-futures_anchor_day_5:
-  value: 365.0
-  unit: days
-  band: [365.0, 365.0]
-  source: "End of model simulation horizon (T_cal=365). Same convention as eia_anchor_day_3."
-  as_of: 2026-07-02
-  rationale: "Calendar anchor for the model horizon endpoint (~Feb 25, 2027)."
-  confidence: medium
-  observability: estimated
-  market_priced: priced
-
-futures_anchor_price_5:
-  value: 68.0
-  unit: USD/bbl
-  band: [65.0, 73.0]
-  source: "Estimated: slight further decline from the Nov-2026 implied $70, consistent with full post-crisis normalization toward pre-war P0 levels. No specific published figure for Feb 2027 delivery during Jun 2026 trading — estimated from curve shape."
-  as_of: 2026-07-02
-  rationale: "End-of-year futures-implied price. The market was pricing full normalization below pre-war P0 by early 2027, reflecting expectations of surplus from restored supply plus demand destruction residual."
-  confidence: low
-  observability: estimated
-  market_priced: priced
-
-# --- ADDITIONAL EIA-SOURCED ANCHORS (added 2026-07-06 recalibration) ---
-# Anchors 6 and 7 fill the peak region more accurately using EIA weekly spot data.
-# The model's futures_implied_anchors_from_params() sorts all anchors by day value,
-# so index numbers do not need to be sequential — the ordering below is by day.
-futures_anchor_day_6:
-  value: 65.0
-  unit: days
-  band: [58.0, 72.0]
-  source: "EIA weekly Europe Brent Spot Price FOB (eia.gov/dnav/pet, retrieved 2026-07-06): week ending May 1, 2026 = $119.63/bbl. Day 65 = Feb 25 + 65 days = May 1. This is the secondary peak after the price pulled back from the Apr 10 primary peak ($124.61, day 44) to $109.62 (Apr 24, day 58), then rebounded."
-  as_of: 2026-05-01
-  rationale: "Secondary peak anchor capturing the double-peak structure of the 2026 Brent price path: primary peak Apr 10 ($124.61) → brief pullback Apr 24 ($109.62) → secondary rebound May 1 ($119.63) → extended decline through June. Without this anchor the piecewise-linear interpolation between day 44 and day 107 would miss the secondary peak and understate the May price path by ~$25/bbl, biasing P_star/P_mkt comparisons for days 44-107."
-  confidence: high
-  observability: observable
-  market_priced: priced
-
-futures_anchor_price_6:
-  value: 119.63
-  unit: USD/bbl
-  band: [115.0, 125.0]
-  source: "EIA weekly Europe Brent Spot Price FOB (eia.gov/dnav/pet, retrieved 2026-07-06): week ending May 1, 2026 = $119.63/bbl. Band [115, 125] spans the Apr 24-May 8 range ($109.62 excluded as a transient dip; May 8: $105.88 marks the start of the sustained decline)."
-  as_of: 2026-05-01
-  rationale: "Secondary peak level confirming the market re-tested near the Apr 10 high before the sustained June selloff. The Substack Apr 30 '$117' quote was close to this level (now confirmed by EIA: $119.63 on May 1). The corrected primary peak ($124.61 on Apr 10) is higher than this secondary peak, consistent with the typical backwardation structure where the very first supply shock response is the highest."
-  confidence: high
-  observability: observable
-  market_priced: priced
-
-futures_anchor_day_7:
-  value: 113.0
-  unit: days
-  band: [111.0, 116.0]
-  source: "EIA weekly Europe Brent Spot Price FOB (eia.gov/dnav/pet, retrieved 2026-07-06): week ending Jun 19, 2026 = $81.00/bbl. Day 113 = Feb 25 + 113 days = Jun 19."
-  as_of: 2026-06-19
-  rationale: "Intermediate anchor between the Jun 12 ($93.76, day 107) and Jun 26 ($73.63, day 121) readings, capturing the accelerating selloff pace. Without this anchor, the piecewise-linear path between day 107 and 121 would show a straight-line drop of $20.13 over 14 days; the actual path was $93.76 → $81.00 → $73.63 (a faster drop in the first 6 days, then a slower final leg), which slightly changes the P_star/P_mkt spread in the day 107-121 window."
-  confidence: high
-  observability: observable
-  market_priced: priced
-
-futures_anchor_price_7:
-  value: 81.00
-  unit: USD/bbl
-  band: [79.0, 83.0]
-  source: "EIA weekly Europe Brent Spot Price FOB (eia.gov/dnav/pet, retrieved 2026-07-06): week ending Jun 19, 2026 = $81.00/bbl. Band [79, 83] reflects week-to-week settlement variability."
-  as_of: 2026-06-19
-  rationale: "Jun 19 intermediate point in the June selloff. Placed between Jun 12 ($93.76) and Jun 26 ($73.63) to accurately represent the two-step decline. Together with Jun 12 and Jun 26, this gives a complete EIA-sourced picture of the selloff: $93.76 → $81.00 → $73.63 over 14 days (Jun 12-26), a rate of ~$1.44/bbl per day — the sharpest sustained price decline of the entire crisis period."
-  confidence: high
-  observability: observable
-  market_priced: priced
-
-# Staleness metadata for the futures_anchor_day_*/price_* block above (added
-# 2026-07-24 to close the stale-futures-anchor gap, specs/06 §2 Module 2 step).
-# All eight anchors were EIA-sourced Apr-Jun 2026 and are day-indexed to the
-# OLD/benign clock (day 0 = 2026-02-25) — they have not been re-sourced or
-# re-indexed to the crisis-2.0 clock (day 0 = 2026-07-08). This field is the
-# single data-driven source of truth src.io.validate_config reads (guard check
-# 1b) to decide whether 'futures_implied' may run under a given scenario —
-# no hardcoded scenario list in the guard itself.
+# Staleness metadata for the futures_anchor_day_*/price_* block above.
+# RE-SOURCED 2026-07-24 (specs/06 §8 build order step 5): the four anchors
+# above are now crisis-2.0-clock (day 0 = 2026-07-09) and crisis-2.0-vintage
+# (2026-07-15 through 2026-07-24) — this field is the single data-driven
+# source of truth src.io.validate_config reads (guard check 1b) to decide
+# whether 'futures_implied' may run under a given scenario, no hardcoded
+# scenario list in the guard itself. Re-source weekly (WPSR cadence);
+# anchors_valid_for_scenario must be revisited only when the anchors
+# themselves are re-sourced, not on a schedule alone.
 futures_anchor_vintage:
   value: null  # non-numeric metadata-only entry; load_params() skips null values, see anchors_valid_for_scenario below for the actual data
   unit: scenario_tag
   band: null
-  source: "Derived from the as_of dates on futures_anchor_day_1..7 (2026-04-10 through 2026-07-02), all pre-dating the 2026-07-08 crisis-2.0 clock reset."
-  as_of: 2026-07-06
-  rationale: "Marks the futures_anchor_* block as benign-vintage and old-clock day-indexed, so the config validation guard can reject 'futures_implied' under crisis2 (or any post-2026-07-08 scenario) until a dedicated re-sourcing task (specs/06 §8 Module 2 build step) re-sources AND re-indexes the anchors to day 0 = 2026-07-08."
+  source: "Derived from the as_of dates on futures_anchor_day_0..3 (2026-07-15 through 2026-07-24), all on the crisis-2.0 clock (day 0 = 2026-07-09)."
+  as_of: 2026-07-24
+  rationale: "Marks the futures_anchor_* block as crisis-2.0-vintage and crisis-2.0-clock-indexed, re-sourced per specs/06 §8 build order step 5 (Module 2). The prior benign-clock/benign-vintage anchor set (day 0 = 2026-02-25) is preserved in git history and at tag v1.0-benign-wrap, not carried forward here."
   confidence: high
   observability: observable
   market_priced: not_priced
-  anchors_valid_for_scenario: [benign]
+  anchors_valid_for_scenario: [crisis2]
 
 jpmorgan_floor_cover_days:
   value: 30.0

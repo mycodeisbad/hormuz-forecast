@@ -897,6 +897,40 @@ recovery_onset_day:
   market_priced: hidden
   observability_note: "Inherits v1.0's own observability characterization (a recovery-timing judgment, not directly published). The sentinel value itself is a modeling-convention consequence (no recovery assumed), not a new external observation."
 
+# --- ESCAPE-FINDING SENSITIVITY BANDS (M0b-2 follow-up, 2026-07-24) ---
+# Derived from validation/escape_sensitivity.py (a run of that module, transcribed here —
+# downstream text should cite these params, not re-run the script or quote console output
+# from memory). Central = full_de_escalation's central-cell result (validation/escape_sweep.py).
+# Band = [min, max] across the FOUR one-at-a-time sweeps (tau_fast+recovery_onset_day
+# co-varied per their documented correlation; alpha; perm_loss; lag_arrival, each swept
+# across its own params.yaml band, others held at branch-d central) — NOT the joint corner
+# runs, one of which (perm_loss=5 combined with the other three adverse ends) does not
+# escape within T_cal=365 at all and so cannot be encoded in a numeric band; see this
+# param's rationale and specs/06 §7 for that qualitative caveat.
+escape_date_band_central_day:
+  value: 259.0
+  unit: days
+  band: [233.0, 330.0]
+  source: "validation/escape_sensitivity.py, run 2026-07-24, full_de_escalation branch, central grid cell (T_ceiling, BP_now at their own params.yaml central values)."
+  as_of: 2026-07-24
+  rationale: "Model day on which G_resid(t) first falls to/below R_available(t) (src/model.py StepState.G <= .R_available) for the full_de_escalation scenario branch — day 259 = 2027-03-25 under the crisis-2.0 calendar convention (day 0 = 2026-07-09). Band [233, 330] spans the one-at-a-time sensitivity sweep across four dimensions: tau_fast [45,120]d (recovery_onset_day co-varied per its documented correlation with tau_fast), alpha [0.3,0.7] (PROVISIONAL, disclosed China-decomposition tension — see alpha's own params.yaml entry), perm_loss [0,5] mb/d, lag_arrival [30,75]d. Low end (233) driven by alpha=0.7 (high alpha leaves a SMALLER permanent post-exhaustion hidden-supply hole — direction confirmed by direct computation, not assumed); high end (330) driven by tau_fast=120 (slow recovery, onset floor-clipped at demining_days). perm_loss=5 (its own band ceiling) does NOT escape within T_cal=365 at all — excluded from this numeric band, recorded as a qualitative caveat in specs/06 §7's findings-in-waiting entry and in escape_date_band_central_day's own confidence rating below."
+  confidence: low
+  observability: estimated
+  market_priced: ignored
+  observability_note: "A MODEL-DERIVED sensitivity band (four independent recovery-shape/China-decomposition/lag params, all themselves estimated or provisional), not an external observation. Price feedback OFF for every draw in this band (Module 2 not yet built) — expected to shift these dates only slightly given eps_h's own small sourced magnitude (0.015, band [0.008,0.025]), per specs/06 §7."
+
+cumulative_rationing_band_central_mbbl:
+  value: 960.6
+  unit: Mbbl
+  band: [803.7, 1662.2]
+  source: "validation/escape_sensitivity.py, run 2026-07-24 — companion metric to escape_date_band_central_day, same sweep and same central grid cell."
+  as_of: 2026-07-24
+  rationale: "Integral of physical_rationing(t) from day 0 to the escape day (the cost, in Mbbl, of the lag between the full_de_escalation trigger and relief) — 960.6 Mbbl at the central cell. Band [803.7, 1662.2] spans the SAME one-at-a-time sweep as escape_date_band_central_day (same four dimensions, same draws) — note the two bands' extremes do NOT come from the same draws: the low end here (803.7) is alpha=0.7 (also escape_date_band's low end), but the high end here (1662.2) is tau_fast=45/recovery_onset_day=135 (the correlated-pair edge that produces the LONGEST cumulative rationing despite NOT being the latest escape day — a shorter-tau/later-onset combination front-loads a long high-rationing period before its comparatively earlier relief). Excludes the joint worst-case corner (perm_loss=5 combined with the other three adverse ends), which does not escape within T_cal and therefore has no defined cumulative-to-escape value."
+  confidence: low
+  observability: estimated
+  market_priced: ignored
+  observability_note: "Same derivation caveats as escape_date_band_central_day — model-derived, price feedback OFF."
+
 shutin_peak_day:
   value: 155.0
   unit: days

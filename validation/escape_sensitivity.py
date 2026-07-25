@@ -1,0 +1,262 @@
+"""Sensitivity bands for the M0b-2 branch-d ("full_de_escalation") escape
+finding (specs/06-us-crisis2-architecture.md §7 findings-in-waiting entry).
+
+The central-cell escape/surplus dates reported by `validation/escape_sweep.py`
+(escape 2027-03-25, surplus 2027-04-08) are single-point estimates at the
+CENTRAL value of every recovery-shape/China-decomposition/lag param. This
+module answers "how much does that date move across each param's own sourced
+band" — one-at-a-time (each of four dimensions swept independently, all
+others held at branch-d central) plus one joint worst-case and one joint
+best-case corner run that combines all four adverse/favorable ends at once.
+
+DIMENSIONS SWEPT (each across its own params.yaml band, no invented values):
+  (a) tau_fast [45, 120] days — production-restart time constant. Per
+      tau_fast's own documented provenance (params.yaml rationale: "the two
+      params [tau_fast, recovery_onset_day] are a CORRELATED pair:
+      shortening tau_fast (faster restart) requires lengthening
+      recovery_onset_day... to maintain the [same total restoration-time]
+      target"), `recovery_onset_day` is CO-VARIED here, not held fixed — see
+      `_tau_fast_overrides`. This makes the swept relationship NOT
+      necessarily monotonic in tau_fast alone (a faster time constant paired
+      with a correspondingly later start can net out worse than the central
+      pairing) — a genuine, documented-correlation-driven finding, not a
+      bug. (Contrast with `tests/test_escape_sensitivity.py`'s monotonicity
+      regression guard, which deliberately holds onset FIXED to check the
+      underlying escape mechanism's own direction in isolation.)
+  (b) alpha [0.3, 0.7] — China demand/reserve split (PROVISIONAL, disclosed
+      tension, specs/06 §7). Direction is NOT assumed a priori: alpha sets
+      china_reserve_draw_rate = (1-alpha)*china_import_drop, a SUPPLY-side
+      flow carved from hidden supply that exhausts a FIXED stock
+      (china_reserve_stock, independent of alpha) then leaves a PERMANENT
+      background-supply shortfall equal to that carved-out rate. Low alpha
+      -> a bigger temporary boost that exhausts sooner and leaves a BIGGER
+      permanent hole; for a LATE escape (the regime here), the permanent
+      hole dominates, so low alpha is empirically the ADVERSE end and high
+      alpha the FAVORABLE end (confirmed by direct computation below, not
+      assumed).
+  (c) perm_loss [0, 5] mb/d — permanently lost Gulf production capacity,
+      which caps P_gulf's recovery ceiling (P_gulf_prewar - perm_loss).
+      High perm_loss can prevent escape ENTIRELY within the T_cal horizon
+      (confirmed below: perm_loss=5 -> no escape by day 365) — the ceiling
+      itself becomes too low for supply to ever catch demand.
+  (d) lag_arrival [30, 75] days — shipping/arrival lag between recovered
+      Gulf production/throughput and refinery delivery.
+
+Joint corners: for each dimension, the WORSE of its two band-edge draws
+(by escape_day, with "never escapes" ranked worst of all) is picked as that
+dimension's contribution to the joint WORST-CASE corner; the other edge
+feeds the joint BEST-CASE corner. This is a DATA-DRIVEN selection (see
+`_worse`/`joint_corner_runs`), not a hand-assumed "high is bad" convention —
+alpha's own direction above is exactly why that would have been wrong.
+
+Price feedback OFF (P_mkt flat at P0), same convention as escape_sweep.py —
+Module 2 is not yet built, so mispricing-driven demand destruction is not
+modeled here; given eps_h's own small sourced magnitude (0.015, band
+[0.008, 0.025]), a price-aware re-run is expected to move these dates only
+slightly once Module 2 lands, not overturn them.
+
+Read-only: does not modify src/, params.yaml, or any equation. Derived-band
+values are transcribed (by hand, from a run of this module) into
+params.yaml's escape_date_band_*/cumulative_rationing_band_* entries, so
+downstream text cites those params rather than re-running this script or
+quoting a prior run's console output from memory.
+"""
+
+from __future__ import annotations
+
+import datetime
+from dataclasses import dataclass
+from typing import Callable
+
+from src.model import apply_scenario_branch, run_simulation
+from validation.escape_sweep import (
+    _band,
+    _prepared_params,
+    crisis2_calendar_date,
+    find_escape_day,
+    find_surplus_day,
+    rationing_days_until,
+)
+
+DIMENSIONS: tuple[str, ...] = ("tau_fast", "alpha", "perm_loss", "lag_arrival")
+
+
+@dataclass
+class DrawResult:
+    dimension: str
+    label: str
+    value: float
+    escape_day: int | None
+    escape_date: datetime.date | None
+    surplus_day: int | None
+    surplus_date: datetime.date | None
+    cumulative_rationing_mbbl: float | None
+
+
+def _tau_fast_overrides(params: dict, branch_params: dict, value: float) -> dict:
+    """tau_fast/recovery_onset_day co-variation per the documented
+    correlation (params.yaml tau_fast rationale): hold the total
+    restoration-time target (onset + 3*tau, ~95% recovery horizon) fixed at
+    its branch-d central value, floor-clipped at demining_days (production
+    cannot restart before the corridor is demined — the branch-d coupling
+    invariant itself, specs/06 §2 Correction 2)."""
+    onset_central = branch_params["recovery_onset_day"]
+    tau_central = params["tau_fast"]
+    target_day = onset_central + 3.0 * tau_central
+    demining_floor = params["demining_days"]
+    onset = max(demining_floor, target_day - 3.0 * value)
+    return {"tau_fast": value, "recovery_onset_day": onset}
+
+
+DIMENSION_OVERRIDE_FNS: dict[str, Callable[[dict, dict, float], dict]] = {
+    "tau_fast": _tau_fast_overrides,
+    "alpha": lambda params, branch_params, value: {"alpha": value},
+    "perm_loss": lambda params, branch_params, value: {"perm_loss": value},
+    "lag_arrival": lambda params, branch_params, value: {"lag_arrival": value},
+}
+
+
+def run_draw(
+    branch_params: dict, overrides: dict, T_cal: int, dt: float,
+    *, dimension: str, label: str, value: float,
+) -> DrawResult:
+    p = dict(branch_params)
+    p.update(overrides)
+    flat_p_mkt = {t: p["P0"] for t in range(T_cal + 1)}  # price feedback OFF
+    result = run_simulation(
+        p, T_cal=T_cal, dt=dt,
+        p_mkt_mode="exogenous", exogenous_p_mkt=flat_p_mkt,
+        include_hidden_supply=True, include_iea_depleting=True,
+        include_china_decomposition=True, include_cape_routing=True, cape_stateful=True,
+    )
+    escape_day = find_escape_day(result.steps)
+    surplus_day = find_surplus_day(result.steps)
+    cumulative = rationing_days_until(result.steps, escape_day, dt)
+    return DrawResult(
+        dimension=dimension, label=label, value=value,
+        escape_day=escape_day,
+        escape_date=crisis2_calendar_date(escape_day) if escape_day is not None else None,
+        surplus_day=surplus_day,
+        surplus_date=crisis2_calendar_date(surplus_day) if surplus_day is not None else None,
+        cumulative_rationing_mbbl=cumulative,
+    )
+
+
+def one_at_a_time_sweep() -> list[DrawResult]:
+    raw, params, T_cal, dt = _prepared_params()
+    branch_params = apply_scenario_branch(params, "full_de_escalation")
+    results: list[DrawResult] = []
+    for dim in DIMENSIONS:
+        lo, hi = _band(raw, dim)
+        central = params[dim]
+        for label, value in (("lo", lo), ("central", central), ("hi", hi)):
+            overrides = DIMENSION_OVERRIDE_FNS[dim](params, branch_params, value)
+            results.append(
+                run_draw(branch_params, overrides, T_cal, dt, dimension=dim, label=label, value=value)
+            )
+    return results
+
+
+def _worse(a: DrawResult, b: DrawResult) -> DrawResult:
+    """Never-escapes (None) ranks worst of all; otherwise the LATER escape
+    day is worse. Data-driven — never assume a param's 'high' or 'low' end
+    is the adverse one (alpha's own direction, above, is why)."""
+    if a.escape_day is None:
+        return a
+    if b.escape_day is None:
+        return b
+    return a if a.escape_day >= b.escape_day else b
+
+
+def joint_corner_runs() -> tuple[DrawResult, DrawResult, dict[str, tuple]]:
+    """Combine, across all four dimensions at once, whichever band edge is
+    empirically worse (joint worst-case) or better (joint best-case), per
+    `_worse` applied to each dimension's own one-at-a-time lo/hi draws.
+    Returns (worst_result, best_result, chosen) where `chosen[dim]` records
+    which edge went into which corner, for the printed report."""
+    raw, params, T_cal, dt = _prepared_params()
+    branch_params = apply_scenario_branch(params, "full_de_escalation")
+    one_at_a_time = one_at_a_time_sweep()
+
+    worst_overrides: dict = {}
+    best_overrides: dict = {}
+    chosen: dict[str, tuple] = {}
+    for dim in DIMENSIONS:
+        lo_draw = next(r for r in one_at_a_time if r.dimension == dim and r.label == "lo")
+        hi_draw = next(r for r in one_at_a_time if r.dimension == dim and r.label == "hi")
+        worse = _worse(lo_draw, hi_draw)
+        better = hi_draw if worse is lo_draw else lo_draw
+        worst_overrides.update(DIMENSION_OVERRIDE_FNS[dim](params, branch_params, worse.value))
+        best_overrides.update(DIMENSION_OVERRIDE_FNS[dim](params, branch_params, better.value))
+        chosen[dim] = (worse.label, worse.value, better.label, better.value)
+
+    worst_result = run_draw(
+        branch_params, worst_overrides, T_cal, dt, dimension="joint", label="worst", value=float("nan")
+    )
+    best_result = run_draw(
+        branch_params, best_overrides, T_cal, dt, dimension="joint", label="best", value=float("nan")
+    )
+    return worst_result, best_result, chosen
+
+
+def _fmt(v) -> str:
+    if v is None:
+        return "-"
+    if isinstance(v, datetime.date):
+        return v.isoformat()
+    if isinstance(v, float):
+        return f"{v:.2f}"
+    return str(v)
+
+
+def _print_table(results: list[DrawResult]) -> None:
+    header = f"{'dim':<14}{'label':<10}{'value':>10}{'esc_day':>9}{'esc_date':>12}{'surplus_date':>14}{'rationing(Mbbl)':>17}"
+    print(header)
+    print("-" * len(header))
+    for r in results:
+        print(
+            f"{r.dimension:<14}{r.label:<10}{r.value:>10.3f}{_fmt(r.escape_day):>9}"
+            f"{_fmt(r.escape_date):>12}{_fmt(r.surplus_date):>14}{_fmt(r.cumulative_rationing_mbbl):>17}"
+        )
+
+
+def main() -> None:
+    print("=" * 110)
+    print("Escape-date sensitivity bands (M0b-2 branch-d, full_de_escalation central cell)")
+    print("One-at-a-time sweeps, price feedback OFF (physical balance only, pending Module 2).")
+    print("=" * 110)
+
+    results = one_at_a_time_sweep()
+    _print_table(results)
+
+    finite = [r.escape_day for r in results if r.escape_day is not None]
+    finite_cum = [r.cumulative_rationing_mbbl for r in results if r.cumulative_rationing_mbbl is not None]
+    print()
+    print(f"One-at-a-time escape_day range (finite draws only): [{min(finite)}, {max(finite)}]")
+    print(f"One-at-a-time cumulative_rationing_mbbl range (finite draws only): [{min(finite_cum):.1f}, {max(finite_cum):.1f}]")
+
+    worst, best, chosen = joint_corner_runs()
+    print()
+    print("Joint corner edge selection (data-driven — see _worse):")
+    for dim, (worse_label, worse_value, better_label, better_value) in chosen.items():
+        print(f"  {dim:<14} worst-corner uses {worse_label}={worse_value:.3f}   best-corner uses {better_label}={better_value:.3f}")
+
+    print()
+    print(f"JOINT WORST CASE: escape={_fmt(worst.escape_day)} ({_fmt(worst.escape_date)})  "
+          f"surplus={_fmt(worst.surplus_date)}  rationing_until_escape={_fmt(worst.cumulative_rationing_mbbl)} Mbbl")
+    print(f"JOINT BEST CASE:  escape={_fmt(best.escape_day)} ({_fmt(best.escape_date)})  "
+          f"surplus={_fmt(best.surplus_date)}  rationing_until_escape={_fmt(best.cumulative_rationing_mbbl)} Mbbl")
+
+    if worst.escape_day is None:
+        print()
+        print(
+            "NOTE: the joint worst-case corner does NOT escape within T_cal=365 days — "
+            "combining all four adverse ends (including perm_loss=5, which alone already "
+            "blocks escape) compounds past the horizon. This is excluded from the numeric "
+            "escape_date_band_* params (a band cannot encode 'never'); it is recorded here "
+            "and in specs/06 §7 as a qualitative caveat instead."
+        )
+
+
+if __name__ == "__main__":
+    main()

@@ -41,6 +41,7 @@ class StepState:
     days_of_cover: float  # derived output: B(t) / D(t), EIA-native units
     china_reserve_remaining: float = 0.0  # Mbbl remaining in China's reserve stock (0 when not decomposing)
     iea_committed_remaining: float = 0.0  # Mbbl remaining in IEA committed release ledger (0 when not depleting)
+    cape_remaining: float = 0.0  # Mbbl remaining in the crisis-2.0 in-flight cape ledger (0 when not stateful-cape)
 
 
 def load_params(

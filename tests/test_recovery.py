@@ -67,8 +67,15 @@ def test_throughput_never_exceeds_ceiling(params: dict[str, float]) -> None:
 
 
 def test_throughput_suppressed_until_demining(params: dict[str, float]) -> None:
-    """B1: no central-channel rise before demining_days completes."""
-    T_start = params["T_now"] * params["T_prewar"]
+    """B1: no central-channel rise before demining_days completes.
+
+    T_start computed the SAME way throughput_T itself does (2026-07-24 M0a
+    build): T_init_mbd overrides T_now*T_prewar when present (crisis-2.0's
+    day-0 anchor, params.yaml) — the live params.yaml now carries
+    T_init_mbd, so hardcoding the legacy T_now*T_prewar formula here would
+    silently test the wrong T_start.
+    """
+    T_start = params.get("T_init_mbd", params["T_now"] * params["T_prewar"])
     demining = int(params["demining_days"])
 
     for day in range(demining):

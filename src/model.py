@@ -32,6 +32,7 @@ from src.recovery import (
     BLOCK_B_REQUIRED,
     CAPE_ROUTING_REQUIRED,
     bypass_BP,
+    cape_ledger_step,
     cape_routing_flow,
     production_P_gulf,
     throughput_T,
@@ -128,6 +129,12 @@ def apply_buffer_scope(params: dict[str, float], buffer_scope: str) -> dict[str,
     for key, source_key in ALL_RESERVES_OVERRIDE_MAP.items():
         scoped[key] = params[source_key]
     scoped["political_reserve"] = 0.0
+    # The B_init/B_taper_ref fresh-buffer-trap split (see run_simulation) is
+    # commercial-scope-specific — all_reserves has its own single, undepleted
+    # B_0_allreserves reference and needs no split. Drop any leaked
+    # commercial-scope keys so run_simulation's B_0 fallback applies cleanly.
+    scoped.pop("B_init", None)
+    scoped.pop("B_taper_ref", None)
     return scoped
 
 
@@ -245,6 +252,7 @@ def run_simulation(
     include_china_decomposition: bool = False,
     include_iea_depleting: bool = False,
     include_cape_routing: bool = False,
+    cape_stateful: bool = False,
 ) -> SimulationResult:
     """The rationing-race time loop: supply (Block A/B, unchanged) feeding
     into R1 (raw gap) -> R5 (available drawdown) -> R7 (solved P_star) ->
@@ -338,6 +346,22 @@ def run_simulation(
                 )
         iea_committed_remaining = params["iea_committed_stock"]
 
+    # Cape in-flight ledger setup (M0a build, 2026-07-24, specs/06 §2 Module 0 D1).
+    # Crisis-2.0 pathway (cape_stateful=True): params["cape_remaining"] (84.7333
+    # Mbbl at the init epoch) drives a STATEFUL depleting ledger
+    # (recovery.cape_ledger_step), re-indexed to the crisis-2.0 clock — the legacy
+    # pure-time-function cape_routing_flow assumes the OLD/benign clock's
+    # cape_arrival_start_day=125, which is wrong for a fresh crisis-2.0 t=0 (the
+    # pulse is already ~9% in progress at the init epoch). cape_stateful is an
+    # EXPLICIT opt-in (not inferred from cape_remaining's mere presence in
+    # params.yaml) so existing include_cape_routing=True legacy/benign callers keep
+    # their unchanged pure-time-function behavior even though cape_remaining is now
+    # also a live param.
+    cape_remaining_state = params.get("cape_remaining", 0.0)
+    use_stateful_cape = include_cape_routing and cape_stateful
+    if cape_stateful and "cape_remaining" not in params:
+        raise ValueError("cape_stateful=True requires params['cape_remaining']")
+
     # effective_D_base subtracts the government-mandated demand rationing channel
     # (unmodeled_demand_rationing, 0.9 mb/d) from D_base — the third EIA demand-
     # swing channel alongside eps_h (price) and physical_rationing (shortage).
@@ -348,8 +372,17 @@ def run_simulation(
 
     result = SimulationResult(params=params)
 
-    B = params["B_0"]
-    B_0 = params["B_0"]
+    # Fresh-buffer-trap split (M0a build, 2026-07-24, specs/06 §2 Module 0):
+    # B_init is the STARTING LEVEL (crisis-2.0: the depleted day-133 state,
+    # 1228.98 Mbbl); B_taper_ref is the R_available taper's "full tank"
+    # NORMALIZING REFERENCE, which must stay at the pre-crisis 1800 Mbbl —
+    # using the depleted level as its own taper denominator would silently
+    # read the already-degraded reserve as 100% full, erasing the very
+    # depletion R_available exists to reflect (R_available would compute
+    # near R_max=7 instead of the correct ~2.49 mb/d). Both params fall back
+    # to B_0 for any params dict that doesn't carry them (benign/legacy).
+    B = params.get("B_init", params["B_0"])
+    B_0 = params.get("B_taper_ref", params["B_0"])
     BL_stock = params["BL_stock_0"]
     B_floor_eff = effective_floor(params["B_floor_physical"], params["political_reserve"])
     delta_D_price = 0.0
@@ -373,7 +406,13 @@ def run_simulation(
         # Cape-routing pulse (Block B extension): late-arriving tankers rerouted
         # via Cape of Good Hope during the crisis window, arriving in Q3.
         # Observable/priced; not double-counted with OOM (see recovery.py).
-        if include_cape_routing:
+        if use_stateful_cape:
+            cape_remaining_state, cape_step = cape_ledger_step(
+                cape_remaining_state, params["cape_routing_mbbl"],
+                params["cape_arrival_duration_days"], dt,
+            )
+            S += cape_step
+        elif include_cape_routing:
             S += cape_routing_flow(t, params)
         if include_hidden_supply:
             if include_iea_depleting:
@@ -489,6 +528,7 @@ def run_simulation(
                 days_of_cover=days_of_cover,
                 china_reserve_remaining=china_reserve_remaining,
                 iea_committed_remaining=iea_committed_remaining,
+                cape_remaining=cape_remaining_state,
             )
         )
 

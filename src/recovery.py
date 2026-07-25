@@ -49,8 +49,17 @@ SHUTIN_DETERIORATION_MBD = 0.6
 
 
 def throughput_T(t: float, params: dict[str, float]) -> float:
-    """B1: throughput recovery toward sub-pre-war ceiling, gated by demining."""
-    T_start = params["T_now"] * params["T_prewar"]
+    """B1: throughput recovery toward sub-pre-war ceiling, gated by demining.
+
+    `T_init_mbd`, if present (crisis-2.0 M0a build, 2026-07-24), OVERRIDES
+    the T_now*T_prewar starting point directly with the crisis-2.0 day-0
+    anchor (predictions/crisis2_init_state.json T_throughput_mbd) — the
+    fresh-buffer-trap-style split for throughput's own starting level,
+    since T_now is a v1.0-benign-sourced fraction of T_prewar that does not
+    reproduce the crisis-2.0 epoch's already-partially-recovered corridor
+    state. Falls back to the legacy T_now*T_prewar formula when absent.
+    """
+    T_start = params.get("T_init_mbd", params["T_now"] * params["T_prewar"])
     T_end = params["T_ceiling"] * params["T_prewar"]
 
     if t < params["demining_days"]:
@@ -80,8 +89,16 @@ def production_P_gulf(t: float, params: dict[str, float]) -> float:
     day, only the deterioration term moves; strait flows only slowly resuming
     from 3Q26 onward.
     """
-    baseline_0 = params["P_gulf_prewar"] - (
-        params["P_fast"] + params["P_slow"] + params["perm_loss"]
+    # P_gulf_init, if present (crisis-2.0 M0a build, 2026-07-24), OVERRIDES the
+    # derived baseline_0 with the crisis-2.0 day-0 anchor (predictions/
+    # crisis2_init_state.json P_gulf_mbd) directly — same fresh-buffer-trap-
+    # style split as B_init/T_init_mbd: baseline_0 as derived below assumes a
+    # fresh benign-clock t=0 deterioration/restart trajectory, which does not
+    # reproduce the crisis-2.0 epoch's already-133-days-elapsed state. Falls
+    # back to the legacy derived formula when absent.
+    baseline_0 = params.get(
+        "P_gulf_init",
+        params["P_gulf_prewar"] - (params["P_fast"] + params["P_slow"] + params["perm_loss"]),
     )
 
     peak_day = params["shutin_peak_day"]
@@ -167,4 +184,35 @@ def cape_routing_flow(t: float, params: dict[str, float]) -> float:
         return 0.0
     if start <= t < start + duration:
         return total / duration
+    return 0.0
+
+
+def cape_ledger_step(
+    cape_remaining: float,
+    cape_routing_mbbl: float,
+    cape_arrival_duration_days: float,
+    dt: float,
+) -> tuple[float, float]:
+    """Crisis-2.0 IN-FLIGHT cape ledger step (M0a build, 2026-07-24, specs/06
+    §2 Module 0, D1). Unlike cape_routing_flow (a pure function of absolute
+    t against the OLD/benign clock's cape_arrival_start_day), this is a
+    STATEFUL depleting ledger, re-indexed to the crisis-2.0 clock: at
+    crisis-2.0 t=0 the pulse is already ~9% arrived (8.27 of 93 Mbbl, per
+    predictions/crisis2_init_state.json), so params.yaml's cape_remaining
+    (84.7333 Mbbl) is the correct starting balance, drawn at the ORIGINAL
+    uniform rate (cape_routing_mbbl / cape_arrival_duration_days = 93/90 =
+    1.0333 Mbbl/day) until self-extinguishing (~82 days) — never negative,
+    and with no mechanism to increase it (new loadings are hard-zero,
+    enforced separately by the config validation guard, src/io.py check 4).
+
+    Returns (new_remaining, flow_this_step) — mirrors src/spr.py's
+    run_spr_ledger / src/model.py's inline iea_committed_remaining and
+    china_reserve_remaining depleting-ledger pattern.
+    """
+    if cape_remaining <= 0.0 or cape_arrival_duration_days <= 0.0:
+        return max(cape_remaining, 0.0), 0.0
+    rate = cape_routing_mbbl / cape_arrival_duration_days
+    flow = min(rate, cape_remaining / dt)
+    new_remaining = max(cape_remaining - flow * dt, 0.0)
+    return new_remaining, flow
     return 0.0

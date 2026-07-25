@@ -65,6 +65,42 @@ B_0:
   market_priced: ignored
   observability_note: "Inherits the v1.0 buffer's own observability characterization (see BENIGN v1.0 PROVENANCE above) plus a new caveat: this value is itself a MODEL OUTPUT re-used as a MODEL INPUT (day-133 state of the benign-engine re-run), not an independently re-sourced external figure — flagged so it is never mistaken for a fresh EIA/Morgan-Stanley read."
 
+# FRESH-BUFFER-TRAP SPLIT (M0a build, 2026-07-24, specs/06 §2 Module 0). B_0 above
+# already carries the crisis-2.0 depleted level (1228.98) — but src/model.py used to read
+# that SAME value for TWO different roles: (a) the starting stock level, and (b) the
+# R_available taper's "full tank" normalizing reference. Using the depleted level as its
+# own taper denominator silently reads the reserve as 100% full RELATIVE TO ITSELF,
+# erasing the depletion R_available exists to measure (it would compute near R_max=7.0
+# instead of the correct ~2.49 mb/d — confirmed against predictions/crisis2_init_state.json's
+# R_available_mbd=2.493025733129741). B_init and B_taper_ref split these two roles into
+# separate, independently-readable params; src/model.py's run_simulation() now reads
+# B_init for the starting level and B_taper_ref for the taper denominator (falling back to
+# B_0 for either if the split params are absent — e.g. a hypothetical future params.yaml
+# that reverts to a single-B_0 shape).
+B_init:
+  value: 1228.9843631745218
+  unit: Mbbl
+  band: [1107.0, 1351.0]
+  source: "Identical value/source to B_0 above (predictions/crisis2_init_state.json model_state_at_epoch.B_commercial_buffer_mbbl) — duplicated under this name so the STARTING-LEVEL role is unambiguous and independently readable from the taper-reference role (see B_taper_ref below)."
+  as_of: 2026-07-08
+  rationale: "The crisis-2.0 starting stock level, read by src/model.py's run_simulation() as the initial B. See B_0's own rationale for the full cape-partition / provenance discussion — unchanged here."
+  confidence: low
+  observability: estimated
+  market_priced: ignored
+  observability_note: "Same characterization as B_0."
+
+B_taper_ref:
+  value: 1800.0
+  unit: Mbbl
+  band: [1650.0, 1950.0]
+  source: "The ORIGINAL benign v1.0 pre-crisis B_0 value (EIA 5-yr-average OECD total liquid fuels stocks ~2.8 Bbbl less OECD strategic holdings ~0.9-1.0 Bbbl -> implied OECD commercial ~1.8-1.9 Bbbl; Morgan Stanley tracked commercial hubs triangulation), preserved here specifically as the R_available taper's normalizing reference — restored to its pre-crisis value per the fresh-buffer-trap fix above, NOT re-initialized to the depleted crisis-2.0 level."
+  as_of: 2026-02-01
+  rationale: "R_available(t) = R_max x f((B(t) - B_floor_eff) / (B_taper_ref - B_floor_eff)) — the denominator must represent 'what a full, undepleted OECD-commercial reserve looks like' so the taper correctly reads the crisis-2.0 starting state as ALREADY SEVERELY DEGRADED headroom-wise, not as a fresh full tank. Confirmed: with B_init=1228.98, B_floor_eff = B_floor_physical(842) + political_reserve(band-midpoint 75) = 917, B_taper_ref=1800 gives frac=(1228.98-917)/(1800-917)=0.3532, R_available=R_max(7.0)*0.3532=2.4726 mb/d — close to (not exact, since cushion/political_reserve are placeholder-resolved rather than the exact runtime values) the snapshot's registered R_available_mbd=2.493025733129741; see tests/test_model.py's continuity test for the exact reproduction using the model's own placeholder-resolution path."
+  confidence: low
+  observability: estimated
+  market_priced: ignored
+  observability_note: "Same characterization as B_0's BENIGN v1.0 PROVENANCE — an estimated pre-crisis aggregate, not a live-tracked figure."
+
 B_floor_physical:
   value: 842.0
   unit: Mbbl
@@ -693,6 +729,18 @@ P_gulf_prewar:
   market_priced: priced
   observability_note: "OPEC MOMR publishes this regularly."
 
+P_gulf_init:
+  value: 5.459354838709676
+  unit: mb/d
+  band: [4.91, 6.01]
+  source: "CRISIS-2.0 RE-INIT (2026-07-24, M0a build): predictions/crisis2_init_state.json model_state_at_epoch.supply_and_recovery_state.P_gulf_mbd — the crisis-2.0 init epoch's Gulf production level, direct from the registered snapshot."
+  as_of: 2026-07-08
+  rationale: "Fresh-buffer-trap-style override for P_gulf's own starting level (src/recovery.py:production_P_gulf): the legacy baseline_0 = P_gulf_prewar - (P_fast+P_slow+perm_loss) formula reproduces a FRESH-CLOCK t=0 deterioration/restart trajectory, not the crisis-2.0 epoch's already-133-days-elapsed state. Read directly as the day-0 anchor when present, superseding the derived baseline_0 for the crisis-2.0 pathway. Band re-centered +-10% pending a proper crisis-2.0 uncertainty analysis (not yet performed — placeholder band, flagged, same treatment as B_0/B_init/T_init_mbd). DISCLOSED SCOPE LIMIT: this fixes t=0 exactly; the ONGOING deterioration/decay shape (shutin_peak_day, tau_fast) still runs on its OLD-clock-relative timing and has not been re-indexed for t>0 — that re-indexing is specs/06 §2 Correction 2 (time-varying Gulf shut-ins), a separate, not-yet-built work item (see specs/06 §7)."
+  confidence: low
+  observability: estimated
+  market_priced: ignored
+  observability_note: "This value is itself a MODEL OUTPUT re-used as a MODEL INPUT (day-133 state of the benign-engine re-run), not an independently re-sourced external figure — same caveat as B_0/B_init/T_init_mbd."
+
 T_prewar:
   value: 20.0
   unit: mb/d
@@ -727,6 +775,18 @@ T_now:
   observability: observable
   market_priced: priced
   observability_note: "AIS-tracked (Kpler) current throughput — directly observable and known to market participants in near-real-time, unlike the stock-level metrics above."
+
+T_init_mbd:
+  value: 12.212809562698162
+  unit: mb/d
+  band: [10.99, 13.43]
+  source: "CRISIS-2.0 RE-INIT (2026-07-24, M0a build): predictions/crisis2_init_state.json model_state_at_epoch.supply_and_recovery_state.T_throughput_mbd — the crisis-2.0 init epoch's throughput level, direct from the registered snapshot."
+  as_of: 2026-07-08
+  rationale: "Fresh-buffer-trap-style override for throughput's own starting level (src/recovery.py:throughput_T): T_now*T_prewar (the legacy v1.0-benign formula) reproduces a FRESH-CLOCK t=0 corridor state, not the crisis-2.0 epoch's already-133-days-elapsed, partially-recovered corridor. This param is read directly as the day-0 anchor when present, superseding the T_now*T_prewar derivation for the crisis-2.0 pathway. Band re-centered +-10% pending a proper crisis-2.0 uncertainty analysis (not yet performed — placeholder band, flagged, same treatment as B_0/B_init)."
+  confidence: low
+  observability: estimated
+  market_priced: ignored
+  observability_note: "This value is itself a MODEL OUTPUT re-used as a MODEL INPUT (day-133 state of the benign-engine re-run), not an independently re-sourced external figure — same caveat as B_0/B_init."
 
 T_ceiling:
   value: 0.80
@@ -802,16 +862,16 @@ perm_loss:
   observability_note: "Explicitly named in the task brief as the canonical estimated example: 'perm_loss split.'"
 
 recovery_onset_day:
-  value: 0.0
+  value: 9999.0
   unit: days
-  band: [0.0, 20.0]
-  source: "CRISIS-2.0 RE-INIT (2026-07-24), per docs/ARCHITECTURE.md's adverse-branch checklist ('recovery_onset_day: 0.0 # recovery clock restarts from crisis-2.0 day 0') and specs/06-us-crisis2-architecture.md §2/§8 build step 4. The benign onset (old-clock day 125 = 2026-07-01) already lies BEFORE the crisis-2.0 init epoch (old-clock day 133 = 2026-07-08); recovery was already gated 'on' by the time this spec's clock starts, so onset resets to the new t=0. Band [0, 20] left open pending Build order step 4's full day-clock re-basing (this edit resets ONLY recovery_onset_day, per the ARCHITECTURE.md checklist item; a full re-basing of shutin_peak_day and other absolute-day params to a crisis-2.0-native clock is explicitly deferred to that later step, not performed here)."
+  band: [9999.0, 9999.0]
+  source: "CORRECTED 2026-07-24 (M0a build, specs/06 §2 Module 0): supersedes the prior 2026-07-24 same-day edit (value 0.0, 'recovery clock restarts from crisis-2.0 day 0'), which was WRONG — recovery_onset_day=0.0 means production recovery (fast/slow shut-in restart, src/recovery.py:production_P_gulf) begins IMMEDIATELY at t=0, the opposite of specs/06's actual instruction: 'crisis-2.0 baseline has NO production recovery until a dated scenario says otherwise.' 9999.0 (>> T_cal=365) is the sentinel value that keeps t_rec = max(0, t-recovery_onset_day) at 0 for the ENTIRE baseline run horizon, so fast/slow stay at 0 throughout — the conservative no-recovery baseline."
   as_of: 2026-07-08
-  rationale: "Day after which P_gulf production recovery begins, now measured from the crisis-2.0 clock (t=0 = 2026-07-08), not the benign clock (t=0 = 2026-02-25). BENIGN v1.0 PROVENANCE (superseded, preserved for history): value was 125.0 days (old-clock), calibrated to EIA June 2026 STEO's 'strait slowly resuming in 3Q26' language, correlated with tau_fast=75 days as a pair. That pairing and the tau_fast value are CARRIED OVER unchanged (structural, per docs/ARCHITECTURE.md) — only the onset's own clock-position resets, since crisis-2.0's own t=0 already sits after the benign onset date. Full v1.0 rationale preserved at git tag v1.0-benign-wrap."
+  rationale: "Day after which P_gulf production recovery begins — set beyond the model horizon so the crisis-2.0 BASELINE run assumes NO production recovery at all (conservative: shut-in wells stay shut in, no restart) until a NAMED, DATED scenario branch explicitly sets a finite value (specs/06 §2 Correction 2/3 scenario branches; docs/ARCHITECTURE.md's re-use recipe already flags 'recovery_onset_day=0 from crisis-2.0 day 0' as WRONG for this reason — a scenario input, never a default-on assumption). BENIGN v1.0 PROVENANCE (superseded, preserved for history): value was 125.0 days (old-clock), calibrated to EIA June 2026 STEO's 'strait slowly resuming in 3Q26' language, correlated with tau_fast=75 days as a pair. That pairing and the tau_fast value are CARRIED OVER unchanged (structural) for whenever a dated recovery scenario is built — only the onset's own default resets to 'never' for the baseline. Full v1.0 rationale preserved at git tag v1.0-benign-wrap."
   confidence: low
   observability: estimated
   market_priced: hidden
-  observability_note: "Inherits v1.0's own observability characterization (a recovery-timing judgment, not directly published). The reset-to-0 value itself is a clock-convention consequence, not a new external observation — do not treat it as freshly re-sourced."
+  observability_note: "Inherits v1.0's own observability characterization (a recovery-timing judgment, not directly published). The sentinel value itself is a modeling-convention consequence (no recovery assumed), not a new external observation."
 
 shutin_peak_day:
   value: 155.0
@@ -875,12 +935,12 @@ BP_prewar:
   observability_note: "AIS-tracked pipeline/terminal flow — explicitly named in the task's observable examples ('bypass')."
 
 BP_now:
-  value: 8.8
+  value: 9.0
   unit: mb/d
-  band: [6.0, 9.5]
-  source: "Barclays/Kpler Fig 2 — Yanbu ~7 mb/d (Petroline running near capacity, Saudi Aramco stated pipeline at 95%+ utilisation crisis-period, Barclays 2026-07-01) + ADCOP ~1.8 mb/d (Abu Dhabi Crude Oil Pipeline, confirmed throughput per ADNOC operating bulletin). Total 8.8 mb/d. Band [6, 9.5]: floor 6.0 (Barclays lower-bound crosscheck), ceiling 9.5 = Petroline ~5+ADCOP ~1.8+small terminal overflow, consistent with BP_ceiling=9."
-  as_of: 2026-07-02
-  rationale: "ACCURACY CORRECTION (2026-07-02): prior value 6.0 was the mid-June Barclays/Kpler read at a less saturated pipeline utilisation point; Yanbu+ADCOP crisis-period throughput is closer to 8.8 mb/d by late June as producers rerouted all feasible volumes. NOTE: this correction has ZERO EFFECT ON MODEL OUTPUTS — BP_now is the starting bypass level, and production is the binding constraint (P_gulf < T + BP at all times in the crisis phase), so any BP_now value inside the corridor slack range [6, 12+] is irrelevant to the rationing race. This edit is ACCURACY ONLY, documenting the correct physical figure in params.yaml for provenance integrity."
+  band: [8.0, 9.5]
+  source: "CRISIS-2.0 RE-INIT (2026-07-24, M0a build): predictions/crisis2_init_state.json model_state_at_epoch.supply_and_recovery_state.BP_bypass_mbd = 9.0 exactly — the crisis-2.0 init epoch's bypass level, direct from the registered snapshot (superseding the 8.8 mb/d Barclays/Kpler read below, which was the input to the OLD benign-clock run that PRODUCED this 9.0 snapshot value via its own BP_now+BP_rate*t ramp over 133 days)."
+  as_of: 2026-07-08
+  rationale: "BP_now is read DIRECTLY as bypass_BP's t=0 anchor (src/recovery.py, no override wrapper needed — unlike P_gulf/T, this param already IS the day-0 value, not a fraction/derived quantity). BENIGN v1.0 PROVENANCE (superseded for crisis-2.0, preserved for history): Barclays/Kpler Fig 2 — Yanbu ~7 mb/d + ADCOP ~1.8 mb/d = 8.8 mb/d (as_of 2026-07-02). ACCURACY CORRECTION note preserved: this value has ~ZERO EFFECT ON MODEL OUTPUTS regardless of exact figure — BP_now sits deep in the corridor's non-binding slack range (P_gulf < T + BP at all times in the crisis phase), so the 8.8->9.0 update is provenance-accuracy only, not a mechanism-changing correction. band tightened to [8.0, 9.5] since BP_ceiling is also 9.0 (BP_now already effectively at ceiling — see cross-check in B_taper_ref's own rationale note)."
   confidence: medium
   observability: observable
   market_priced: priced

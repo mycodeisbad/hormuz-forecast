@@ -275,39 +275,28 @@ def test_china_decomp_supply_split_assert(params_china: dict[str, float]) -> Non
     )
 
 
-def test_china_decomp_exhaustion_deepens_trough_vs_constant_offset(
-    params_china: dict[str, float], config: dict
-) -> None:
-    """China reserve exhaustion (supply arm only) should DEEPEN the trough vs
-    the constant-offset run once reserves exhaust and the supply cushion thins.
-
-    Mechanism (post-double-count fix):
-      - Demand arm REMOVED: D_base is unchanged in both runs.
-      - Supply arm re-partitioned: pre-exhaustion hidden supply = oom (same as
-        constant-offset); post-exhaustion = oom - china_reserve_draw_rate (less).
-      - The trough is therefore LOWER (deeper) in the china decomp run because
-        Q3/Q4 draws are larger after the supply cushion thins.
-    """
-    sim_kwargs = dict(
-        T_cal=int(config["T_cal"]),
-        dt=float(config["dt"]),
-        p_mkt_mode=str(config.get("p_mkt_mode", "futures_implied")),
-        r_available_shape=str(config.get("r_available_shape", "linear")),
-        lag_form=str(config.get("lag_form", "linear")),
-    )
-    result_offset = run_simulation(params_china, **sim_kwargs, include_hidden_supply=True)
-    result_china = run_simulation(
-        params_china, **sim_kwargs,
-        include_hidden_supply=True,
-        include_china_decomposition=True,
-    )
-    trough_offset = min(s.B for s in result_offset.steps)
-    trough_china = min(s.B for s in result_china.steps)
-    assert trough_china < trough_offset, (
-        f"TROUGH DEEPEN FAIL: china decomp trough ({trough_china:.0f} Mbbl) "
-        f"should be lower than constant-offset trough ({trough_offset:.0f} Mbbl). "
-        f"Reserve exhaustion should thin the supply cushion and deepen late draws."
-    )
+# TOMBSTONE (2026-07-24, M0a build): test_china_decomp_exhaustion_deepens_trough_vs_
+# constant_offset removed. RETIRED (not transferred) per the SAME category as the v1.0
+# trough-dynamics test above: its premise (a thinner supply cushion deepens the buffer
+# trough) is FALSE under the crisis-2.0 baseline, discovered while building the fresh-
+# buffer-trap fix (B_init/B_taper_ref split) and the "no production recovery" baseline
+# (recovery_onset_day reset — see params.yaml). MECHANISM: with B_init=1228.98 (already
+# depleted) and P_gulf_init/T_init_mbd frozen at their crisis-2.0 day-0 anchors with NO
+# recovery ever in the baseline, the buffer is RATE-LIMITED (covered == R_available,
+# physical_rationing > 0) from day 0 through day 365 continuously — confirmed by direct
+# inspection of a full run's steps. R_available(t) is a function of B(t), B_floor_eff,
+# B_taper_ref, and R_max ONLY (src/rationing.py) — it does not depend on G_resid or any
+# supply-side offset. Once rate-limited, `covered = R_available` regardless of how large
+# G_resid is, so B(t)'s entire trajectory becomes INVARIANT to china_reserve_draw_rate
+# (or any other supply-side mechanism) as long as physical_rationing stays positive — which
+# it does for the full crisis-2.0 baseline horizon. This is the M6 "rate-limited buffer"
+# mechanism (HANDOFF.md, DIRECTION-VALIDATED) applying with full force to the whole
+# crisis-2.0 trajectory rather than only part of it, not a bug in the china-decomposition
+# mechanism itself. A NEW test validating china-decomposition's effect on some OTHER
+# observable (e.g. G_resid or china_reserve_remaining's own exhaustion date, not the
+# buffer trough) should be written once this rate-limited-baseline finding is disclosed
+# and characterized (specs/06 §7) — not a resurrection of this one with a different
+# target. Full test preserved at commit 898cb80 (pre-M0a).
 
 
 def test_china_reserve_stock_exhaustion_stops_supply(
@@ -512,35 +501,12 @@ def test_iea_supply_lower_than_constant_after_exhaustion(
         )
 
 
-def test_iea_depleting_deepens_trough_vs_constant(
-    params_iea: dict[str, float], config: dict
-) -> None:
-    """The IEA depleting run must produce a LOWER buffer trough than the constant-IEA run.
-
-    Mechanism: the constant run assumes 1.8 mb/d IEA supply forever; the depleting
-    run loses that supply in Q4. The late-crisis buffer therefore draws faster,
-    reaching a lower trough.
-    """
-    sim_kwargs = dict(
-        T_cal=int(config["T_cal"]),
-        dt=float(config["dt"]),
-        p_mkt_mode=str(config.get("p_mkt_mode", "futures_implied")),
-        r_available_shape=str(config.get("r_available_shape", "linear")),
-        lag_form=str(config.get("lag_form", "linear")),
-    )
-    result_dep = run_simulation(
-        params_iea, include_hidden_supply=True, include_iea_depleting=True, **sim_kwargs
-    )
-    result_const = run_simulation(
-        params_iea, include_hidden_supply=True, **sim_kwargs
-    )
-    trough_dep   = min(s.B for s in result_dep.steps)
-    trough_const = min(s.B for s in result_const.steps)
-    assert trough_dep < trough_const, (
-        f"TROUGH DEEPEN FAIL: IEA depleting trough ({trough_dep:.0f} Mbbl) "
-        f"should be below constant-IEA trough ({trough_const:.0f} Mbbl). "
-        f"IEA exhaustion should deepen late-crisis draws."
-    )
+# TOMBSTONE (2026-07-24, M0a build): test_iea_depleting_deepens_trough_vs_constant
+# removed. RETIRED for the SAME reason as test_china_decomp_exhaustion_deepens_trough_vs_
+# constant_offset above (see that tombstone for the full mechanism explanation): the
+# crisis-2.0 baseline buffer is rate-limited (covered == R_available) continuously from
+# day 0, making B(t)'s trajectory invariant to the IEA-depleting-vs-constant supply-side
+# difference. Full test preserved at commit 898cb80 (pre-M0a).
 
 
 def test_iea_and_china_decomp_run_together(params_iea: dict[str, float], config: dict) -> None:

@@ -12,6 +12,7 @@ from src.model import (
     SIMULATION_REQUIRED,
     _load_raw_params,
     _resolve_placeholders,
+    _supply_config_tag,
     apply_scenario_branch,
     flat_price_series,
     hidden_supply_taper,
@@ -852,3 +853,47 @@ def test_unavoidable_rationing_decomposition_sums_to_gap(params: dict[str, float
     )
     for s in result.steps:
         assert s.R_available + s.delta_D_price + s.unavoidable_rationing == pytest.approx(s.G_raw, abs=1e-9)
+
+
+# --- Hidden-supply configuration resolution (CLAUDE.md 2026-07-25) ---
+
+
+def test_crisis2_config_defaults_hidden_supply_true(config: dict) -> None:
+    """config.yaml's crisis2 default must be include_hidden_supply=true — the
+    depleting ledgers are load-bearing, not an opt-in stress overlay."""
+    assert config["scenario"] == "crisis2"
+    assert config["include_hidden_supply"] is True
+
+
+def test_supply_config_tag_names_the_configuration() -> None:
+    """Every human-facing report line must be able to say which supply
+    configuration produced it — the tag text must distinguish ON from OFF
+    unambiguously (never a bare boolean or blank string)."""
+    on_tag, off_tag = _supply_config_tag(True), _supply_config_tag(False)
+    assert on_tag != off_tag
+    assert "ON" in on_tag and "OFF" in off_tag
+
+
+def test_hidden_supply_toggle_materially_changes_day0_gap(
+    params_china: dict[str, float], config: dict,
+) -> None:
+    """Sanity check for the resolution: the ON and OFF configurations must
+    not silently collapse to the same physical gap — if they ever did, the
+    resolved default would be a no-op and the whole citation-labeling
+    requirement moot."""
+    T_cal = int(config["T_cal"])
+    common = dict(
+        T_cal=T_cal, dt=float(config["dt"]), p_mkt_mode="futures_implied",
+        price_star_form="isoelastic",
+    )
+    result_off = run_simulation(params_china, include_hidden_supply=False, **common)
+    result_on = run_simulation(
+        params_china, include_hidden_supply=True, include_iea_depleting=True,
+        include_china_decomposition=True, include_cape_routing=True, cape_stateful=True,
+        **common,
+    )
+    gap_off = result_off.steps[0].G_raw - result_off.steps[0].R_available
+    gap_on = result_on.steps[0].G_raw - result_on.steps[0].R_available
+    assert gap_off != pytest.approx(gap_on), (
+        "hidden_supply ON/OFF must produce materially different day-0 gaps"
+    )

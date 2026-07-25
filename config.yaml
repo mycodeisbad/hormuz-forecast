@@ -45,9 +45,18 @@ price_star_form: isoelastic  # R3/R7 demand-destruction functional form: isoelas
 r_available_shape: linear  # R5 taper shape: linear | step | convex (robustness-checked, see validation/robustness.py)
 lag_form: linear          # R3 demand-adjustment response form: linear | exponential (robustness-checked)
 buffer_scope: commercial # B(t) scope: commercial (primary case, OECD-commercial only) | all_reserves (upper-bound bracket, adds strategic+China)
-include_hidden_supply: false # toggle: when true, effective supply S(t) += out_of_model_supply (params.yaml),
-                              # so the commercial buffer draws at the EIA NET-GLOBAL rate instead of the
-                              # commercial-alone rate. Default off (commercial-alone stress case). See
+include_hidden_supply: true  # RESOLVED 2026-07-25 (CLAUDE.md hidden-supply resolution): crisis2 DEFAULT
+                              # is true — effective supply S(t) += out_of_model_supply (params.yaml), so
+                              # the commercial buffer draws at the EIA NET-GLOBAL rate, AND (src/model.py
+                              # main(), gated behind this one flag) the iea_committed_stock / china_reserve_stock
+                              # depleting ledgers and the cape in-flight pulse are active. These ledgers are
+                              # initialized from the registered predictions/crisis2_init_state.json snapshot
+                              # and are load-bearing — their exhaustion clocks are registered findings, not an
+                              # optional stress overlay — so silently defaulting to false (as this file did
+                              # until 2026-07-25) understated the primary/citable run by several mb/d at day 0.
+                              # Set to false ONLY for the explicit, separately-labeled commercial-alone stress
+                              # case (src/model.py's result_stress, always printed with its own inline
+                              # [hidden_supply=OFF] tag — see _supply_config_tag). See
                               # validation/eia_reconciliation.py for the scope-reconciliation run that
                               # compares both settings against the EIA Q2/Q3 targets and the Dec trough.
 

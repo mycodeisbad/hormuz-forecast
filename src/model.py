@@ -746,6 +746,19 @@ def _format_p_star_for_humans(step: StepState, params: dict[str, float]) -> str:
     return f"ordinal (exceeds historical-experience range) [{reason_text}]"
 
 
+def _supply_config_tag(hidden_supply: bool) -> str:
+    """One-line human-facing label for which supply configuration produced a
+    figure (crisis2 hidden-supply resolution, CLAUDE.md 2026-07-25): the two
+    configurations diverge by several mb/d at day 0 (out_of_model_supply plus
+    the IEA/China/cape ledgers, all gated behind this one flag), so every
+    printed gap/rationing/trough figure must say which one it is."""
+    return (
+        "[config: EIA-net, hidden_supply=ON (iea/china/cape ledgers active)]"
+        if hidden_supply else
+        "[config: commercial-alone STRESS CASE, hidden_supply=OFF]"
+    )
+
+
 def _format_outcome(result: SimulationResult) -> str:
     final = result.steps[-1]
     o = result.outcome
@@ -790,12 +803,47 @@ def main() -> None:
         )
 
     commercial_params = apply_buffer_scope(params, "commercial")
-    all_reserves_params = apply_buffer_scope(params, "all_reserves")
 
+    # Hidden-supply resolution (CLAUDE.md 2026-07-25): under crisis2 the
+    # depleting ledgers (iea_committed_stock, china_reserve_stock) are
+    # initialized from the registered crisis2_init_state.json snapshot and
+    # are load-bearing — their exhaustion clocks are registered findings, not
+    # an optional stress overlay. include_hidden_supply therefore defaults
+    # TRUE for crisis2 (config.yaml's own default); the iea/china/cape ledger
+    # flags are gated behind it in run_simulation already (they are inert
+    # when include_hidden_supply is False), so they follow the same toggle
+    # rather than becoming separate config keys. config.yaml's
+    # include_hidden_supply: false remains available as an explicitly-labeled
+    # commercial-alone stress case (see _supply_config_tag / result_stress
+    # below) — never the silent default.
+    hidden_supply_default = bool(config.get("include_hidden_supply", True))
+
+    # Unified ledger params: China reserve exhaustion AND IEA committed-stock
+    # depletion both wired from the same commercial_params dict the primary
+    # result below now runs on.
+    # china_import_drop resized to 3.2 mb/d (supply-side only); at alpha_midpoint=0.5:
+    #   china_rd = 1.6 mb/d  → exhaustion at ~day 250 (Q4)
+    #   iea = 1.8 mb/d       → exhaustion at ~day 323 (Q4)
+    #   non_china_non_iea_bg = 4.7 - 1.8 - 1.6 = 1.3 mb/d (constant background)
+    # No mutual-exclusivity guard: the unified partition fits within out_of_model_supply.
+    needed_china = set(PLACEHOLDER_REQUIRED) | CHINA_DECOMP_PLACEHOLDER_REQUIRED
+    params_unified = dict(commercial_params)
+    _resolve_placeholders(raw, params_unified, needed_china - set(params_unified))
+    all_reserves_params = apply_buffer_scope(params_unified, "all_reserves")
+
+    # PRIMARY / citable result: the resolved crisis2 default — EIA-net supply
+    # scope (out_of_model_supply) plus both depleting ledgers plus the cape
+    # in-flight pulse, all gated behind hidden_supply_default so a single
+    # config.yaml toggle switches between this and the explicit stress case.
     result = run_simulation(
-        commercial_params, T_cal=T_cal, dt=dt,
+        params_unified, T_cal=T_cal, dt=dt,
         p_mkt_mode=p_mkt_mode, r_available_shape=r_available_shape, lag_form=lag_form,
         price_star_form=price_star_form,
+        include_hidden_supply=hidden_supply_default,
+        include_iea_depleting=hidden_supply_default,
+        include_china_decomposition=hidden_supply_default,
+        include_cape_routing=hidden_supply_default,
+        cape_stateful=hidden_supply_default,
     )
     result.config = config
     result.placeholders_used = placeholders_used
@@ -804,12 +852,28 @@ def main() -> None:
         all_reserves_params, T_cal=T_cal, dt=dt,
         p_mkt_mode=p_mkt_mode, r_available_shape=r_available_shape, lag_form=lag_form,
         price_star_form=price_star_form,
+        include_hidden_supply=hidden_supply_default,
+        include_iea_depleting=hidden_supply_default,
+        include_china_decomposition=hidden_supply_default,
+        include_cape_routing=hidden_supply_default,
+        cape_stateful=hidden_supply_default,
     )
 
-    # Hidden-supply scope reconciliation: commercial-alone (no offset, the
-    # lower-bound stress case) vs commercial+out_of_model_supply (draws at
-    # the EIA NET-GLOBAL rate). See validation/eia_reconciliation.py for the
-    # full Q2/Q3/taper-hypothesis analysis.
+    # Explicit commercial-alone STRESS CASE (hidden_supply=False): the lower-
+    # bound scope that excludes out_of_model_supply and both depleting
+    # ledgers entirely. Never the silent default — always printed with
+    # _supply_config_tag(False) alongside it.
+    result_stress = run_simulation(
+        commercial_params, T_cal=T_cal, dt=dt,
+        p_mkt_mode=p_mkt_mode, r_available_shape=r_available_shape, lag_form=lag_form,
+        price_star_form=price_star_form,
+        include_hidden_supply=False,
+    )
+
+    # Constant-hidden-supply comparison (hidden_supply ON, ledgers held
+    # constant rather than depleting) — isolates the depleting-ledger effect
+    # from the plain EIA-net-scope effect. See validation/eia_reconciliation.py
+    # for the full Q2/Q3/taper-hypothesis analysis.
     result_with_offset = run_simulation(
         commercial_params, T_cal=T_cal, dt=dt,
         p_mkt_mode=p_mkt_mode, r_available_shape=r_available_shape, lag_form=lag_form,
@@ -830,15 +894,10 @@ def main() -> None:
         include_iea_depleting=True,
     )
 
-    # Unified run: BOTH China reserve exhaustion AND IEA committed-stock depletion.
-    # china_import_drop resized to 3.2 mb/d (supply-side only); at alpha_midpoint=0.5:
-    #   china_rd = 1.6 mb/d  → exhaustion at ~day 250 (Q4)
-    #   iea = 1.8 mb/d       → exhaustion at ~day 323 (Q4)
-    #   non_china_non_iea_bg = 4.7 - 1.8 - 1.6 = 1.3 mb/d (constant background)
-    # No mutual-exclusivity guard: the unified partition fits within out_of_model_supply.
-    needed_china = set(PLACEHOLDER_REQUIRED) | CHINA_DECOMP_PLACEHOLDER_REQUIRED
-    params_unified = dict(commercial_params)
-    _resolve_placeholders(raw, params_unified, needed_china - set(params_unified))
+    # Unified run: BOTH China reserve exhaustion AND IEA committed-stock
+    # depletion, no cape pulse — same params_unified dict the PRIMARY result
+    # above now also runs on, kept as its own named result since downstream
+    # cascade reporting below reads it directly.
     result_unified = run_simulation(
         params_unified, T_cal=T_cal, dt=dt,
         p_mkt_mode=p_mkt_mode, r_available_shape=r_available_shape, lag_form=lag_form,
@@ -878,23 +937,24 @@ def main() -> None:
     print(f"  T_cal={T_cal} dt={dt} scenario={config.get('scenario')} p_mkt_mode={p_mkt_mode}")
     print(f"  Baseline identity OK: P_und+P_gulf_prewar={identity:.2f} == D_base={params['D_base']:.2f}")
     print(f"  t=0: G(0)={s0.G:.3f}  P_star(0)={_format_p_star_for_humans(s0, params)}  P_mkt(0)={s0.P_mkt:.2f}  delta_D_price(0)={s0.delta_D_price:.4f}")
-    print(f"  Block B (real curves):       {_format_outcome(result)}")
-    print(f"  All-reserves upper bound:    {_format_outcome(result_all_reserves)}")
-    trough_no_offset = min(result.steps, key=lambda s: s.B)
+    print(f"  Block B (real curves):       {_format_outcome(result)}  {_supply_config_tag(hidden_supply_default)}")
+    print(f"  All-reserves upper bound:    {_format_outcome(result_all_reserves)}  {_supply_config_tag(hidden_supply_default)}")
+    trough_no_offset = min(result_stress.steps, key=lambda s: s.B)
     trough_with_offset = min(result_with_offset.steps, key=lambda s: s.B)
     print(
         f"  Commercial trough WITHOUT hidden-supply offset: {trough_no_offset.B:.0f} Mbbl "
-        f"@ day {int(trough_no_offset.t)} (lower bound, commercial-alone stress case)"
+        f"@ day {int(trough_no_offset.t)} {_supply_config_tag(False)}"
     )
     print(
         f"  Commercial trough WITH hidden-supply offset:    {trough_with_offset.B:.0f} Mbbl "
-        f"@ day {int(trough_with_offset.t)} (draws at EIA net rate; target ~1300-1400 Dec)"
+        f"@ day {int(trough_with_offset.t)} (draws at EIA net rate; target ~1300-1400 Dec)  "
+        f"{_supply_config_tag(True)}"
     )
     print(f"  PLACEHOLDER (unsourced, band-midpoint) params used: {sorted(placeholders_used)}")
     print(f"  chart -> {chart_path}")
 
     print()
-    print(f"Module 2 (isoelastic P_star, dual guard) — form={price_star_form}:")
+    print(f"Module 2 (isoelastic P_star, dual guard) — form={price_star_form}  {_supply_config_tag(hidden_supply_default)}:")
     by_day = {int(s.t): s for s in result.steps}
     for d in (0, 30, 90):
         step = by_day.get(d)
@@ -920,8 +980,18 @@ def main() -> None:
     trough_iea        = min(iea_steps, key=lambda s: s.B)
     backlog_exh_day   = int(params["BL_stock_0"] / params["release_rate"])
 
+    if not hidden_supply_default:
+        print()
+        print(
+            "  NOTE: config.yaml selected the commercial-alone STRESS CASE "
+            "(include_hidden_supply=false) for the headline 'result' above — the "
+            "ledger-cascade sections below (result_iea/result_unified/result_with_offset/"
+            "result_futures) are run under the EIA-net configuration regardless, per their "
+            "own inline tags, so they are NOT directly comparable to the headline figures."
+        )
+
     print()
-    print("Unified ledger cascade (China + IEA both exhausting):")
+    print(f"Unified ledger cascade (China + IEA both exhausting):  {_supply_config_tag(True)}")
     def _q_avg(steps, q_range: range, attr: str = "G") -> float:
         by_day = {int(s.t): getattr(s, attr) for s in steps}
         vals = [by_day[d] for d in q_range if d in by_day]
@@ -989,7 +1059,7 @@ def main() -> None:
     print(f"  Q4>Q3 step-down: {q4_gt_q3}  ({g_q4:.2f} > {g_q3:.2f})  \u2190 IEA taper/exhaustion effect")
     print()
     print("  Cushion-exhaustion cascade (central params):")
-    print(f"    Day   0  Crisis onset — commercial-alone gap {result.steps[0].G_raw:.2f} mb/d")
+    print(f"    Day   0  Crisis onset — commercial-alone gap {result_stress.steps[0].G_raw:.2f} mb/d  {_supply_config_tag(False)}")
     print(f"    Day  ~{backlog_exh_day:3d}  Floating-storage backlog exhausted ({params['BL_stock_0']:.0f} Mbbl \u00f7 {params['release_rate']:.1f} mb/d)")
     print(f"    Day ~133  China reserve placeholder exhausted (alpha=0.5, stock=400 Mbbl) [UNSOURCED]")
     print(f"    Day ~{iea_taper_onset}  IEA release taper begins ({params['iea_committed_stock']:.0f} Mbbl ledger, {params['iea_taper_cushion']:.0f} Mbbl cushion)")
@@ -997,7 +1067,7 @@ def main() -> None:
 
     q3_ordinal_n = sum(1 for s in Q3_steps if s.p_star_tag == "ordinal")
     print()
-    print("Futures-implied timing mispricing (Q3 = days 126-217):")
+    print(f"Futures-implied timing mispricing (Q3 = days 126-217):  {_supply_config_tag(True)}")
     print(f"  Q3 avg P_mkt  (Brent futures actual path): ${q3_avg_p_mkt:.2f}")
     if q3_ordinal_n:
         # Human-output rule (M2b, CLAUDE.md prohibited citations): once ANY

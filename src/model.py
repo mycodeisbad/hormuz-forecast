@@ -150,7 +150,7 @@ def apply_buffer_scope(params: dict[str, float], buffer_scope: str) -> dict[str,
 #     curve" baseline simplification (specs/06 §2), with zero new branching
 #     logic in recovery.py itself.
 SCENARIO_BRANCHES: frozenset[str] = frozenset({
-    "crisis2_baseline", "bab_al_mandab_closure", "throughput_recovery",
+    "crisis2_baseline", "bab_al_mandab_closure", "throughput_recovery", "full_de_escalation",
 })
 
 
@@ -165,8 +165,22 @@ def apply_scenario_branch(params: dict[str, float], branch: str) -> dict[str, fl
       blockade residual (specs/06 §2 Correction 3).
     - throughput_recovery: T starts at the SAME re-sourced level but is
       allowed to ramp toward T_ceiling (demining_days stays at its sourced
-      value) — the de-escalation branch, recovery shape carried unchanged
+      value) — CORRIDOR-ONLY de-escalation, recovery shape carried unchanged
       from benign Block B (un-re-sourced, flagged at the param level).
+      Retained (M0b-2, 2026-07-24) as the deliberate INCOHERENCE CONTROL
+      against full_de_escalation below — see specs/06 §2 Correction 2 for
+      the branch-c-vs-d writeup.
+    - full_de_escalation: branch c's T ramp (same T_init_mbd, same
+      un-touched demining_days/T_rate/T_ceiling) PLUS a coupled production
+      restart — recovery_onset_day is overridden to
+      deescalation_trigger_day_crisis2 + demining_days (production cannot
+      restart before the corridor itself is demined; the two are physically
+      coupled because current shut-ins are storage/export-constrained —
+      Kuwait force majeure, Iraq storage — not just corridor-access-
+      constrained). tau_fast/P_fast/P_slow/perm_loss/P_slow_ramp_days are
+      carried UNCHANGED from benign Block B (same un-re-sourced-shape flag
+      as branch c); lag_arrival applies unchanged (not overridden, so
+      recovered supply still takes lag_arrival days to reach market).
     """
     if branch not in SCENARIO_BRANCHES:
         raise ValueError(f"Unknown scenario_branch: {branch!r} (expected one of {sorted(SCENARIO_BRANCHES)})")
@@ -191,6 +205,11 @@ def apply_scenario_branch(params: dict[str, float], branch: str) -> dict[str, fl
         scoped["BP_rate"] = 0.0
     elif branch == "throughput_recovery":
         pass  # demining_days stays at its sourced value; T ramps toward T_ceiling*T_prewar
+    elif branch == "full_de_escalation":
+        # demining_days untouched (sourced value) -> T ramps exactly as in
+        # throughput_recovery. Production restart is gated to begin only
+        # once demining completes, per this branch's coupling rationale.
+        scoped["recovery_onset_day"] = params["deescalation_trigger_day_crisis2"] + params["demining_days"]
 
     return scoped
 

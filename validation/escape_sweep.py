@@ -30,10 +30,37 @@ mispricing-driven demand-destruction channel would be unsourced fiction here.
 
 Grid: `T_ceiling` x `BP` (branch-specific BP axis — see `_bp_grid`), each
 axis built from that param's own params.yaml band edges + central value (no
-invented grid points), run across all three M0b scenario branches
+invented grid points), run across all four M0b scenario branches
 (`src.model.SCENARIO_BRANCHES`). Per cell: steady-state physical-rationing
 rate, escape Y/N, escape day + calendar date if Y, buffer level at escape (or
-at the T_cal horizon if no escape).
+at the T_cal horizon if no escape), the surplus date, and cumulative
+rationing-days-until-relief.
+
+BRANCH C vs D (M0b-2, 2026-07-24) — the pair is the whole point of this
+sweep's second pass. `throughput_recovery` (branch c, CORRIDOR-ONLY: T ramps
+toward T_ceiling, production stays frozen at its day-0 anchor) is retained
+deliberately as the INCOHERENCE CONTROL against `full_de_escalation` (branch
+d: the same T ramp, PLUS a coupled production restart gated to begin only
+after demining completes — recovery_onset_day = deescalation_trigger_day +
+demining_days, per `src.model.apply_scenario_branch`). Current shut-ins are
+storage/export-constrained (Kuwait force majeure, Iraq storage saturation),
+not merely corridor-access-constrained, so a corridor reopening with frozen
+production is physically incoherent as a stand-alone de-escalation story —
+branch c exists to make that incoherence visible in the sweep table, not
+because it is a plausible scenario on its own.
+
+ESCAPE vs SURPLUS — two distinct dates, deliberately not conflated. `escape`
+(`G_resid(t) <= R_available(t)`) is the moment physical rationing stops, but
+`R_available` itself SHRINKS toward 0 as `B(t)` decays toward `B_floor_eff`
+(see the regime-flip note above) — late in a long non-escaping run, the
+escape THRESHOLD itself becomes trivially easy to clear even without real
+supply relief, so a late escape date is a weaker signal than an early one.
+`surplus` (`G_resid(t) < 0`, i.e. supply genuinely exceeds demand) is the
+threshold-independent, physically meaningful relief date — it doesn't move
+just because the buffer has drained. `rationing_days_until_relief_mbbl` (the
+integral of physical_rationing from day 0 to the escape day) is the cost of
+the lag between trigger and relief, in Mbbl — comparable in scale to the
+buffer-floor/ceiling params, not just a rate.
 
 Read-only: does not modify src/, params.yaml, or any equation.
 """
@@ -81,6 +108,9 @@ class CellResult:
     escape_date: datetime.date | None
     steady_state_rationing_mbd: float
     B_at_escape_or_horizon: float
+    surplus_day: int | None
+    surplus_date: datetime.date | None
+    rationing_days_until_relief_mbbl: float | None
 
 
 def _band(raw: dict, key: str) -> tuple[float, float]:
@@ -128,6 +158,25 @@ def find_escape_day(steps) -> int | None:
     )
 
 
+def find_surplus_day(steps) -> int | None:
+    """The SURPLUS condition (M0b-2): the first day t where G_resid(t) < 0,
+    i.e. supply genuinely exceeds demand — threshold-independent (does not
+    shrink toward triviality as the buffer drains, unlike `find_escape_day`;
+    see the module docstring's ESCAPE vs SURPLUS note). `steps` is any
+    sequence exposing `.t`, `.G`."""
+    return next((int(s.t) for s in steps if s.G < 0.0), None)
+
+
+def rationing_days_until(steps, until_day: int | None, dt: float) -> float | None:
+    """Integral of physical_rationing from day 0 up to (not including)
+    `until_day`, in Mbbl — the cumulative cost of the lag before relief.
+    None if `until_day` is None (no relief reached: the integral is
+    undefined/unbounded within the run's horizon, not zero)."""
+    if until_day is None:
+        return None
+    return sum(s.physical_rationing * dt for s in steps if s.t < until_day)
+
+
 def run_cell(params: dict[str, float], branch: str, T_ceiling: float, BP: float, T_cal: int, dt: float) -> CellResult:
     cell_params = apply_scenario_branch(params, branch)
     cell_params["T_ceiling"] = T_ceiling
@@ -150,6 +199,7 @@ def run_cell(params: dict[str, float], branch: str, T_ceiling: float, BP: float,
 
     escape_day = find_escape_day(result.steps)
     escaped = escape_day is not None
+    surplus_day = find_surplus_day(result.steps)
 
     window = result.steps[-STEADY_STATE_WINDOW_DAYS:]
     steady_state = sum(s.physical_rationing for s in window) / len(window)
@@ -168,6 +218,9 @@ def run_cell(params: dict[str, float], branch: str, T_ceiling: float, BP: float,
         escape_date=crisis2_calendar_date(escape_day) if escaped else None,
         steady_state_rationing_mbd=steady_state,
         B_at_escape_or_horizon=B_ref,
+        surplus_day=surplus_day,
+        surplus_date=crisis2_calendar_date(surplus_day) if surplus_day is not None else None,
+        rationing_days_until_relief_mbbl=rationing_days_until(result.steps, escape_day, dt),
     )
 
 
@@ -184,7 +237,10 @@ def run_sweep() -> list[CellResult]:
 
 
 def _print_table(results: list[CellResult]) -> None:
-    header = f"{'branch':<24}{'T_ceiling':>10}{'BP':>8}{'escape':>8}{'esc_day':>9}{'esc_date':>12}{'rationing(mb/d)':>17}{'B@ref(Mbbl)':>13}"
+    header = (
+        f"{'branch':<24}{'T_ceiling':>10}{'BP':>8}{'escape':>8}{'esc_day':>9}{'esc_date':>12}"
+        f"{'rationing(mb/d)':>17}{'B@ref(Mbbl)':>13}{'surplus_date':>14}{'rationing_days(Mbbl)':>22}"
+    )
     print(header)
     print("-" * len(header))
     for r in results:
@@ -193,14 +249,48 @@ def _print_table(results: list[CellResult]) -> None:
             f"{(r.escape_day if r.escape_day is not None else '-'):>9}"
             f"{(r.escape_date.isoformat() if r.escape_date else '-'):>12}"
             f"{r.steady_state_rationing_mbd:>17.3f}{r.B_at_escape_or_horizon:>13.1f}"
+            f"{(r.surplus_date.isoformat() if r.surplus_date else '-'):>14}"
+            f"{(f'{r.rationing_days_until_relief_mbbl:.1f}' if r.rationing_days_until_relief_mbbl is not None else '-'):>22}"
         )
 
 
+def _print_central_cell_timeline(params: dict[str, float], T_cal: int, dt: float) -> None:
+    """The full_de_escalation central-cell timeline: trigger -> demining end
+    -> first arrival (recovery_onset_day + lag_arrival, since curves are
+    evaluated at t_lag = t - lag_arrival in src.model.run_simulation) ->
+    escape -> surplus, all as calendar dates."""
+    branch_params = apply_scenario_branch(params, "full_de_escalation")
+    result = run_cell(
+        params, "full_de_escalation",
+        T_ceiling=params["T_ceiling"], BP=params["BP_now"], T_cal=T_cal, dt=dt,
+    )
+    trigger_day = params["deescalation_trigger_day_crisis2"]
+    demining_end_day = branch_params["recovery_onset_day"]  # == trigger + demining_days
+    first_arrival_day = demining_end_day + params["lag_arrival"]
+
+    print()
+    print("full_de_escalation central-cell timeline (T_ceiling=%.3f, BP=%.2f):" % (params["T_ceiling"], params["BP_now"]))
+    print(f"  trigger:        day {trigger_day:.0f}  ({crisis2_calendar_date(trigger_day)})")
+    print(f"  demining end:   day {demining_end_day:.0f}  ({crisis2_calendar_date(demining_end_day)})")
+    print(f"  first arrival:  day {first_arrival_day:.0f}  ({crisis2_calendar_date(first_arrival_day)})")
+    if result.escaped:
+        print(f"  escape:         day {result.escape_day}  ({result.escape_date})")
+    else:
+        print("  escape:         NOT REACHED within T_cal")
+    if result.surplus_date:
+        print(f"  surplus:        day {result.surplus_day}  ({result.surplus_date})")
+    else:
+        print("  surplus:        NOT REACHED within T_cal")
+    if result.rationing_days_until_relief_mbbl is not None:
+        print(f"  rationing-days until relief: {result.rationing_days_until_relief_mbbl:.1f} Mbbl")
+
+
 def main() -> None:
-    print("=" * 120)
-    print("Escape-condition sweep (M0b) — T_ceiling x BP grid, all three scenario branches")
+    print("=" * 140)
+    print("Escape-condition sweep (M0b/M0b-2) — T_ceiling x BP grid, all four scenario branches")
     print("Price feedback OFF (P_mkt flat at P0) — physical balance only, pending Module 2.")
-    print("=" * 120)
+    print("=" * 140)
+    raw, params, T_cal, dt = _prepared_params()
     results = run_sweep()
     _print_table(results)
     escaped = [r for r in results if r.escaped]
@@ -214,6 +304,15 @@ def main() -> None:
         )
     else:
         print("No cell in this grid escapes the rate-limited regime within the T_cal horizon.")
+
+    by_branch = {branch: [r for r in results if r.branch == branch] for branch in SCENARIO_BRANCHES}
+    c_escapes = any(r.escaped for r in by_branch.get("throughput_recovery", []))
+    d_escapes = any(r.escaped for r in by_branch.get("full_de_escalation", []))
+    print()
+    print(f"Branch c (throughput_recovery, corridor-only control) escapes anywhere in the grid: {c_escapes}")
+    print(f"Branch d (full_de_escalation, coupled) escapes anywhere in the grid: {d_escapes}")
+
+    _print_central_cell_timeline(params, T_cal, dt)
 
 
 if __name__ == "__main__":

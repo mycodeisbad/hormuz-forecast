@@ -7,13 +7,18 @@ from dataclasses import dataclass
 
 import pytest
 
-from src.model import SCENARIO_BRANCHES
+from src.io import validate_config
+from src.model import SCENARIO_BRANCHES, _load_raw_params, apply_scenario_branch, load_config
 from validation.escape_sweep import (
     ESCAPE_TOL,
+    PARAMS_PATH,
+    _band,
     _bp_grid,
     _prepared_params,
     _t_ceiling_grid,
     find_escape_day,
+    find_surplus_day,
+    rationing_days_until,
     run_cell,
     run_sweep,
 )
@@ -127,3 +132,103 @@ def test_run_sweep_is_deterministic() -> None:
 def test_run_sweep_covers_all_branches() -> None:
     results = run_sweep()
     assert {c.branch for c in results} == set(SCENARIO_BRANCHES)
+
+
+# --- M0b-2: coupled de-escalation branch (branch d) vs corridor-only control (branch c) ---
+
+
+def test_full_de_escalation_branch_passes_config_guard() -> None:
+    """branch d's overlay must validate cleanly under the crisis-2.0 config
+    guard (src.io.validate_config), same discipline as the other branches."""
+    raw = _load_raw_params(PARAMS_PATH)
+    params_tuple = _prepared_params()
+    _, params, _, _ = params_tuple
+    overlaid = apply_scenario_branch(params, "full_de_escalation")
+    assert overlaid
+    config = dict(load_config(PARAMS_PATH.parent.parent / "config.yaml"))
+    config["scenario_branch"] = "full_de_escalation"
+    config["p_mkt_mode"] = "exogenous"  # avoid the unrelated stale-futures-anchor guard
+    validate_config(config, raw)  # must not raise
+
+
+def test_full_de_escalation_escapes_at_central_cell() -> None:
+    """Branch d must escape at the CENTRAL grid cell (T_ceiling, BP_now both
+    read directly from params — no hardcoded literal) — the coupled
+    production restart is strong enough to flip the regime within T_cal."""
+    _, params, T_cal, dt = _prepared_params()
+    cell = run_cell(
+        params, "full_de_escalation",
+        T_ceiling=params["T_ceiling"], BP=params["BP_now"], T_cal=T_cal, dt=dt,
+    )
+    assert cell.escaped
+    assert cell.surplus_day is not None
+    assert cell.surplus_day >= cell.escape_day  # surplus is a strictly-stronger, later-or-equal condition
+
+
+def test_throughput_recovery_control_never_escapes_at_central_cell() -> None:
+    """Branch c (corridor-only, the incoherence control) must NOT escape at
+    the same central cell branch d escapes at — this is the whole point of
+    retaining branch c: corridor-only reopening does not restore balance."""
+    _, params, T_cal, dt = _prepared_params()
+    cell = run_cell(
+        params, "throughput_recovery",
+        T_ceiling=params["T_ceiling"], BP=params["BP_now"], T_cal=T_cal, dt=dt,
+    )
+    assert not cell.escaped
+    assert cell.surplus_day is None
+
+
+def test_surplus_date_monotone_in_recovery_speed() -> None:
+    """Faster recovery (smaller tau_fast, params.yaml's own band) must reach
+    surplus no later than slower recovery — swept across tau_fast's sourced
+    band edges + central value, no invented magnitudes."""
+    raw, params, T_cal, dt = _prepared_params()
+    lo, hi = _band(raw, "tau_fast")
+    tau_values = sorted({lo, params["tau_fast"], hi})  # ascending: faster -> slower recovery
+
+    surplus_days = []
+    for tau in tau_values:
+        p = dict(params)
+        p["tau_fast"] = tau
+        cell = run_cell(
+            p, "full_de_escalation",
+            T_ceiling=params["T_ceiling"], BP=params["BP_now"], T_cal=T_cal, dt=dt,
+        )
+        assert cell.surplus_day is not None, f"tau_fast={tau} never reached surplus within T_cal={T_cal}"
+        surplus_days.append(cell.surplus_day)
+
+    assert surplus_days == sorted(surplus_days), (
+        f"surplus day must be non-decreasing as tau_fast (recovery slowness) increases: {surplus_days}"
+    )
+
+
+# --- find_surplus_day / rationing_days_until: pure-function tests ---
+
+
+def test_find_surplus_day_none_when_G_never_negative() -> None:
+    steps = [_FakeStep(t=t, G=1.0, R_available=2.0) for t in range(5)]
+    assert find_surplus_day(steps) is None
+
+
+def test_find_surplus_day_found_when_G_goes_negative() -> None:
+    steps = (
+        [_FakeStep(t=t, G=1.0, R_available=2.0) for t in range(3)]
+        + [_FakeStep(t=t, G=-0.5, R_available=2.0) for t in range(3, 6)]
+    )
+    assert find_surplus_day(steps) == 3
+
+
+@dataclass
+class _FakeRationingStep:
+    t: int
+    physical_rationing: float
+
+
+def test_rationing_days_until_none_when_until_day_is_none() -> None:
+    steps = [_FakeRationingStep(t=t, physical_rationing=1.0) for t in range(5)]
+    assert rationing_days_until(steps, None, 1.0) is None
+
+
+def test_rationing_days_until_sums_up_to_but_excluding_until_day() -> None:
+    steps = [_FakeRationingStep(t=t, physical_rationing=2.0) for t in range(5)]
+    assert rationing_days_until(steps, 3, 1.0) == pytest.approx(6.0)  # days 0,1,2 -> 2.0*3

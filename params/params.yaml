@@ -873,6 +873,18 @@ perm_loss:
   market_priced: hidden
   observability_note: "Explicitly named in the task brief as the canonical estimated example: 'perm_loss split.'"
 
+deescalation_trigger_day_crisis2:
+  value: 0.0
+  unit: days
+  band: [0.0, 0.0]
+  source: "M0b-2 build (2026-07-24), specs/06 §2 Module 0 Correction 2 (coupled de-escalation branch)."
+  as_of: 2026-07-24
+  rationale: "Structural modeling convention for the full_de_escalation scenario branch, NOT an independently-uncertain sourced quantity (degenerate band, same treatment as BP_init): the branch models a de-escalation event coinciding with the crisis-2.0 run's own t=0 (the branch is applied to a fresh full run starting today), not a dated future trigger. Feeds recovery_onset_day's branch-d override: recovery_onset_day = deescalation_trigger_day_crisis2 + demining_days — production restart cannot begin before the corridor itself is demined, coupling the two recovery mechanisms (Kuwait force-majeure / Iraq storage-constrained shut-ins mean corridor reopening and production restart are physically linked, not independent — see src/model.py:apply_scenario_branch 'full_de_escalation')."
+  confidence: high
+  observability: ignored
+  market_priced: ignored
+  observability_note: "A modeling-convention parameter (branch trigger timing), not an external observation."
+
 recovery_onset_day:
   value: 9999.0
   unit: days

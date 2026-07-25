@@ -688,6 +688,28 @@ def test_bab_al_mandab_closure_BP_holds_flat_at_residual(params: dict[str, float
         assert bypass_BP(t, branch_params) == pytest.approx(expected_BP)
 
 
+def test_full_de_escalation_couples_recovery_onset_to_demining(params: dict[str, float]) -> None:
+    """full_de_escalation (M0b-2): recovery_onset_day must equal
+    deescalation_trigger_day_crisis2 + demining_days — production cannot
+    restart before the corridor itself is demined."""
+    branch_params = apply_scenario_branch(params, "full_de_escalation")
+    expected = params["deescalation_trigger_day_crisis2"] + params["demining_days"]
+    assert branch_params["recovery_onset_day"] == pytest.approx(expected)
+    # demining_days itself is UNTOUCHED (sourced value) — T ramps exactly as
+    # in throughput_recovery (branch c), not held flat like the baseline.
+    assert branch_params["demining_days"] == pytest.approx(params["demining_days"])
+
+
+def test_full_de_escalation_T_ramp_matches_throughput_recovery(params: dict[str, float]) -> None:
+    """Branch c and branch d must ramp T IDENTICALLY (same demining_days,
+    same T_init_mbd, same T_rate/T_ceiling) — the only difference between
+    them is the coupled production restart, not the corridor mechanism."""
+    c_params = apply_scenario_branch(params, "throughput_recovery")
+    d_params = apply_scenario_branch(params, "full_de_escalation")
+    for t in [0.0, 45.0, 120.0, 300.0]:
+        assert throughput_T(t, c_params) == pytest.approx(throughput_T(t, d_params))
+
+
 def test_bab_al_mandab_leg_decomposition_sums_to_BP_now(params: dict[str, float]) -> None:
     """BP_adcop_leg (Asia-robust, blockade-survives) + BP_yanbu_leg
     (pre-blockade, blockade-contingent) must sum EXACTLY to BP_now (8.8) —

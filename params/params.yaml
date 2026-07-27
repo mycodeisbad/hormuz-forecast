@@ -1730,3 +1730,93 @@ p_star_historical_max_real:
   confidence: medium-high
   observability: observable
   market_priced: priced
+
+# ============================================================
+# MODULE 3 — BLOCK D, MACRO TRANSMISSION (added 2026-07-27, src/output.py build)
+# specs/06-us-crisis2-architecture.md §2 Module 3 / §8 step 6. Supersedes the CUT
+# eta_r/kappa placeholders (see TOMBSTONE above P0) — this is the concretely-specified
+# replacement, anchored to two named papers instead of a generic Hamilton-type literature
+# placeholder. Two channels, deliberately never summed (specs/06 §2 Module 3's own
+# partition-not-add framing): wp2615_* feeds the PRIMARY GDP channel (native quantity
+# units, matches the model's own mb/d gap); feds_notes_cpi_* feeds the PRIMARY CPI channel
+# (price units, CPI has no quantity analogue) and is a CROSS-CHECK on GDP direction only,
+# never added to the GDP figure — both measure the same underlying shock via different
+# transmission legs, so summing them would double-count it (src/output.py's own guard).
+# ============================================================
+
+wp2615_gdp_elasticity:
+  value: 0.3
+  unit: "pp US real GDP growth (drag), at wp2615_reference_disruption_pct"
+  band: [0.3, 0.3]
+  source: "Dallas Fed Working Paper 2615 (Kilian, Plante, Richter, Jun 2026) — net-exporter oil-shock transmission finding: a 15% global oil-supply disruption cuts US real GDP growth ~0.3pp under the MODERN (post-2020, net-exporter) trade-and-expenditure structure."
+  as_of: "2026-06"
+  rationale: "PRIMARY GDP channel (specs/06 §2 Module 3). Measures the supply-shock transmission mechanism directly in the model's own native quantity units (mb/d gap -> % of global pre-war supply, via D_base) — no unit translation through price is needed for this channel, unlike the CPI channel below. No confidence interval was available in the sourced summary; band is a degenerate point estimate, not a fabricated range."
+  confidence: medium
+  observability: observable
+  market_priced: not_priced
+
+wp2615_reference_disruption_pct:
+  value: 15.0
+  unit: "% of global oil supply disrupted"
+  band: [15.0, 15.0]
+  source: "Dallas Fed WP2615 (Jun 2026) — the disruption magnitude both wp2615_gdp_elasticity and wp2615_1980_structure_elasticity are scaled to."
+  as_of: "2026-06"
+  rationale: "Reference/denominator for linear-interpolating the model's own mb/d gap (unavoidable_rationing) into WP2615's disruption units (specs/06 §2 Module 3 item 1): disruption_pct = unavoidable_rationing_mbd / D_base * 100, then gdp_effect_pp = -wp2615_gdp_elasticity * (disruption_pct / wp2615_reference_disruption_pct). Named as a param, not hardcoded, per the standing no-magic-numbers rule."
+  confidence: medium
+  observability: observable
+  market_priced: not_priced
+
+wp2615_1980_structure_elasticity:
+  value: 5.6
+  unit: "pp US real GDP growth (drag), at wp2615_reference_disruption_pct"
+  band: [5.6, 5.6]
+  source: "Dallas Fed WP2615 (Jun 2026) — the SAME 15% disruption, priced through the pre-2020 (1980-era, net-IMPORTER) trade-and-expenditure structure: ~5.6pp GDP-growth drag, the paper's own before/after comparison."
+  as_of: "2026-06"
+  rationale: "FRAMING CONTRAST ONLY (specs/06 §2 Module 3) — never itself cited as today's expected GDP effect; retained to show how much of the historical (import-era) drag the net-exporter transition now offsets. The gap between this and wp2615_gdp_elasticity is the implied net-oil-income offset that src/output.py's distributional channel reports (consumer-burden vs producer-income decomposition) — this is WP2615's OWN stated mechanism for why the modern number is small, not a new estimation."
+  confidence: medium
+  observability: observable
+  market_priced: not_priced
+
+feds_notes_cpi_headline_passthrough:
+  value: 0.15
+  unit: "pp headline CPI increase, year 1, per feds_notes_cpi_reference_price_pct oil-price rise"
+  band: [0.15, 0.15]
+  source: "FEDS Notes 2024-08-02-3 (Presno & Prestipino, Federal Reserve Board) — a 10% oil-price rise raises headline CPI ~0.15pp in year 1."
+  as_of: "2024-08-02"
+  rationale: "PRIMARY CPI channel (specs/06 §2 Module 3) — CPI has no quantity analogue, so this channel is scaled from Module 2's price path (P_mkt vs P0), not from the physical gap. Reported separately from the GDP channel and never summed with it — see the module-level non-additivity guard."
+  confidence: medium
+  observability: observable
+  market_priced: not_priced
+
+feds_notes_cpi_core_passthrough:
+  value: 0.06
+  unit: "pp core CPI increase, year 1, per feds_notes_cpi_reference_price_pct oil-price rise"
+  band: [0.06, 0.06]
+  source: "FEDS Notes 2024-08-02-3 (Presno & Prestipino, Federal Reserve Board) — a 10% oil-price rise raises core CPI ~0.06pp in year 1."
+  as_of: "2024-08-02"
+  rationale: "Companion core-CPI pass-through figure to feds_notes_cpi_headline_passthrough, same paper, same reference basis, same non-additivity treatment vs the GDP channel."
+  confidence: medium
+  observability: observable
+  market_priced: not_priced
+
+feds_notes_cpi_reference_price_pct:
+  value: 10.0
+  unit: "% oil price rise (reference basis for the two pass-through coefficients above)"
+  band: [10.0, 10.0]
+  source: "FEDS Notes 2024-08-02-3 — both pass-through coefficients above are stated per a 10% oil-price increase."
+  as_of: "2024-08-02"
+  rationale: "Named param rather than a hardcoded '10' inline in src/output.py, per the standing no-magic-numbers rule — the reference basis the two feds_notes_cpi_*_passthrough coefficients are scaled against."
+  confidence: medium
+  observability: observable
+  market_priced: not_priced
+
+income_quintile_energy_burden_share:
+  value: null
+  unit: "share of after-tax household income spent on energy, by income quintile"
+  band: null
+  source: "NOT RETRIEVABLE in this build pass. EIA RECS (Residential Energy Consumption Survey, eia.gov/consumption/residential) is the named primary source (specs/06 §7 disclosed gap, carried forward from the original research doc) but its income-quintile energy-burden tables were not located at a specific point value via a search pass on 2026-07-27 — results confirmed only the qualitative direction ('lower-income households have a significantly higher energy-expenditure share of income,' i.e. regressive) with no citable quintile percentages."
+  as_of: null
+  rationale: "Distributional channel input for household energy-burden incidence by income quintile (specs/06 §2 Module 3 item 3, task item 3). DISCLOSED GAP, not fabricated — no band or plausible-looking distribution is substituted for the missing figure. src/output.py's distributional-incidence channel is gated to qualitative SIGN-ONLY output (consumer burden negative / producer income gain positive) and prints UNAVAILABLE-PENDING-SOURCING for any quintile-level figure until this is sourced directly from EIA RECS microdata tables."
+  confidence: low
+  observability: observable
+  market_priced: not_priced

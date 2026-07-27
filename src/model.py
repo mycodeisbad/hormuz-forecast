@@ -28,6 +28,7 @@ from src.buffer import (
     net_draw,
 )
 from src.io import validate_config
+from src.output import compute_distributional_incidence, compute_macro_effects, format_macro_report_line
 from src.price import (
     compute_p_mkt,
     gap_price_clearable,
@@ -1389,6 +1390,40 @@ def main() -> None:
         "outputs/wpsr_registration_rows.json by `python -m scripts.generate_wpsr_registration "
         "--week-ending YYYY-MM-DD` (specs/06 §5) — generated, not hand-computed."
     )
+
+    # ── Module 3 — Block D macro transmission (WIRED 2026-07-27) ───────────
+    # Reads the PRIMARY headline result (`result`, the crisis2_baseline scenario
+    # under this run's configured p_mkt_mode/hidden-supply setting) — scenario-
+    # conditional only, tagged with branch/p_mkt scenario/supply config on every
+    # line, same discipline as P_star's p_star_tag (specs/06 §2 Module 3 item 5).
+    print()
+    print("=" * 78)
+    print(f"Module 3 (Block D, macro transmission)  {_supply_config_tag(hidden_supply_default)}:")
+    print(
+        "  RATIONING-CHANNEL LIMITATION (disclosed, not a footnote — src/output.py "
+        "module docstring, specs/06 §7): WP2615/FEDS-Notes elasticities are estimated on "
+        "price-clearing episodes; this model's own finding is that the crisis-2.0 gap "
+        "clears largely OUTSIDE the price mechanism (administrative rationing abroad). "
+        "Applying them to unavoidable_rationing is a known mis-application, conservative "
+        "in direction. The US itself is not physically rationed here (net-exporter side)."
+    )
+    for d in (0, 30, 90):
+        step = by_day.get(d)
+        if step is None:
+            continue
+        macro = compute_macro_effects(
+            unavoidable_rationing_mbd=step.unavoidable_rationing,
+            D_base=params["D_base"],
+            P_mkt=step.P_mkt,
+            P0=params["P0"],
+            params=params,
+            branch="crisis2_baseline",
+            p_mkt_scenario=p_mkt_mode,
+            supply_config_tag=_supply_config_tag(hidden_supply_default),
+            upstream_ordinal=(step.p_star_tag == "ordinal"),
+        )
+        incidence = compute_distributional_incidence(macro, params)
+        print(f"  day {d:3d}: {format_macro_report_line(macro, incidence)}")
 
 
 if __name__ == "__main__":

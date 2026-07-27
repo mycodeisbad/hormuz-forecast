@@ -6,6 +6,7 @@ specs/hormuz-rationing-race-spec.md. Does not build Block D (price -> output).
 
 from __future__ import annotations
 
+import datetime
 import math
 import sys
 from dataclasses import dataclass, field
@@ -47,6 +48,16 @@ from src.recovery import (
     production_P_gulf,
     throughput_T,
 )
+from src.spr import SPR_SCENARIOS, run_spr_ledger, spr_threshold_crossings
+from src.us_balance import (
+    GlobalSignal,
+    USBalanceStepState,
+    WPSRWeekRow,
+    global_signal_from_steps,
+    run_us_balance,
+    weekly_registration_rows,
+    wpsr_week_ending,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 SIMULATION_REQUIRED = BLOCK_A_REQUIRED | BLOCK_B_REQUIRED
@@ -60,6 +71,177 @@ IEA_DEPLETING_REQUIRED: frozenset[str] = frozenset({
     "iea_taper_cushion",
     "out_of_model_supply",
 })
+
+# Module 1 (src/spr.py + src/us_balance.py) params required to wire it into
+# the live pipeline (2026-07-27 wiring pass — see run_module1_pipeline).
+MODULE1_REQUIRED: frozenset[str] = frozenset({
+    "spr_level_at_epoch", "spr_deliverability_nominal",
+    "spr_deliverability_capability_haircut", "spr_taper_ref_level",
+    "spr_floor_limited_drawdown", "spr_operational_minimum", "spr_current_pace",
+    "us_crude_production_weekly", "us_crude_imports_weekly", "us_crude_exports_weekly",
+    "us_refinery_crude_inputs", "eia_adjustment_term", "wpsr_commercial_crude_mbbl",
+})
+# spr_taper_ref_level / spr_operational_minimum are null (NEEDS-SOURCING-NOT-
+# WATCHING, docs/event_ledger.yaml) — resolved to their band midpoints at
+# runtime like every other unsourced placeholder, never hardcoded.
+MODULE1_PLACEHOLDER_REQUIRED: frozenset[str] = frozenset({
+    "spr_taper_ref_level", "spr_operational_minimum",
+})
+# The three named SPR policy paths used by the WPSR registration protocol
+# (specs/06 §5) — a DIFFERENT question from src/spr.py's own SPR_SCENARIOS
+# (which drive the full T_cal-horizon ledger under ONE configured path).
+# These three are single-week policy ASSUMPTIONS for the upcoming
+# registration, matching predictions/2026-07-28-wpsr-registration.md's own
+# Step 3 exactly: halt (no further release), persistence (average of the
+# two most recent observed weekly draws), accelerated (the crisis-to-date
+# single-week high). Never conflate the two — see run_module1_pipeline's
+# and generate_wpsr_registration_rows's docstrings.
+REGISTRATION_SPR_PATHS: tuple[str, ...] = ("spr_halt", "spr_persistence_recent_pace", "spr_accelerated")
+
+
+@dataclass
+class Module1Result:
+    """Module 1 (US balance block) output, wired as a PARALLEL block to
+    Module 0 (2026-07-27, fixing the latent-bug-grep finding that src/spr.py
+    and src/us_balance.py were built and tested but never called from
+    src/model.py's live pipeline).
+
+    NOT a fake dependency: `us_balance` does not consume Module 0's signal
+    for any balance term — production/imports/exports/refinery/adjustment
+    are all exogenous-observed weekly constants (src/us_balance.py's own
+    docstring); the price-responsive export-pull channel that would have
+    consumed Module 0's signal was falsified by Jul-2026 data and cut
+    (specs/06 §7). `global_signal` is computed and exposed here (the
+    Module 4 / future-product-block interface, specs/06 §2 Module 4) but
+    is explicitly UNCONSUMED — nothing downstream reads it. This matches
+    the two-cadence disclosure already in specs/06 §7 (the weekly WPSR
+    spine grades an accounting/persistence forecast; the global findings
+    grade monthly-to-quarterly) rather than papering over it.
+    """
+
+    spr_scenario: str
+    spr_steps: list  # src.spr.SPRStepState, one per day
+    us_balance_steps: list  # src.us_balance.USBalanceStepState, one per day
+    global_signal: list  # src.us_balance.GlobalSignal — UNCONSUMED, see docstring above
+
+
+def run_module1_pipeline(
+    params: dict[str, float],
+    module0_result: "SimulationResult",
+    T_cal: int,
+    dt: float,
+    spr_scenario: str = "spr_current_pace",
+    spr_taper_shape: str = "linear",
+    spr_switch_b_emergency: bool = False,
+) -> Module1Result:
+    """Wire Module 1 into the live pipeline: SPR ledger (M1a) over the same
+    T_cal/dt horizon as Module 0, under the configured SPR scenario path ->
+    US crude balance (M1b), consuming the SPR ledger's realized draws IN
+    FULL (src/us_balance.py's own identity form) -> Module 0's GlobalSignal,
+    computed for exposure only (see Module1Result's docstring).
+
+    `spr_scenario` must be one of src.spr.SPR_SCENARIOS — this is the ledger-
+    level policy path over the FULL crisis horizon, not the three single-week
+    REGISTRATION_SPR_PATHS used by generate_wpsr_registration_rows below
+    (a different, narrower question: "what if next week's SPR draw were X").
+    """
+    if spr_scenario not in SPR_SCENARIOS:
+        raise ValueError(f"Unknown SPR scenario: {spr_scenario!r} (expected one of {sorted(SPR_SCENARIOS)})")
+
+    spr_steps = run_spr_ledger(
+        T_cal, dt, params["spr_level_at_epoch"], spr_scenario,
+        spr_deliverability_nominal=params["spr_deliverability_nominal"],
+        spr_deliverability_capability_haircut=params["spr_deliverability_capability_haircut"],
+        spr_taper_ref_level=params["spr_taper_ref_level"],
+        spr_floor_limited_drawdown=params["spr_floor_limited_drawdown"],
+        spr_operational_minimum=params["spr_operational_minimum"],
+        spr_current_pace=params["spr_current_pace"],
+        taper_shape=spr_taper_shape,
+        switch_b_emergency=spr_switch_b_emergency,
+    )
+    us_balance_steps = run_us_balance(
+        T_cal, dt, params["wpsr_commercial_crude_mbbl"],
+        production_mbd=params["us_crude_production_weekly"],
+        imports_mbd=params["us_crude_imports_weekly"],
+        exports_mbd=params["us_crude_exports_weekly"],
+        refinery_inputs_mbd=params["us_refinery_crude_inputs"],
+        adjustment_mbd=params["eia_adjustment_term"],
+        spr_realized_draws_mbd=[s.realized_draw for s in spr_steps],
+    )
+    # Module 4 / future-product-block interface — computed, exposed, and
+    # explicitly UNCONSUMED (see Module1Result's docstring; specs/06 §7's
+    # two-cadence disclosure). Do not wire a term to this just because it
+    # is available.
+    global_signal = global_signal_from_steps(module0_result.steps, params["P0"])
+
+    return Module1Result(
+        spr_scenario=spr_scenario, spr_steps=spr_steps,
+        us_balance_steps=us_balance_steps, global_signal=global_signal,
+    )
+
+
+def generate_wpsr_registration_rows(
+    params: dict[str, float],
+    raw_params: dict[str, Any],
+    week_ending: datetime.date,
+) -> dict[str, list[WPSRWeekRow]]:
+    """Generate registration-format rows (specs/06 §5) for one WPSR week,
+    off code rather than hand-computed — the entry point for the "next
+    week's registration is GENERATED, not hand-computed" requirement
+    (2026-07-27 wiring pass; see `scripts/generate_wpsr_registration.py`).
+
+    Reproduces predictions/2026-07-28-wpsr-registration.md's (commit
+    f19a91c) methodology EXACTLY, as corrected by predictions/2026-07-26-
+    wpsr-registration-amendment.md (commit b2087a4): the AMENDED exports
+    band is a week-over-week VOLATILITY band around exports' own central
+    value (`us_crude_exports_wow_volatility_mbd`), not the level band
+    (`us_crude_exports_weekly`'s own `band` field) the original registration
+    used — the amendment's whole point (level-vs-change error). The
+    adjustment band is the two derived weekly residuals
+    (`eia_adjustment_derived_jul10_mbd`/`_jul17_mbd`), not
+    `eia_adjustment_term`'s own wide prior band — same operational-band
+    treatment the original registration used.
+
+    Returns one row-list per REGISTRATION_SPR_PATHS entry, each a policy
+    input (specs/06 §1b/§6) — never presented as a model prediction.
+    """
+    def _band(name: str) -> tuple[float, float]:
+        lo, hi = raw_params[name]["band"]
+        return float(lo), float(hi)
+
+    prod_lo, prod_hi = _band("us_crude_production_weekly")
+    imp_lo, imp_hi = _band("us_crude_imports_weekly")
+    ref_lo, ref_hi = _band("us_refinery_crude_inputs")
+    vol_lo, vol_hi = _band("us_crude_exports_wow_volatility_mbd")
+    exports_central = params["us_crude_exports_weekly"]
+
+    production = (params["us_crude_production_weekly"], prod_lo, prod_hi)
+    imports = (params["us_crude_imports_weekly"], imp_lo, imp_hi)
+    exports = (exports_central, exports_central + vol_lo, exports_central + vol_hi)
+    refinery_inputs = (params["us_refinery_crude_inputs"], ref_lo, ref_hi)
+    adjustment = (
+        params["eia_adjustment_term"],
+        min(params["eia_adjustment_derived_jul10_mbd"], params["eia_adjustment_derived_jul17_mbd"]),
+        max(params["eia_adjustment_derived_jul10_mbd"], params["eia_adjustment_derived_jul17_mbd"]),
+    )
+
+    spr_draw_by_path = {
+        "spr_halt": 0.0,
+        "spr_persistence_recent_pace": (
+            params["spr_draw_week_jul10_mbbl"] + params["spr_draw_week_jul17_mbbl"]
+        ) / 2.0,
+        "spr_accelerated": params["spr_draw_week_jul03_mbbl"],
+    }
+
+    return {
+        scenario: weekly_registration_rows(
+            week_ending,
+            production=production, imports=imports, exports=exports,
+            refinery_inputs=refinery_inputs, adjustment=adjustment,
+            spr_draw_central_mbbl=spr_draw_by_path[scenario], spr_scenario=scenario,
+        )
+        for scenario in REGISTRATION_SPR_PATHS
+    }
 
 
 @dataclass
@@ -829,7 +1011,8 @@ def main() -> None:
     needed_china = set(PLACEHOLDER_REQUIRED) | CHINA_DECOMP_PLACEHOLDER_REQUIRED
     params_unified = dict(commercial_params)
     _resolve_placeholders(raw, params_unified, needed_china - set(params_unified))
-    all_reserves_params = apply_buffer_scope(params_unified, "all_reserves")
+
+    scenario = str(config.get("scenario", "crisis2"))
 
     # PRIMARY / citable result: the resolved crisis2 default — EIA-net supply
     # scope (out_of_model_supply) plus both depleting ledgers plus the cape
@@ -848,16 +1031,36 @@ def main() -> None:
     result.config = config
     result.placeholders_used = placeholders_used
 
-    result_all_reserves = run_simulation(
-        all_reserves_params, T_cal=T_cal, dt=dt,
-        p_mkt_mode=p_mkt_mode, r_available_shape=r_available_shape, lag_form=lag_form,
-        price_star_form=price_star_form,
-        include_hidden_supply=hidden_supply_default,
-        include_iea_depleting=hidden_supply_default,
-        include_china_decomposition=hidden_supply_default,
-        include_cape_routing=hidden_supply_default,
-        cape_stateful=hidden_supply_default,
-    )
+    # All-reserves upper bound (B_0_allreserves=3800 Mbbl, R_max_allreserves=14,
+    # B_floor_allreserves=1602 — the strategic+China bracket on top of the
+    # commercial buffer): a BENIGN-ERA construct, gated to scenario="benign"
+    # only (2026-07-27, fix for the LIVE-UNRESOLVED finding in the prior
+    # watch-register pass). These param values were never rolled to the
+    # crisis-2.0 day-133 epoch the way B_init/iea_committed_stock/
+    # china_reserve_stock were (specs/06 §2 Init epoch) — the strategic
+    # reserve and China components they bundle have their OWN, separately
+    # depleting, epoch-aligned ledgers under crisis2 (iea_committed_stock,
+    # china_reserve_stock) that this bracket does not incorporate. Printing
+    # it under crisis2 would silently mix a benign-vintage upper bound into
+    # a crisis2 report — exactly the "silent configuration mixing" this
+    # repo's own discipline (CLAUDE.md 2026-07-25) prohibits. Re-enabling it
+    # for crisis2 is a real sourcing task (rolling the strategic/China
+    # bracket components to the crisis-2.0 epoch at their own documented
+    # rates), not a value swap — see specs/06 §7.
+    if scenario == "benign":
+        all_reserves_params = apply_buffer_scope(params_unified, "all_reserves")
+        result_all_reserves = run_simulation(
+            all_reserves_params, T_cal=T_cal, dt=dt,
+            p_mkt_mode=p_mkt_mode, r_available_shape=r_available_shape, lag_form=lag_form,
+            price_star_form=price_star_form,
+            include_hidden_supply=hidden_supply_default,
+            include_iea_depleting=hidden_supply_default,
+            include_china_decomposition=hidden_supply_default,
+            include_cape_routing=hidden_supply_default,
+            cape_stateful=hidden_supply_default,
+        )
+    else:
+        result_all_reserves = None
 
     # Explicit commercial-alone STRESS CASE (hidden_supply=False): the lower-
     # bound scope that excludes out_of_model_supply and both depleting
@@ -938,7 +1141,15 @@ def main() -> None:
     print(f"  Baseline identity OK: P_und+P_gulf_prewar={identity:.2f} == D_base={params['D_base']:.2f}")
     print(f"  t=0: G(0)={s0.G:.3f}  P_star(0)={_format_p_star_for_humans(s0, params)}  P_mkt(0)={s0.P_mkt:.2f}  delta_D_price(0)={s0.delta_D_price:.4f}")
     print(f"  Block B (real curves):       {_format_outcome(result)}  {_supply_config_tag(hidden_supply_default)}")
-    print(f"  All-reserves upper bound:    {_format_outcome(result_all_reserves)}  {_supply_config_tag(hidden_supply_default)}")
+    if result_all_reserves is not None:
+        print(f"  All-reserves upper bound:    {_format_outcome(result_all_reserves)}  {_supply_config_tag(hidden_supply_default)}")
+    else:
+        print(
+            f"  All-reserves upper bound:    UNAVAILABLE under scenario={scenario!r} — "
+            "benign-era construct (B_0_allreserves/B_floor_allreserves/R_max_allreserves), "
+            "not epoch-aligned to the crisis-2.0 day-133 re-init; re-initializing it is a "
+            "real sourcing task (specs/06 §7), not a value swap"
+        )
     trough_no_offset = min(result_stress.steps, key=lambda s: s.B)
     trough_with_offset = min(result_with_offset.steps, key=lambda s: s.B)
     print(
@@ -1090,6 +1301,94 @@ def main() -> None:
         print(f"  Q3 avg mispricing shortfall (P_star - P_mkt when below): ${q3_avg_shortfall:.2f}/bbl")
         print(f"  Q3 peak mispricing shortfall:               ${q3_peak_shortfall:.2f}/bbl")
     print(f"  [Context: curve priced resolution (~$74, day 120) 6d before Q3 start (day 126)]")
+
+    # ── US Balance Block (Module 1, WIRED 2026-07-27) ──────────────────────
+    # PARALLEL to Module 0 above, not downstream of it — see
+    # run_module1_pipeline's docstring for why (the export-pull channel that
+    # would have consumed Module 0's signal was falsified and cut).
+    module1_placeholders = _resolve_placeholders(raw, params, MODULE1_PLACEHOLDER_REQUIRED - set(params))
+    spr_scenario = str(config.get("spr_scenario", "spr_current_pace"))
+    spr_taper_shape = str(config.get("spr_taper_shape", "linear"))
+    spr_switch_b_emergency = bool(config.get("spr_switch_b_emergency", False))
+    module1 = run_module1_pipeline(
+        params, result, T_cal, dt,
+        spr_scenario=spr_scenario, spr_taper_shape=spr_taper_shape,
+        spr_switch_b_emergency=spr_switch_b_emergency,
+    )
+
+    def _crisis2_date(model_day: int) -> str:
+        return (datetime.date(2026, 7, 9) + datetime.timedelta(days=model_day)).isoformat()
+
+    print()
+    print("=" * 78)
+    print(f"US Balance Block (Module 1, WIRED)  {_supply_config_tag(hidden_supply_default)}")
+    print(f"  scenario={scenario}  spr_scenario={spr_scenario} [POLICY INPUT, NOT PREDICTED]  "
+          f"spr_taper_shape={spr_taper_shape}  spr_switch_b_emergency={spr_switch_b_emergency}")
+    print(
+        "  Module 0 global_signal: computed, UNCONSUMED — the export-pull channel that would "
+        "have read it was falsified by Jul-2026 data and cut (specs/06 §7); exposed here as the "
+        "Module 4 / future-product-block interface only."
+    )
+
+    print()
+    print("  SPR ledger (M1a) — level trajectory  [POLICY INPUT, NOT PREDICTED]:")
+    for d in (0, 90, 180, 365):
+        s = module1.spr_steps[d]
+        print(
+            f"    day {d:3d} ({_crisis2_date(d)}): L={s.L:8.2f} Mbbl  R_spr={s.R_spr:.3f} mb/d  "
+            f"requested={s.requested_draw:.3f}  realized={s.realized_draw:.3f}  "
+            f"shortfall={s.shortfall:.3f} mb/d"
+        )
+    max_shortfall = max(s.shortfall for s in module1.spr_steps)
+    print(f"    peak requested-vs-realized shortfall: {max_shortfall:.3f} mb/d  [POLICY INPUT, NOT PREDICTED]")
+
+    print()
+    print("  SPR threshold crossings, under EACH configured policy path  [POLICY INPUT, NOT PREDICTED]:")
+    for path in sorted(SPR_SCENARIOS):
+        path_steps = run_spr_ledger(
+            T_cal, dt, params["spr_level_at_epoch"], path,
+            spr_deliverability_nominal=params["spr_deliverability_nominal"],
+            spr_deliverability_capability_haircut=params["spr_deliverability_capability_haircut"],
+            spr_taper_ref_level=params["spr_taper_ref_level"],
+            spr_floor_limited_drawdown=params["spr_floor_limited_drawdown"],
+            spr_operational_minimum=params["spr_operational_minimum"],
+            spr_current_pace=params["spr_current_pace"],
+            taper_shape=spr_taper_shape,
+            switch_b_emergency=spr_switch_b_emergency,
+        )
+        thresholds = spr_threshold_crossings(path_steps, params["spr_floor_limited_drawdown"])
+
+        def _fmt_day(d):
+            return f"day {d} ({_crisis2_date(d)})" if d is not None else "never within horizon"
+
+        print(f"    {path}:")
+        print(f"      252.4 Mbbl floor:       {_fmt_day(thresholds.floor_crossing_day)}")
+        print(f"      R_spr < 2.0 mb/d:       {_fmt_day(thresholds.r_spr_below_2_0_day)}")
+        print(f"      R_spr < 1.5 mb/d:       {_fmt_day(thresholds.r_spr_below_1_5_day)}")
+        print(f"      R_spr < 1.0 mb/d:       {_fmt_day(thresholds.r_spr_below_1_0_day)}")
+
+    print()
+    print("  US crude balance (M1b), next 4 WPSR weeks — total-crude central+band is the "
+          "PRIMARY GRADEABLE metric; commercial Δ is conditional on the SPR path  "
+          "[SPR rows: POLICY INPUT, NOT PREDICTED]:")
+    registration_weeks = [datetime.date(2026, 7, 24) + datetime.timedelta(weeks=w) for w in range(4)]
+    for week_ending in registration_weeks:
+        rows_by_path = generate_wpsr_registration_rows(params, raw, week_ending)
+        total_row = rows_by_path["spr_halt"][2]  # total_us_crude_delta_mbbl — SPR-path-independent by construction
+        print(
+            f"    w/e {week_ending}: total_us_crude_delta={total_row.central:+.3f} Mbbl  "
+            f"band=[{total_row.band[0]:+.3f}, {total_row.band[1]:+.3f}]"
+        )
+        for path in REGISTRATION_SPR_PATHS:
+            commercial_row = rows_by_path[path][0]  # commercial_crude_delta_mbbl
+            print(f"      {path:28s}: commercial Δ={commercial_row.central:+.3f} Mbbl  [POLICY INPUT, NOT PREDICTED]")
+
+    print()
+    print(
+        "  Registration-format rows for the live weekly spine are written to "
+        "outputs/wpsr_registration_rows.json by `python -m scripts.generate_wpsr_registration "
+        "--week-ending YYYY-MM-DD` (specs/06 §5) — generated, not hand-computed."
+    )
 
 
 if __name__ == "__main__":

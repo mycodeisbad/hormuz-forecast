@@ -34,11 +34,23 @@ cape_new_loadings: 0.0   # HARD-CODED INVARIANT — must stay 0.0. New Cape-rout
                           # 2026-06-17 Kpler snapshot are prohibited (no-extrapolation rule). The config load-time
                           # validation guard (src/io.py, check 4) rejects any non-zero value under scenario=crisis2.
                           # See params.yaml's cape_remaining / cape_new_loadings for the ledger this switch guards.
-spr_switch_b_emergency: false   # crisis-2.0-only, informational (not yet read by any code — Module 1 build,
-                                  # specs/06 §8 step 3). Mirrors params.yaml's spr_switch_b_emergency_no_floor:
-                                  # EPCA §161(d) emergency-authority policy switch, default OFF. Never a model
-                                  # prediction — SPR draws/policy triggers are scenario-conditioning inputs only
-                                  # (specs/06 §1(b), §6).
+spr_switch_b_emergency: false   # crisis-2.0-only. WIRED 2026-07-27 (Module 1 pipeline wiring pass) into
+                                  # src.model.run_module1_pipeline's run_spr_ledger call — previously
+                                  # "not yet read by any code" (specs/06 §8 step 3), now read every `make run`.
+                                  # Mirrors params.yaml's spr_switch_b_emergency_no_floor: EPCA §161(d)
+                                  # emergency-authority policy switch, default OFF. Never a model prediction —
+                                  # SPR draws/policy triggers are scenario-conditioning inputs only (specs/06 §1(b), §6).
+spr_scenario: spr_current_pace   # crisis-2.0-only, WIRED 2026-07-27. The SPR ledger's (M1a, src/spr.py)
+                                  # policy path over the FULL T_cal horizon — one of src.spr.SPR_SCENARIOS
+                                  # (spr_current_pace | spr_halt | spr_to_floor_max_rate | spr_emergency).
+                                  # A DIFFERENT question from the three REGISTRATION_SPR_PATHS
+                                  # (src/model.py) used for the weekly WPSR registration's single-week
+                                  # policy-path table (halt/persistence/accelerated) — do not conflate the
+                                  # two. Never a model prediction (specs/06 §1(b), §6).
+spr_taper_shape: linear   # crisis-2.0-only, WIRED 2026-07-27. R_spr(L)'s level-dependent taper shape
+                            # (linear | step | convex) — mirrors r_available_shape's own robustness-checked
+                            # treatment of the same open question for the commercial buffer (specs/06 §7
+                            # disclosed gap: SPR taper shape is unsourced).
 price_star_form: isoelastic  # R3/R7 demand-destruction functional form: isoelastic (crisis-2.0 live form,
                                # specs/06 §2 Module 2) | linear (benign reproduction ONLY — the config
                                # validation guard, src/io.py check 1c, rejects 'linear' for scenario != benign).

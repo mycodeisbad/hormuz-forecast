@@ -403,6 +403,13 @@ watch_conditions:
     next_review: 2026-08-24
     resource_action: "Re-source T_ceiling from the freshest corridor-status reporting; re-run validation/escape_sweep.py's T_ceiling x BP grid if the point estimate or band moves, since branch c/d's own escape sensitivity depends directly on this ceiling."
 
+  - param: china_reserve_stock
+    trigger: "Same trigger as alpha/china_import_drop above — China customs crude-import release (monthly) + IEA OMR reserve-draw commentary, specs/06 §5's registered monthly China check. Added 2026-07-27 (identity-partner closure pass) — this is the stock the alpha/china_import_drop rate actually drains; watching the rate's two partners without watching the stock itself left the China exhaustion clock's third input uncovered."
+    expected_direction: "UP if the monthly check implies a SLOWER realized reserve-draw pace than currently modeled (China exhaustion, currently ~day 116 of the crisis2 clock, pushes LATER); DOWN if faster (exhaustion pulls EARLIER). china_reserve_stock, alpha, and china_import_drop are the stock/rate triple that together determine the China exhaustion date — the same reasoning as the iea_committed_stock/iea_strategic_draw pair above."
+    cadence: monthly
+    next_review: 2026-08-10
+    resource_action: "Log the month's customs level + IEA OMR commentary as the SAME dated entry as the alpha/china_import_drop monthly check (specs/06 §5) — all three feed one exhaustion clock; do NOT re-source china_reserve_stock's own MODEL-DERIVED/PROVISIONAL value from a single month's reading (same disclosed-tension caveat as alpha, Decisions D4) — accumulate a track record instead."
+
   - param: eps_h
     trigger: "An IEA OMR demand-revision commentary specific to the 2026 episode, or a newly published elasticity estimate (academic or institutional) for THIS crisis rather than a general literature value."
     expected_direction: "UP toward the band ceiling (0.025), narrowing toward the literature range (0.08-0.12), if new evidence shows more of the EIA demand swing is price-driven than currently backed out; DOWN toward the band floor (0.008) if new evidence shows an even larger share of the swing is administrative/mandated rather than price-elastic. This is the model's single most decisive parameter (CLAUDE.md/MODEL_CARD) — it governs both the isoelastic P_star form's P0-matched slope and the magnitude of price-driven demand destruction; a revision here would propagate through gap_price_clearable, the dual guard's condition (i), and the escape-date sensitivity band simultaneously."

@@ -46,6 +46,9 @@ EXEMPT_PARAMS: dict[str, str] = {
     "eia_adjustment_derived_jul10_mbd": "EIA's own WPSR 'Adjustment' line is itself a computed balancing residual by definition (per the param's own rationale) — not an independently observable quantity to watch.",
     "eia_adjustment_derived_jul17_mbd": "Same status as eia_adjustment_derived_jul10_mbd (companion week).",
     "eia_adjustment_term": "Derived average of the two week-specific residuals above — same computed-residual status.",
+    "us_export_surge": "Identity-partner closure (2026-07-27): never independently read in src/*.py by grep — only the summed out_of_model_supply constant is a runtime input. Subsumed into that composite (OOM four-way split, a historical decomposition record, validation/eia_reconciliation.py's one-time assertion) — not a live channel to watch on its own. Moved here from KNOWN_WATCH_COVERAGE_VIOLATIONS's LEGACY-SCOPE category (same underlying fact, now dispositioned as EXEMPT for identity-partner consistency with non_gulf_opec/dark_fleet_supply below).",
+    "non_gulf_opec": "Same disposition and same reason as us_export_surge above — never independently read in src/*.py, subsumed into the out_of_model_supply composite.",
+    "dark_fleet_supply": "Same disposition and same reason as us_export_surge/non_gulf_opec above — never independently read in src/*.py, subsumed into the out_of_model_supply composite. (observability='unobservable' excluded it from the confidence/observability candidate filter entirely, so it was never even flagged in KNOWN_WATCH_COVERAGE_VIOLATIONS before this identity-partner closure pass.)",
 }
 
 # Reviewed, explicit register of params that currently lack a watch condition
@@ -102,13 +105,11 @@ KNOWN_WATCH_COVERAGE_VIOLATIONS: dict[str, tuple[str, str]] = {
     "lag_demand": ("STATIC", "Baumeister & Peersman (2013 JAE) literature-sourced; re-sourcing trigger would be a new academic estimate — no standing cadence. Co-calibrated with the now-watched eps_h."),
     "max_historical_demand_destruction_frac": ("STATIC", "SOURCED 2026-07-24 from a single fixed historical episode (1979-81 second oil shock) — a historical anchor, not a live-tracking figure."),
     "max_withdrawal_rate": ("STATIC", "Reference upper-bound figure (global-aggregate SPR-analog ceiling) — confirmed never read by any src/*.py code path."),
-    "non_gulf_opec": ("STATIC", "Documentation component of the out_of_model_supply four-way split total; confirmed never independently read in src/*.py — only the summed out_of_model_supply constant is a runtime input."),
-    "out_of_model_supply": ("STATIC", "Live composite constant; its own four-way split members are dispositioned separately (see IDENTITY_PARTITIONS 'OOM four-way split' below) — no independent re-sourcing trigger beyond re-running that decomposition."),
+    "out_of_model_supply": ("STATIC", "Live composite constant; its own non-rate split members (us_export_surge/non_gulf_opec/dark_fleet_supply) are now consistently EXEMPT_PARAMS (identity-partner closure, 2026-07-27) — no independent re-sourcing trigger for the composite itself beyond re-running that decomposition."),
     "release_rate": ("STATIC", "Analyst estimate for the floating-storage backlog, which is ALREADY EXHAUSTED at the crisis2 epoch (BL_stock_0=0.0, per the snapshot) — no live re-sourcing trigger remains within the crisis-2.0 window."),
     "shutin_peak_day": ("STATIC", "EIA STEO-sourced timing anchor for a peak (May 2026) that has already passed; still read by the ongoing deterioration-shape calc but on old-clock-relative timing — the SAME already-disclosed gap as specs/06 §7's P_gulf_init ongoing-shape entry, not a new one."),
     "spr_taper_ref_level": ("NEEDS-SOURCING-NOT-WATCHING", "value: null, band-midpoint used at runtime — same status as cushion; already a specs/06 §7 disclosed gap (SPR deliverability taper), cross-referenced there rather than duplicated."),
     "unmodeled_demand_rationing": ("STATIC", "EIA STEO-attributed demand-swing component; re-sourcing trigger would be a revised STEO attribution — tied to the same STEO-revision cadence the now-watched eps_h covers."),
-    "us_export_surge": ("LEGACY-SCOPE", "Marked NOT-A-CHANNEL (specs/06 §7) — reclassified into P_und at value 0.0; confirmed unread anywhere in src/*.py by grep, not merely deprioritized under crisis2."),
     "us_crude_exports_wow_volatility_mbd": ("STATIC", "De facto covered by the weekly WPSR registration cadence (predictions/*.md, EV-2026-07-26-01) even though no dedicated watch_conditions entry names it; docs/DATA_ROADMAP.md's Tier A flags crude-export nowcasting as the WPSR band's dominant contributor — candidate for a formal weekly watch entry in a follow-up."),
 }
 
@@ -128,8 +129,19 @@ def test_watch_coverage_violation_categories_are_valid() -> None:
 # depends on) — not invented; see each partition's own comment.
 IDENTITY_PARTITIONS: dict[str, frozenset[str]] = {
     # validation/eia_reconciliation.py's asserted four-way sum == out_of_model_supply.
-    "OOM four-way split (out_of_model_supply)": frozenset(
-        {"iea_strategic_draw", "us_export_surge", "non_gulf_opec", "dark_fleet_supply"}
+    # iea_strategic_draw is DELIBERATELY EXCLUDED from this partition (fixed
+    # 2026-07-27, identity-partner closure pass): it plays two genuinely
+    # DIFFERENT roles — one of the four historical addends that sum to
+    # out_of_model_supply (this partition's original scope), and the IEA
+    # depleting ledger's own independently-read draw rate (a different
+    # mechanism, its own partition below, "IEA stock/rate exhaustion pair").
+    # Bundling both roles into one partition manufactured a false
+    # inconsistency (WATCHED via the ledger role vs EXEMPT via the other
+    # three composite-only members) — splitting them is the correct fix,
+    # not a loosened check. This partition now covers only the three
+    # composite members that are NEVER independently read at runtime.
+    "OOM composite members (out_of_model_supply, excl. iea_strategic_draw)": frozenset(
+        {"us_export_surge", "non_gulf_opec", "dark_fleet_supply"}
     ),
     # china_reserve_draw = (1 - alpha) x china_import_drop (src/model.py).
     "China demand/reserve split (alpha partition)": frozenset({"alpha", "china_import_drop"}),
@@ -168,23 +180,16 @@ def _watch_disposition(param: str, watched: set[str]) -> str:
 # not auto-create entries to silence it"). Each entry states why, and
 # whether it's expected to be fixed in a follow-up or is a structural
 # non-issue (e.g. only one member of a "split" is ever independently read).
-KNOWN_IDENTITY_PARTNER_VIOLATIONS: dict[str, str] = {
-    "OOM four-way split (out_of_model_supply)": (
-        "Only iea_strategic_draw is independently read at runtime (the IEA depleting-ledger "
-        "mechanism); us_export_surge/non_gulf_opec/dark_fleet_supply are never individually read "
-        "in src/ — only the summed out_of_model_supply constant is. iea_strategic_draw's WATCHED "
-        "status derives from its separate role in the IEA stock/rate pair, not OOM-split "
-        "membership — the 'split' is an authoring-time decomposition validated once in "
-        "validation/eia_reconciliation.py, not a per-step mechanism. Reported, not silenced."
-    ),
-    "China stock/rate exhaustion pair": (
-        "china_reserve_stock has no watch condition or exemption despite alpha/china_import_drop "
-        "(its rate-side partners) both being watched — a genuine gap this test surfaces that the "
-        "older confidence/observability-filtered coverage test could not (china_reserve_stock's "
-        "observability='unobservable' excluded it from that filter's candidate set entirely). "
-        "Candidate for a follow-up watch condition; not added in this task."
-    ),
-}
+#
+# EMPTY as of 2026-07-27 (identity-partner closure pass) — both entries
+# that were here are now genuinely resolved, not just re-explained:
+#   - "OOM four-way split": iea_strategic_draw split out into its own
+#     correct partition (IEA stock/rate exhaustion pair, below); the
+#     remaining three composite-only members are now all EXEMPT_PARAMS.
+#   - "China stock/rate exhaustion pair": china_reserve_stock now has its
+#     own watch condition (docs/event_ledger.yaml), consistent with its
+#     rate-side partners alpha/china_import_drop.
+KNOWN_IDENTITY_PARTNER_VIOLATIONS: dict[str, str] = {}
 
 
 def test_identity_partner_watch_disposition_is_consistent(ledger: dict) -> None:

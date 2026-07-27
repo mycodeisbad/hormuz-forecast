@@ -1,5 +1,7 @@
 """Tests for src.model — the rationing-race integrator and main loop."""
 
+import datetime
+import inspect
 import math
 from pathlib import Path
 
@@ -8,19 +10,27 @@ import pytest
 from src.buffer import CHINA_DECOMP_PLACEHOLDER_REQUIRED, PLACEHOLDER_REQUIRED
 from src.model import (
     IEA_DEPLETING_REQUIRED,
+    MODULE1_PLACEHOLDER_REQUIRED,
+    MODULE1_REQUIRED,
+    REGISTRATION_SPR_PATHS,
     SCENARIO_BRANCHES,
     SIMULATION_REQUIRED,
+    Module1Result,
     _load_raw_params,
     _resolve_placeholders,
     _supply_config_tag,
     apply_scenario_branch,
     flat_price_series,
+    generate_wpsr_registration_rows,
     hidden_supply_taper,
     load_config,
     load_params,
+    main,
+    run_module1_pipeline,
     run_simulation,
 )
 from src.recovery import bypass_BP, throughput_T
+from src.us_balance import WPSRWeekRow
 from tests.conftest import sanguine_series
 
 # Calendar windows relative to crisis onset day 0 = 2026-02-25.
@@ -897,3 +907,208 @@ def test_hidden_supply_toggle_materially_changes_day0_gap(
     assert gap_off != pytest.approx(gap_on), (
         "hidden_supply ON/OFF must produce materially different day-0 gaps"
     )
+
+
+# --- Module 1 wiring (2026-07-27): SPR ledger + US balance, live pipeline ---
+
+
+@pytest.fixture
+def module1_params() -> dict[str, float]:
+    """params with both Block A (cushion/political_reserve) and MODULE1
+    (spr_taper_ref_level, spr_operational_minimum) null placeholders
+    resolved to their band midpoints — mirrors main()'s own resolution,
+    never a hardcoded stand-in value."""
+    raw = _load_raw_params(PARAMS_PATH)
+    p = load_params(PARAMS_PATH, required=SIMULATION_REQUIRED)
+    _resolve_placeholders(raw, p, set(PLACEHOLDER_REQUIRED) | MODULE1_PLACEHOLDER_REQUIRED)
+    return p
+
+
+@pytest.fixture
+def raw_params() -> dict:
+    return _load_raw_params(PARAMS_PATH)
+
+
+def test_module1_functions_reachable_from_src_model() -> None:
+    """The 2026-07-27 latent-bug-grep finding: src.spr.run_spr_ledger and
+    src.us_balance.run_us_balance were fully built and tested but reachable
+    only from their own test files — src/model.py neither imported nor
+    called either. Confirms the fix by inspecting src.model's own source for
+    both call sites (a direct, literal reachability check, not just a
+    behavioral proxy)."""
+    import src.model as model_module
+
+    source = inspect.getsource(model_module)
+    assert "run_spr_ledger(" in source, "src.spr.run_spr_ledger is not called from src/model.py"
+    assert "run_us_balance(" in source, "src.us_balance.run_us_balance is not called from src/model.py"
+    assert "global_signal_from_steps(" in source, "src.us_balance.global_signal_from_steps is not called from src/model.py"
+
+
+def test_run_module1_pipeline_wires_spr_into_us_balance(
+    module1_params: dict[str, float], config: dict,
+) -> None:
+    """Functional companion to the reachability check above: SPR realized
+    draws must actually reach the US balance ledger (src/us_balance.py's own
+    identity form, 'IN FULL'), not merely be computed alongside it."""
+    T_cal = 30
+    dt = 1.0
+    module0 = run_simulation(module1_params, T_cal=T_cal, dt=dt, p_mkt_mode="futures_implied")
+    result = run_module1_pipeline(module1_params, module0, T_cal, dt, spr_scenario="spr_to_floor_max_rate")
+
+    assert isinstance(result, Module1Result)
+    assert len(result.spr_steps) == T_cal + 1
+    assert len(result.us_balance_steps) == T_cal + 1
+    assert len(result.global_signal) == T_cal + 1
+
+    # spr_to_floor_max_rate draws at the full deliverable rate every day —
+    # realized_draw must be > 0 and must show up in us_balance's own
+    # delta_spr_supply field on the same day, unchanged.
+    assert result.spr_steps[0].realized_draw > 0.0
+    assert result.us_balance_steps[0].delta_spr_supply == pytest.approx(result.spr_steps[0].realized_draw)
+
+
+def test_module1_global_signal_is_exposed_but_unconsumed(
+    module1_params: dict[str, float],
+) -> None:
+    """Module 0's global_signal must be computed and exposed (the Module 4 /
+    future-product-block interface), but us_balance_steps must NOT vary with
+    it — the export-pull channel that would have consumed it was falsified
+    and cut (specs/06 §7). Two Module-0 runs with materially different price
+    paths (hence different global_signal) must produce IDENTICAL us_balance
+    output, since exports/imports/production/refinery/adjustment are all
+    exogenous constants independent of P_mkt."""
+    T_cal = 30
+    dt = 1.0
+    calm = run_simulation(
+        module1_params, T_cal=T_cal, dt=dt, p_mkt_mode="exogenous",
+        exogenous_p_mkt=sanguine_series(module1_params["P0"], T_cal),
+    )
+    hot = run_simulation(
+        module1_params, T_cal=T_cal, dt=dt, p_mkt_mode="exogenous",
+        exogenous_p_mkt=flat_price_series(module1_params["P0"] * 3, T_cal),
+    )
+    result_calm = run_module1_pipeline(module1_params, calm, T_cal, dt)
+    result_hot = run_module1_pipeline(module1_params, hot, T_cal, dt)
+
+    assert any(
+        a.price_pressure != pytest.approx(b.price_pressure)
+        for a, b in zip(result_calm.global_signal, result_hot.global_signal)
+    ), "test setup must actually produce different global_signal series"
+    assert [s.C for s in result_calm.us_balance_steps] == [s.C for s in result_hot.us_balance_steps], (
+        "us_balance output must be invariant to Module 0's global_signal — "
+        "the export-pull channel that would consume it was cut (specs/06 §7)"
+    )
+
+
+def test_run_module1_pipeline_deterministic(module1_params: dict[str, float]) -> None:
+    T_cal = 60
+    dt = 1.0
+    module0 = run_simulation(module1_params, T_cal=T_cal, dt=dt, p_mkt_mode="futures_implied")
+    r1 = run_module1_pipeline(module1_params, module0, T_cal, dt)
+    r2 = run_module1_pipeline(module1_params, module0, T_cal, dt)
+    assert [s.L for s in r1.spr_steps] == [s.L for s in r2.spr_steps]
+    assert [s.C for s in r1.us_balance_steps] == [s.C for s in r2.us_balance_steps]
+
+
+# --- Item 3 (the centerpiece): reproduce the registered WPSR w/e 2026-07-24 ---
+
+
+def test_wpsr_registration_reproduces_registered_figures(
+    module1_params: dict[str, float], raw_params: dict,
+) -> None:
+    """The wired pipeline's registration-row generator MUST reproduce
+    predictions/2026-07-28-wpsr-registration.md (commit f19a91c) and its
+    amendment (predictions/2026-07-26-wpsr-registration-amendment.md,
+    commit b2087a4) EXACTLY for week ending 2026-07-24:
+      - total_us_crude_stock_change_mbbl: central -2.282, AMENDED band
+        [-11.850, +5.891] (the amendment's corrected exports treatment,
+        not the original registration's [-21.650, +6.591]).
+      - The three SPR-path commercial_crude_change_mbbl centrals: halt
+        -2.282, persistence +1.768, accelerated +3.918.
+    If this fails, STOP and report the discrepancy — do not adjust either
+    side (the registration or this function) to force a match; a mismatch
+    means the two were computed from different inputs, which is itself a
+    finding needing adjudication."""
+    week_ending = datetime.date(2026, 7, 24)
+    rows_by_path = generate_wpsr_registration_rows(module1_params, raw_params, week_ending)
+
+    assert set(rows_by_path) == set(REGISTRATION_SPR_PATHS)
+
+    total_row = rows_by_path["spr_halt"][2]
+    assert total_row.metric == "total_us_crude_delta_mbbl"
+    assert total_row.central == pytest.approx(-2.282, abs=5e-4)
+    assert total_row.band[0] == pytest.approx(-11.850, abs=5e-4)
+    assert total_row.band[1] == pytest.approx(5.891, abs=5e-4)
+
+    # total_us_crude_delta_mbbl is SPR-policy-independent by construction —
+    # must be IDENTICAL across all three named paths.
+    for path in REGISTRATION_SPR_PATHS:
+        assert rows_by_path[path][2].central == pytest.approx(total_row.central, abs=1e-9)
+        assert rows_by_path[path][2].band == pytest.approx(total_row.band, abs=1e-9)
+
+    expected_commercial_central = {
+        "spr_halt": -2.282,
+        "spr_persistence_recent_pace": 1.768,
+        "spr_accelerated": 3.918,
+    }
+    for path, expected in expected_commercial_central.items():
+        commercial_row = rows_by_path[path][0]
+        assert commercial_row.metric == "commercial_crude_delta_mbbl"
+        assert commercial_row.central == pytest.approx(expected, abs=5e-4), (
+            f"{path}: expected commercial Δ {expected}, got {commercial_row.central}"
+        )
+
+
+def test_wpsr_registration_rows_are_deterministic(
+    module1_params: dict[str, float], raw_params: dict,
+) -> None:
+    week_ending = datetime.date(2026, 7, 24)
+    first = generate_wpsr_registration_rows(module1_params, raw_params, week_ending)
+    second = generate_wpsr_registration_rows(module1_params, raw_params, week_ending)
+    for path in REGISTRATION_SPR_PATHS:
+        assert [(r.metric, r.central, r.band) for r in first[path]] == [
+            (r.metric, r.central, r.band) for r in second[path]
+        ]
+
+
+def test_wpsr_registration_rows_format(module1_params: dict[str, float], raw_params: dict) -> None:
+    rows_by_path = generate_wpsr_registration_rows(module1_params, raw_params, datetime.date(2026, 7, 24))
+    for path, rows in rows_by_path.items():
+        assert len(rows) == 3
+        assert all(isinstance(r, WPSRWeekRow) for r in rows)
+        metrics = {r.metric for r in rows}
+        assert metrics == {"commercial_crude_delta_mbbl", "spr_delta_mbbl", "total_us_crude_delta_mbbl"}
+        for r in rows:
+            assert r.band[0] <= r.central <= r.band[1]
+            assert r.week_ending == datetime.date(2026, 7, 24)
+
+
+# --- All-reserves bracket gated to scenario="benign" only ---
+
+
+def test_all_reserves_unavailable_under_crisis2(capsys: pytest.CaptureFixture) -> None:
+    """LIVE-UNRESOLVED fix (2026-07-27): the all_reserves bracket
+    (B_0_allreserves=3800 etc., a benign-era construct never epoch-aligned
+    to crisis-2.0) must NOT print a stale figure under the live crisis2
+    config — it must print an explicit UNAVAILABLE line instead."""
+    main()
+    out = capsys.readouterr().out
+    assert "All-reserves upper bound:    UNAVAILABLE under scenario='crisis2'" in out
+    assert "epoch-aligned" in out
+    # Confirms no stale B(end)=... figure sneaks onto the same report line.
+    all_reserves_line = next(line for line in out.splitlines() if "All-reserves upper bound" in line)
+    assert "B(end)=" not in all_reserves_line
+
+
+def test_all_reserves_still_runs_under_benign_scenario(module1_params: dict[str, float]) -> None:
+    """The gate gates the REPORT, not the mechanism: apply_buffer_scope's
+    'all_reserves' branch (and the params it needs) must still work — this
+    is what would run under scenario='benign', confirming the gate is a
+    scenario check in main(), not a removal of the mechanism itself."""
+    from src.model import ALL_RESERVES_OVERRIDE_MAP, apply_buffer_scope
+
+    all_reserves_params = apply_buffer_scope(module1_params, "all_reserves")
+    for commercial_key, allreserves_key in ALL_RESERVES_OVERRIDE_MAP.items():
+        assert all_reserves_params[commercial_key] == module1_params[allreserves_key]
+    result = run_simulation(all_reserves_params, T_cal=30, dt=1.0, p_mkt_mode="futures_implied")
+    assert len(result.steps) == 31

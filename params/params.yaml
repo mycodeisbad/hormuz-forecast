@@ -1577,6 +1577,18 @@ us_refinery_crude_inputs_prior:
   market_priced: priced
   observability_note: "EIA weekly petroleum status report."
 
+spr_draw_week_jul03_mbbl:
+  value: 6.2
+  unit: Mbbl
+  band: [6.2, 6.2]
+  source: "EIA WPSR (WCRSTUS1/WCESTUS1): week ending 2026-07-03 — total crude (incl. SPR) 734.014 -> 730.846 Mbbl (-3.2 Mbbl draw); commercial-only (excl. SPR) +3.0 Mbbl BUILD (predictions/2026-07-08-wpsr-grade.md). Implied SPR change = -3.2 - (+3.0) = -6.2 Mbbl draw — the C10 SPR-contaminant week (a -6.2 Mbbl SPR transfer inflated the commercial print by +3.0 Mbbl)."
+  as_of: 2026-07-03
+  rationale: "The crisis-to-date single-week SPR-draw HIGH, used as the 'accelerated' policy-path assumption in the WPSR w/e 2026-07-24 registration (predictions/2026-07-28-wpsr-registration.md Step 3(c)) and spr_current_pace's own disclosed 3.0-6.2 Mbbl/week range (spr_current_pace's rationale). Named as its own param (2026-07-27, Module 1 wiring pass) rather than left as a bare '6.2' in registration prose, matching spr_draw_week_jul10_mbbl/_jul17_mbbl's own already-named-param treatment for the same disclosed-range figures."
+  confidence: high
+  observability: observable
+  market_priced: hidden
+  observability_note: "EIA weekly petroleum status report — directly observable SPR level series; this is also the week C10's SPR-contaminant lesson was drawn from."
+
 spr_draw_week_jul10_mbbl:
   value: 3.0
   unit: Mbbl

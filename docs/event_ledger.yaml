@@ -298,6 +298,19 @@ events:
     commit: null
     market_reaction_observed: null
 
+  - id: EV-2026-07-27-01
+    date_occurred: 2026-07-27
+    date_logged: 2026-07-27
+    backfilled: false
+    headline: "Watch register completed for the identity-partner gaps (china_import_drop, iea_strategic_draw, P_fast, P_slow, T_ceiling, eps_h); a generalized identity-partner watch-coverage test added; KNOWN_WATCH_COVERAGE_VIOLATIONS restructured into a categorized register; docs/DATA_ROADMAP.md's ranked shortlist split into a state-independent/de-escalation-contingent two-tier acquisition plan (Tier-B zero-effect verified in-repo); specs/06 §7 gained a Module 0 weekly-cadence-disclosure subsection; a latent-bug grep found src/spr.py and src/us_balance.py (Module 1, US balance + SPR ledger) fully built and tested but never called from src/model.py's live pipeline."
+    source: "This task's own diff — see commit below for the full change set (docs/event_ledger.yaml, tests/test_event_ledger.py, docs/DATA_ROADMAP.md, specs/06-us-crisis2-architecture.md)."
+    source_tier: primary
+    affects: []
+    adjudication: NO-CHANGE
+    adjudication_rationale: "No params.yaml value and no src/ mechanism changed — per task scope ('no params values, no src/ mechanisms'), this is a ledger/test/docs-only task. The six new watch conditions and the categorized violation register are additions to docs/event_ledger.yaml and tests/test_event_ledger.py respectively, not param edits; the Tier-B claim was VERIFIED by direct perturbation (perm_loss, tau_fast, lag_arrival, T_ceiling, P_fast, P_slow swept across their full params.yaml bands under the crisis2_baseline branch — zero change in day-0 gap, day-0 unavoidable_rationing, or day-364 buffer level in every case) rather than merely asserted. The Module 1 (src/spr.py/src/us_balance.py) unwired-from-main() finding is reported here, not fixed — wiring an entire module into the live pipeline is a substantial build task (specs/06 §8 build-order step 5's own unfinished 'wire Module 1's B_us(t) into P*_US' acceptance item), not a trivial, clearly-correct fix. Logged per this ledger's own 'NO-CHANGE entries are required' rule so this task's own absence of a param/src change is on the record, not silence."
+    commit: null
+    market_reaction_observed: null
+
 watch_conditions:
   - param: T_now_crisis2
     trigger: "A new Kpler/Lloyd's List Hormuz transit-count or volume estimate is published (WPSR-adjacent weekly cadence, per this param's own re-source flag)."
@@ -354,3 +367,45 @@ watch_conditions:
     cadence: event_driven
     next_review: 2026-08-24
     resource_action: "Re-derive BP_yanbu_residual_blockade from confirmed post-blockade AIS-tracked Yanbu-bound transit, once any such tracking is published (none was available as of 2026-07-23 per specs/06 §2 Correction 3)."
+
+  - param: china_import_drop
+    trigger: "China customs crude-import release (monthly) + IEA OMR reserve-draw commentary — the SAME trigger as the alpha watch condition above (specs/06 §5's registered monthly China check). china_import_drop is alpha's multiplicand in china_reserve_draw = (1-alpha) x china_import_drop; a watch on the split fraction without also watching the envelope it splits is unactionable."
+    expected_direction: "UP if the observed total China import-reduction envelope deepens (customs imports falling further below the pre-crisis baseline), widening the reserve-draw-vs-demand-destruction split at any given alpha; DOWN if the import-reduction envelope narrows/recovers, shrinking that split's absolute magnitude regardless of how alpha itself reads. Current value (3.2 mb/d) was CORROBORATED, not narrowed, on 2026-07-14 by China customs data (11.6 -> 7.1-7.8 mb/d, May/June 2026) — CARRY UNCHANGED per specs/06 §3 reconciliation table pending a material customs revision in either direction."
+    cadence: monthly
+    next_review: 2026-08-10
+    resource_action: "Log the month's customs level alongside the existing alpha registered monthly China check (specs/06 §5) as one dated entry, since both feed the same china_reserve_draw split; re-source china_import_drop's own value/band only on a MATERIAL (not incremental) customs revision, per its own CARRY-UNCHANGED status."
+
+  - param: iea_strategic_draw
+    trigger: "A new IEA collective-action announcement/recommitment (same trigger as the iea_committed_stock watch condition above) OR the monthly IEA OMR's own reported release pace for the current tranche."
+    expected_direction: "UP if the OMR reports member states drawing FASTER than the current 1.8 mb/d modeled rate (the committed stock empties SOONER — taper onset and practical exhaustion both pull earlier); DOWN if OMR reporting shows a SLOWER realized draw pace (the ledger stretches further — both dates push later). iea_committed_stock and iea_strategic_draw are the stock/rate pair that together determine the exhaustion clock; watching the stock without its own draw rate leaves the exhaustion date unverifiable against reality."
+    cadence: event_driven
+    next_review: 2026-08-24
+    resource_action: "Re-derive iea_strategic_draw from the next IEA OMR's reported release pace for the current tranche; re-run the taper-onset/practical-exhaustion day computation (src/model.py's IEA cascade report) if the point estimate moves materially."
+
+  - param: P_fast
+    trigger: "Same trigger as the perm_loss watch condition above — a confirmed strike materially damaging Gulf export or production infrastructure (a facility-damage assessment, not merely an attack report)."
+    expected_direction: "DOWN if the confirmed damage is classified fast-recoverable (throughput shut in without destroying restart capability) rather than permanent. P_fast, P_slow, and perm_loss partition one fixed observed aggregate (the ~12.2 mb/d shut-in figure) — the SAME confirmed-strike evidence that moves perm_loss UP (permanently lost capacity) necessarily moves this three-way split's other members, so P_fast cannot be re-sourced in isolation from P_slow/perm_loss."
+    cadence: event_driven
+    next_review: 2026-08-24
+    resource_action: "Re-derive the full three-way P_fast/P_slow/perm_loss split from the SAME facility-damage assessment that re-sources perm_loss — always re-split together, never adjust one member alone."
+
+  - param: P_slow
+    trigger: "Same trigger as perm_loss and P_fast above — a confirmed strike materially damaging Gulf export or production infrastructure."
+    expected_direction: "Moves opposite perm_loss within the same fixed-aggregate three-way split: damage classified recoverable-but-slow (damaged, not destroyed) moves P_slow UP while perm_loss moves correspondingly less than it would under a permanent-loss classification for the same event. P_fast, P_slow, and perm_loss must always be re-split together against the same confirmed aggregate — never P_slow in isolation."
+    cadence: event_driven
+    next_review: 2026-08-24
+    resource_action: "Same resource_action as P_fast above — re-derive the full three-way split from the triggering event's facility-damage assessment."
+
+  - param: T_ceiling
+    trigger: "Confirmed corridor-status reporting (AIS/Kpler/Lloyd's List transit data, or an official corridor-reopening/re-closure announcement) showing a sustained change in maximum achievable Hormuz throughput."
+    expected_direction: "UP toward the band ceiling (0.875) if sustained transit evidence shows the corridor able to carry MORE than the current 0.80xprewar assumption once production allows; DOWN toward the band floor (0.70) if confirmed additional corridor damage, or a sustained blockade (see the BP_yanbu_leg watch conditions), shows the achievable ceiling is LOWER than currently modeled. Structurally BINDING under crisis-2.0 in the de-escalation branches (throughput_recovery / full_de_escalation — specs/06 §2/§7), unlike benign where it was inert; INERT under the crisis2_baseline branch itself (production frozen at the recovery_onset_day sentinel, confirmed by direct perturbation — see docs/DATA_ROADMAP.md Tier B verification), so this watch matters for the de-escalation branches' own escape sensitivity, not the current baseline headline."
+    cadence: event_driven
+    next_review: 2026-08-24
+    resource_action: "Re-source T_ceiling from the freshest corridor-status reporting; re-run validation/escape_sweep.py's T_ceiling x BP grid if the point estimate or band moves, since branch c/d's own escape sensitivity depends directly on this ceiling."
+
+  - param: eps_h
+    trigger: "An IEA OMR demand-revision commentary specific to the 2026 episode, or a newly published elasticity estimate (academic or institutional) for THIS crisis rather than a general literature value."
+    expected_direction: "UP toward the band ceiling (0.025), narrowing toward the literature range (0.08-0.12), if new evidence shows more of the EIA demand swing is price-driven than currently backed out; DOWN toward the band floor (0.008) if new evidence shows an even larger share of the swing is administrative/mandated rather than price-elastic. This is the model's single most decisive parameter (CLAUDE.md/MODEL_CARD) — it governs both the isoelastic P_star form's P0-matched slope and the magnitude of price-driven demand destruction; a revision here would propagate through gap_price_clearable, the dual guard's condition (i), and the escape-date sensitivity band simultaneously."
+    cadence: monthly
+    next_review: 2026-08-12
+    resource_action: "Re-run the channel-decomposed back-out (mandated/physical/price-elastic three-way split) against the freshest EIA STEO/OMR demand-swing figure; re-verify eps_h's band against any newly published 2026-episode-specific elasticity estimate before re-centering."

@@ -48,26 +48,180 @@ EXEMPT_PARAMS: dict[str, str] = {
     "eia_adjustment_term": "Derived average of the two week-specific residuals above — same computed-residual status.",
 }
 
-# Reviewed, explicit list of params that currently lack BOTH a watch condition
-# and an exemption note (item 6's "report violations as a list" output). This
-# is NOT a mechanism to silence the coverage test by fabricating coverage —
-# it is the honest, checked-in record of the gap as of this ledger build, so
-# the test fails loudly if a NEW gap opens (a low/medium-confidence estimated
-# param added later with no watch condition or exemption) while not blocking
-# on the pre-existing, disclosed backlog. Shrink this set as watch conditions
-# or exemptions are added for these params in future work; do not grow it
-# silently — a growing set here is itself a regression worth noticing.
-KNOWN_WATCH_COVERAGE_VIOLATIONS: frozenset[str] = frozenset({
-    "BP_rate", "B_0", "B_0_allreserves", "B_floor_allreserves", "B_floor_physical",
-    "B_floor_strategic_physical", "P_fast", "P_slow", "P_slow_ramp_days", "R_max",
-    "R_max_allreserves", "T_ceiling", "cape_arrival_duration_days", "cape_arrival_start_day",
-    "cape_routing_mbbl", "china_import_drop", "cushion", "demining_days", "eps_h",
-    "iea_strategic_draw", "iea_taper_cushion", "jpmorgan_floor_cover_days", "lag_arrival",
-    "lag_demand", "max_historical_demand_destruction_frac", "max_withdrawal_rate",
-    "non_gulf_opec", "out_of_model_supply", "release_rate", "shutin_peak_day",
-    "spr_taper_ref_level", "unmodeled_demand_rationing", "us_export_surge",
-    "us_crude_exports_wow_volatility_mbd",
-})
+# Reviewed, explicit register of params that currently lack a watch condition
+# and an exemption note (item 6's "report violations as a list" output),
+# categorized by WHY (task brief, watch-register completion pass):
+#
+#   LEGACY-SCOPE              — confirmed UNREAD anywhere under crisis2 by
+#                               direct grep of src/*.py, not merely
+#                               deprioritized. A param claimed here must be
+#                               demonstrably unread, not just unused by the
+#                               current default config.
+#   STATIC                    — live (read somewhere in src/), but a
+#                               structural constant / one-time historical
+#                               anchor / literature value with no plausible
+#                               re-sourcing trigger, OR a documentation-only
+#                               figure never independently read by any src/
+#                               code path at all (only a summed/derived
+#                               constant it feeds into is read).
+#   NEEDS-SOURCING-NOT-WATCHING — value: null, a band-midpoint placeholder is
+#                               used at runtime. A watch condition cannot fix
+#                               an unsourced param; see specs/06 §7 disclosed
+#                               gaps and the open-items list instead.
+#   LIVE-UNRESOLVED            — the task brief's own suggested LEGACY-SCOPE
+#                               grouping was WRONG for these: verified LIVE
+#                               under crisis2 by direct grep/read-path check.
+#                               A genuine, still-open coverage gap, reported
+#                               here rather than silently miscategorized.
+#
+# This is NOT a mechanism to silence the coverage test by fabricating
+# coverage — it is the honest, checked-in, CATEGORIZED record of the gap as
+# of this ledger build, so the test fails loudly if a NEW gap opens while
+# not blocking on the pre-existing, disclosed backlog. Shrink this dict as
+# watch conditions or exemptions are added for these params in future work;
+# do not grow it silently — a growing dict here is itself a regression worth
+# noticing.
+KNOWN_WATCH_COVERAGE_VIOLATIONS: dict[str, tuple[str, str]] = {
+    "BP_rate": ("STATIC", "Pipeline capacity-ramp rate (CRS/Kpler-sourced); no plausible re-sourcing trigger absent a new capacity-expansion announcement."),
+    "B_0": ("STATIC", "Fallback default for the B_init/B_taper_ref split (src/model.py: params.get('B_init', params['B_0'])); under crisis2 B_init always wins, so B_0's value is functionally inert despite being syntactically evaluated every run — same snapshot-echo status as the already-EXEMPT B_init."),
+    "B_0_allreserves": ("LIVE-UNRESOLVED", "Task brief's LEGACY-SCOPE example is WRONG here: read via ALL_RESERVES_OVERRIDE_MAP whenever apply_buffer_scope(params,'all_reserves') runs, which src/model.py's main() does UNCONDITIONALLY every crisis2 run (the always-printed 'All-reserves upper bound' line) — confirmed live. Genuine gap, not fixed in this task."),
+    "B_floor_allreserves": ("LIVE-UNRESOLVED", "Same correction and same status as B_0_allreserves — read via the same override map on the same always-computed run."),
+    "B_floor_physical": ("STATIC", "JPMorgan-sourced operational-minimum figure; re-sourcing trigger would be a new analyst estimate — no standing cadence."),
+    "B_floor_strategic_physical": ("STATIC", "Documentation component of B_floor_allreserves's derivation only; confirmed never independently read in src/*.py — only the summed B_floor_allreserves constant is a runtime input."),
+    "P_slow_ramp_days": ("STATIC", "Damaged-facility restart time constant (ClearView-sourced); shares its re-sourcing trigger with the now-watched P_fast/P_slow/perm_loss split but is a ramp SHAPE parameter, not a split member — covered incidentally, not independently watched."),
+    "R_max": ("STATIC", "Recalibrated 2026-07-02 against demonstrated Q2 net draw; a plausible-but-unrequested re-sourcing trigger exists (a new demonstrated net-draw rate) — not added to the watch register in this task, flagged as a future-watch candidate."),
+    "R_max_allreserves": ("LIVE-UNRESOLVED", "Same correction and same status as B_0_allreserves/B_floor_allreserves — read via the same override map on the same always-computed run."),
+    "cape_arrival_duration_days": ("STATIC", "Live (src/recovery.py:cape_ledger_step reads it in the crisis2 stateful path) but a one-time Kpler-snapshot-derived duration under the no-new-loadings hard invariant (specs/06 D1) — same rationale as the already-EXEMPT cape_remaining, just not yet folded into that list."),
+    "cape_arrival_start_day": ("LEGACY-SCOPE", "Only consumed by the legacy pure-time-function cape_routing_flow; every crisis2 call site (src/model.py main(), all crisis2 validation/*.py runs) passes cape_stateful=True, which takes cape_ledger_step instead and never reads this param — confirmed by grep across every include_cape_routing=True call site."),
+    "cape_routing_mbbl": ("STATIC", "Same status as cape_arrival_duration_days — live in the stateful path, one-time-snapshot invariant, no re-sourcing trigger."),
+    "cushion": ("NEEDS-SOURCING-NOT-WATCHING", "value: null, band-midpoint used at runtime — a watch cannot fix an unsourced param; see specs/06 §7 disclosed gaps and the open-items list."),
+    "demining_days": ("STATIC", "ClearView/GEF-sourced structural time constant; re-sourcing trigger would be a new demining-completion estimate — not added here, a future-watch candidate alongside T_ceiling's corridor-status watch."),
+    "iea_taper_cushion": ("STATIC", "Estimated analogously to the commercial cushion param; own rationale states no public data exists on IEA member release-taper behavior to re-source against."),
+    "jpmorgan_floor_cover_days": ("STATIC", "Documentation figure only (same JPMorgan source as B_floor_physical, expressed as days-of-cover) — confirmed never read by any src/*.py code path."),
+    "lag_arrival": ("STATIC", "Live (src/model.py's arrival-lag mechanism); literature/STEO-sourced transit-time figure — a plausible-but-unrequested re-sourcing trigger exists (new AIS transit-time data), not added here."),
+    "lag_demand": ("STATIC", "Baumeister & Peersman (2013 JAE) literature-sourced; re-sourcing trigger would be a new academic estimate — no standing cadence. Co-calibrated with the now-watched eps_h."),
+    "max_historical_demand_destruction_frac": ("STATIC", "SOURCED 2026-07-24 from a single fixed historical episode (1979-81 second oil shock) — a historical anchor, not a live-tracking figure."),
+    "max_withdrawal_rate": ("STATIC", "Reference upper-bound figure (global-aggregate SPR-analog ceiling) — confirmed never read by any src/*.py code path."),
+    "non_gulf_opec": ("STATIC", "Documentation component of the out_of_model_supply four-way split total; confirmed never independently read in src/*.py — only the summed out_of_model_supply constant is a runtime input."),
+    "out_of_model_supply": ("STATIC", "Live composite constant; its own four-way split members are dispositioned separately (see IDENTITY_PARTITIONS 'OOM four-way split' below) — no independent re-sourcing trigger beyond re-running that decomposition."),
+    "release_rate": ("STATIC", "Analyst estimate for the floating-storage backlog, which is ALREADY EXHAUSTED at the crisis2 epoch (BL_stock_0=0.0, per the snapshot) — no live re-sourcing trigger remains within the crisis-2.0 window."),
+    "shutin_peak_day": ("STATIC", "EIA STEO-sourced timing anchor for a peak (May 2026) that has already passed; still read by the ongoing deterioration-shape calc but on old-clock-relative timing — the SAME already-disclosed gap as specs/06 §7's P_gulf_init ongoing-shape entry, not a new one."),
+    "spr_taper_ref_level": ("NEEDS-SOURCING-NOT-WATCHING", "value: null, band-midpoint used at runtime — same status as cushion; already a specs/06 §7 disclosed gap (SPR deliverability taper), cross-referenced there rather than duplicated."),
+    "unmodeled_demand_rationing": ("STATIC", "EIA STEO-attributed demand-swing component; re-sourcing trigger would be a revised STEO attribution — tied to the same STEO-revision cadence the now-watched eps_h covers."),
+    "us_export_surge": ("LEGACY-SCOPE", "Marked NOT-A-CHANNEL (specs/06 §7) — reclassified into P_und at value 0.0; confirmed unread anywhere in src/*.py by grep, not merely deprioritized under crisis2."),
+    "us_crude_exports_wow_volatility_mbd": ("STATIC", "De facto covered by the weekly WPSR registration cadence (predictions/*.md, EV-2026-07-26-01) even though no dedicated watch_conditions entry names it; docs/DATA_ROADMAP.md's Tier A flags crude-export nowcasting as the WPSR band's dominant contributor — candidate for a formal weekly watch entry in a follow-up."),
+}
+
+VALID_VIOLATION_CATEGORIES = {"LEGACY-SCOPE", "STATIC", "NEEDS-SOURCING-NOT-WATCHING", "LIVE-UNRESOLVED"}
+
+
+def test_watch_coverage_violation_categories_are_valid() -> None:
+    for name, (category, reason) in KNOWN_WATCH_COVERAGE_VIOLATIONS.items():
+        assert category in VALID_VIOLATION_CATEGORIES, f"{name}: unknown category {category!r}"
+        assert reason and reason.strip(), f"{name}: empty reason"
+
+
+# --- item 2: identity-partner coverage — code-enforced identities/partitions
+# in params.yaml whose members should share a watch disposition. Named from
+# actual code paths (src/model.py's asserted identities, recovery.py's
+# three-way shut-in split, the stock/rate pairs each exhaustion clock
+# depends on) — not invented; see each partition's own comment.
+IDENTITY_PARTITIONS: dict[str, frozenset[str]] = {
+    # validation/eia_reconciliation.py's asserted four-way sum == out_of_model_supply.
+    "OOM four-way split (out_of_model_supply)": frozenset(
+        {"iea_strategic_draw", "us_export_surge", "non_gulf_opec", "dark_fleet_supply"}
+    ),
+    # china_reserve_draw = (1 - alpha) x china_import_drop (src/model.py).
+    "China demand/reserve split (alpha partition)": frozenset({"alpha", "china_import_drop"}),
+    # The stock the split rate above actually drains — same exhaustion clock.
+    "China stock/rate exhaustion pair": frozenset({"china_reserve_stock", "alpha", "china_import_drop"}),
+    # iea_committed_stock drained by iea_strategic_draw (src/model.py IEA depleting ledger).
+    "IEA stock/rate exhaustion pair": frozenset({"iea_committed_stock", "iea_strategic_draw"}),
+    # recovery.py:production_P_gulf's three-way partition of the ~12.2 mb/d shut-in aggregate.
+    "Shut-in three-way split (P_fast/P_slow/perm_loss)": frozenset({"P_fast", "P_slow", "perm_loss"}),
+    # cape_remaining drained at cape_routing_mbbl / cape_arrival_duration_days (src/recovery.py:cape_ledger_step).
+    "Cape stock/rate ledger (one-time Kpler snapshot)": frozenset(
+        {"cape_remaining", "cape_routing_mbbl", "cape_arrival_duration_days"}
+    ),
+}
+
+# Categories that mean "reviewed, no watch needed" for disposition-consistency
+# purposes — STATIC and EXEMPT are the same status under different bookkeeping
+# (one lives in EXEMPT_PARAMS, one in KNOWN_WATCH_COVERAGE_VIOLATIONS), so a
+# partition mixing the two is NOT an inconsistency.
+_NO_WATCH_NEEDED_CATEGORIES = {"STATIC"}
+
+
+def _watch_disposition(param: str, watched: set[str]) -> str:
+    if param in watched:
+        return "WATCHED"
+    if param in EXEMPT_PARAMS:
+        return "EXEMPT"
+    if param in KNOWN_WATCH_COVERAGE_VIOLATIONS:
+        category = KNOWN_WATCH_COVERAGE_VIOLATIONS[param][0]
+        return "EXEMPT" if category in _NO_WATCH_NEEDED_CATEGORIES else category
+    return "MISSING"
+
+
+# Reviewed backlog of identity partitions whose members currently have an
+# INCONSISTENT watch disposition (item 2: "report violations as a list; do
+# not auto-create entries to silence it"). Each entry states why, and
+# whether it's expected to be fixed in a follow-up or is a structural
+# non-issue (e.g. only one member of a "split" is ever independently read).
+KNOWN_IDENTITY_PARTNER_VIOLATIONS: dict[str, str] = {
+    "OOM four-way split (out_of_model_supply)": (
+        "Only iea_strategic_draw is independently read at runtime (the IEA depleting-ledger "
+        "mechanism); us_export_surge/non_gulf_opec/dark_fleet_supply are never individually read "
+        "in src/ — only the summed out_of_model_supply constant is. iea_strategic_draw's WATCHED "
+        "status derives from its separate role in the IEA stock/rate pair, not OOM-split "
+        "membership — the 'split' is an authoring-time decomposition validated once in "
+        "validation/eia_reconciliation.py, not a per-step mechanism. Reported, not silenced."
+    ),
+    "China stock/rate exhaustion pair": (
+        "china_reserve_stock has no watch condition or exemption despite alpha/china_import_drop "
+        "(its rate-side partners) both being watched — a genuine gap this test surfaces that the "
+        "older confidence/observability-filtered coverage test could not (china_reserve_stock's "
+        "observability='unobservable' excluded it from that filter's candidate set entirely). "
+        "Candidate for a follow-up watch condition; not added in this task."
+    ),
+}
+
+
+def test_identity_partner_watch_disposition_is_consistent(ledger: dict) -> None:
+    """Item 2: for each code-enforced identity/partition in params.yaml, its
+    members should share a watch disposition (all watched, or all explicitly
+    exempt/static with a shared rationale) — a partition mixing a watched
+    member with an uncovered one means the watch condition is unactionable:
+    watching a split's rate all you like does nothing if its envelope (or its
+    stock, or its partner split-member) silently drifts unwatched. Reports
+    inconsistent partitions as a list; does not auto-create ledger entries or
+    exemptions just to silence a finding."""
+    watched = {w["param"] for w in ledger["watch_conditions"]}
+    found_inconsistent = {
+        name
+        for name, members in IDENTITY_PARTITIONS.items()
+        if len({_watch_disposition(p, watched) for p in members}) > 1
+    }
+    unexpected_new = sorted(found_inconsistent - set(KNOWN_IDENTITY_PARTNER_VIOLATIONS))
+    now_consistent = sorted(set(KNOWN_IDENTITY_PARTNER_VIOLATIONS) - found_inconsistent)
+    assert not unexpected_new, (
+        f"{len(unexpected_new)} identity partition(s) newly have inconsistent watch disposition "
+        f"among their members (not in the reviewed KNOWN_IDENTITY_PARTNER_VIOLATIONS backlog): "
+        f"{unexpected_new}"
+    )
+    assert not now_consistent, (
+        f"{len(now_consistent)} identity partition(s) in KNOWN_IDENTITY_PARTNER_VIOLATIONS are now "
+        f"consistent — shrink the backlog: {now_consistent}"
+    )
+
+
+def test_identity_partition_members_exist_or_are_known_removed(raw_params: dict) -> None:
+    """Guards the IDENTITY_PARTITIONS table itself against a stale param name."""
+    live_params = set(raw_params.keys())
+    known_removed = set(CUT_PARAMS)
+    for name, members in IDENTITY_PARTITIONS.items():
+        stale = sorted(members - live_params - known_removed)
+        assert not stale, f"{name}: unknown param(s) {stale}"
 
 
 @pytest.fixture
@@ -271,8 +425,9 @@ def test_watch_coverage_for_low_medium_confidence_estimated_params(ledger: dict,
         and entry.get("observability") == "estimated"
     }
     violations = set(candidates - watched - set(EXEMPT_PARAMS))
-    unexpected_new = sorted(violations - KNOWN_WATCH_COVERAGE_VIOLATIONS)
-    now_covered = sorted(KNOWN_WATCH_COVERAGE_VIOLATIONS - violations)
+    known_violations = set(KNOWN_WATCH_COVERAGE_VIOLATIONS)
+    unexpected_new = sorted(violations - known_violations)
+    now_covered = sorted(known_violations - violations)
     assert not unexpected_new, (
         f"{len(unexpected_new)} param(s) newly lack both a watch condition and an "
         f"explicit exemption note (not in the reviewed KNOWN_WATCH_COVERAGE_VIOLATIONS "

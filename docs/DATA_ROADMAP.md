@@ -94,7 +94,77 @@ properties (CLAUDE.md's data-discipline **rule 2** — "never revised data" —
 governs every one of these; each entry states what vintage-capture that rule
 would require of a new source).
 
+### Two-tier acquisition split (amended 2026-07-27)
+
+Every entry below is now additionally tagged **Tier A** (state-independent —
+moves baseline outputs TODAY, under the live `crisis2_baseline` branch) or
+**Tier B** (de-escalation-contingent — acts only once a de-escalation branch
+c/d is actually running). This is not a re-ranking; it is a second, orthogonal
+axis on top of the existing finding-leverage order — a param can be high-
+leverage and still be Tier B (e.g. `perm_loss`, entry 1, is the escape
+finding's dominant risk, but that risk is inert until a de-escalation branch
+is the operative one).
+
+**Why this split exists:** `crisis2_baseline` (the live default branch,
+`src/model.py:apply_scenario_branch`) freezes production at the
+`recovery_onset_day` sentinel (`9999.0`, `>>T_cal`) — the corridor/production
+recovery mechanisms several top-10 params feed (`tau_fast`, `lag_arrival`,
+`perm_loss`, `T_ceiling`, `P_fast`/`P_slow`) never execute their time-varying
+branch under the baseline; they only matter once `throughput_recovery` or
+`full_de_escalation` is the operative branch. Acquiring or re-sourcing these
+NOW, while the baseline is what's actually running, buys nothing against
+today's headline output — buys quite a lot the moment de-escalation starts,
+when the escape-date sensitivity band (specs/06 §7) suddenly depends on them
+directly.
+
+**VERIFIED, not asserted:** every Tier-B param below was perturbed across its
+full `params.yaml` band under the `crisis2_baseline` branch (`apply_scenario_
+branch(params, "crisis2_baseline")`, the resolved crisis2 default config —
+hidden-supply/IEA/China/cape all ON) and confirmed to produce **zero change**
+in day-0 gap (`G_raw - R_available`), day-0 `unavoidable_rationing`, and the
+day-364 buffer level, in every case:
+
+| Param | Band swept | Baseline output (all four fixed at) |
+|---|---|---|
+| `perm_loss` | [0.0, 5.0] | gap=3.43405, unavoidable=3.07992, B(364)=933.944 |
+| `tau_fast` | [45.0, 120.0] | same |
+| `lag_arrival` | [30.0, 75.0] | same |
+| `T_ceiling` | [0.70, 0.875] | same |
+| `P_fast` | [9.5, 11.5] | same |
+| `P_slow` | [0.5, 6.0] | same |
+
+If any Tier-B param HAD moved baseline output, that would mean the tiering
+itself is wrong and the param belongs in Tier A instead — none did, at
+either band edge, for any of the six.
+
+**Tier A (acquire now)** — at minimum: `alpha`/`china_reserve_stock` (entry
+4 — China exhaustion at ~day 116 of the crisis2 clock drives the baseline
+cascade's own second step, specs/06 §2 Module 0 exhaustion-clock reference
+table), `P_und` disruption tracking (new entry 11 below — the CPC/Kazakhstan
+overlay is quantified in-repo at **+1.15 mb/d** day-0 gap and **+59 days**
+on the branch-d escape date, `validation/price_feedback.py:cpc_overlay_row()`
+— an open WATCH, docs/event_ledger.yaml, not yet confirmed), and crude
+export nowcasting (entry 2 — the dominant contributor, 59.2%, to the
+operative registered WPSR band).
+
+**Tier B (pre-register the trigger, acquire on fire)** — `perm_loss` (entry
+1), `tau_fast` (entry 3), `lag_arrival` (entry 5), and the three new entries
+below: `T_ceiling`, `P_fast`, `P_slow`. Each carries an explicit acquisition
+trigger, in the same falsifiable form as a `docs/event_ledger.yaml` watch
+condition — see each entry's own **Tier B acquisition trigger** line.
+
 ### 1. `perm_loss` — permanently lost Gulf production/export capacity
+
+**Tier: B** (de-escalation-contingent — verified zero effect on baseline
+output across its full band under `crisis2_baseline`; see the Tier-B
+verification table above).
+**Tier B acquisition trigger:** a credible ceasefire/de-escalation
+announcement, OR `full_de_escalation`/`throughput_recovery` becoming the
+operative branch for any other reason. Expected significance on fire: this
+is the escape finding's dominant structural risk (specs/06 §7) — at its own
+band ceiling, branch d's escape is not delayed but PREVENTED ENTIRELY within
+the model horizon. Acquire/re-source `perm_loss` (and its P_fast/P_slow
+partners) the moment the trigger fires, not before.
 
 - **Observable:** confirmed physical damage state (destroyed/shut/operating)
   at named Gulf production and export-terminal facilities.
@@ -124,6 +194,10 @@ would require of a new source).
 
 ### 2. `us_crude_exports_wow_volatility_mbd` (+ `us_crude_exports_weekly`) — crude export level & week-over-week volatility
 
+**Tier: A** (state-independent — the weekly WPSR grading spine runs
+regardless of which scenario branch is operative; this is its dominant band
+contributor today, per §1a below).
+
 - **Observable:** cargo-level crude loadings at US export terminals (barrels
   loaded, by week).
 - **Cadence:** **weekly, matching the WPSR spine exactly** — GRADEABLE by
@@ -150,6 +224,18 @@ would require of a new source).
 
 ### 3. `tau_fast` — Gulf production restart time-constant
 
+**Tier: B** (de-escalation-contingent — this entry's own text already notes
+"INFORMATIVE-BUT-NOT-GRADEABLE today" for exactly the reason this amendment
+formalizes: `recovery_onset_day` is held at the sentinel under
+`crisis2_baseline`, so there is nothing for `tau_fast` to move; verified
+zero baseline-output change across its full band, see the verification
+table above).
+**Tier B acquisition trigger:** a real de-escalation event starting an
+actual restart clock (same trigger as `perm_loss`/`T_ceiling`/`P_fast`/
+`P_slow` below). Expected significance on fire: governs the RESTART SHAPE
+(mb/d/week), directly setting how fast branch d's escape actually arrives
+once production restoration begins.
+
 - **Observable:** Gulf wellhead/terminal-loading production RECOVERY RATE
   following a de-escalation trigger (mb/d restored per week since the
   trigger date).
@@ -173,6 +259,11 @@ would require of a new source).
   weekly print used, not a smoothed/later-revised series.
 
 ### 4. `alpha` (+ `china_reserve_stock`) — China demand-destruction vs. reserve-draw split
+
+**Tier: A** (state-independent — the China reserve-exhaustion cascade
+(~day 116 of the crisis2 clock, specs/06 §2 Module 0) is part of the
+`crisis2_baseline` trajectory itself, not gated behind any de-escalation
+branch).
 
 - **Observable:** physical fill-level CHANGE at named Chinese strategic and
   major commercial crude storage sites, cross-checked against China customs
@@ -203,6 +294,18 @@ would require of a new source).
 
 ### 5. `lag_arrival` — shipping/arrival lag, Gulf production to refinery delivery
 
+**Tier: B** (de-escalation-contingent — verified zero baseline-output
+change across its full band under `crisis2_baseline`, see the verification
+table above: a time-shift applied to a CONSTANT/frozen production curve has
+no effect, since `t - lag_arrival` fed into a flat function returns the
+same flat value regardless of the shift).
+**Tier B acquisition trigger:** same as `tau_fast`/`perm_loss` — a real
+de-escalation event. Expected significance on fire: once Gulf
+production/throughput actually starts time-varying again (branches c/d),
+this lag directly governs when recovered supply reaches the market,
+compounding with `demining_days` as the 90-day physical floor before any
+escape is even possible (specs/06 §7).
+
 - **Observable:** vessel-level transit time from Gulf loading to discharge
   port, for Gulf-origin crude cargoes.
 - **Cadence:** weekly aggregation would suffice; the parameter itself
@@ -220,6 +323,10 @@ would require of a new source).
   were in-sample for any lag estimate used in a registration.
 
 ### 6. `T_now_crisis2` (+ `BP_yanbu_leg`/`BP_yanbu_residual_blockade`) — chokepoint transit volume
+
+**Tier: A** (state-independent — current corridor throughput feeds `S(t)`
+directly under `crisis2_baseline` today; already has its own weekly watch
+condition, `docs/event_ledger.yaml`).
 
 - **Observable:** Hormuz / Bab al-Mandab transit VOLUME (barrels/day), not
   vessel count.
@@ -245,6 +352,11 @@ would require of a new source).
   specifically (already demonstrated inert in the T_ceiling×BP grid).
 
 ### 7. IEA/SPR policy-path bundle (`iea_committed_stock`, `iea_recommitment_stock`, `spr_current_pace`)
+
+**Tier: A** (state-independent — the IEA committed-stock exhaustion clock
+is part of the `crisis2_baseline` cascade itself, not gated behind
+de-escalation; `iea_committed_stock` and its rate partner `iea_strategic_draw`
+both now carry watch conditions, `docs/event_ledger.yaml`).
 
 - **Observable:** an announced/solicited strategic-reserve sale or purchase
   action, dated BEFORE its physical execution shows up in weekly stock
@@ -274,6 +386,10 @@ would require of a new source).
 
 ### 8. `china_import_drop` — China's total observable import-reduction envelope
 
+**Tier: A** (state-independent — same reasoning as entry 4: feeds the
+`crisis2_baseline` China cascade directly, now watched alongside `alpha`,
+`docs/event_ledger.yaml`).
+
 - **Observable:** China crude import volume (aggregate), the total this
   param anchors before the (separately unobservable) `alpha` split.
 - **Cadence:** monthly (China customs release cadence) — same
@@ -293,6 +409,9 @@ would require of a new source).
 
 ### 9. `us_refinery_crude_inputs` (+ `_prior`) — refinery crude throughput
 
+**Tier: A** (state-independent — weekly WPSR-spine grading runs regardless
+of scenario branch).
+
 - **Observable:** US refinery crude-runs volume and unplanned-outage status
   at named refineries.
 - **Cadence:** weekly, matching the spine — this param's EIA source is
@@ -311,7 +430,99 @@ would require of a new source).
 - **Point-in-time:** EIA weekly refinery data revises in later prints, same
   discipline as the export figures above.
 
-### 10. CFTC Commitment of Traders — explicitly OUT OF SCOPE for this model
+### 11. `P_und` disruption tracking (new, Tier A, added 2026-07-27)
+
+**Tier: A** (state-independent — a non-Gulf supply disruption changes
+`S(t)` immediately under `crisis2_baseline`, no de-escalation branch
+required).
+
+- **Observable:** confirmed non-Gulf crude-export disruptions (the live
+  instance: CPC/Kazakhstan Black Sea terminal loadings suspended,
+  `docs/event_ledger.yaml` EV-2026-07-23-02) and their duration/volume/
+  offset-route status.
+- **Cadence:** event-driven; must resolve fast enough to matter for the
+  weekly WPSR spine and for the day-0 gap headline, since `P_und` is a
+  direct additive term in `S(t) = P_und + gulf_to_market + BL`.
+- **Quantified in-repo (VERIFIED, not estimated):** the CPC/Kazakhstan
+  disruption overlay (`cpc_disruption_p_und_reduction_mbd`, applied via
+  `src/model.py:apply_cpc_disruption_overlay`) moves the branch-d
+  central-cell day-0 gap from 3.434 to 4.584 mb/d (**+1.15 mb/d exactly**)
+  and shifts that branch's escape day from 240 to 299 (**+59 days**) —
+  `validation/price_feedback.py:cpc_overlay_row()`, reproduced directly for
+  this entry. This is an OPEN WATCH (`docs/event_ledger.yaml`'s `P_und`
+  condition), not yet confirmed — duration, exact volume, and whether
+  alternate Kazakh export routes (rail, Baku-Tbilisi-Ceyhan) offset any of
+  the loss are all unconfirmed as of the watch's own logging.
+- **Free/public proxy:** wire/press reporting on the suspension (already
+  the watch condition's own trigger) + CPC's own operator statements.
+  Cannot resolve: a volume-tracked, dated confirmation of WHEN/whether
+  loadings resume, or whether rail/BTC alternate routing is absorbing part
+  of the loss — both are exactly what would move `P_und` off its current
+  84.5 mb/d point estimate.
+- **Commercial add-on:** cargo/pipeline-flow tracking at the CPC terminal
+  and the alternate rail/BTC routes would convert this from a qualitative
+  "suspended" report into a volume-tracked, dated confirmation — directly
+  actionable against the open `P_und` watch condition.
+- **Point-in-time:** same discipline as every other event-driven entry —
+  do not adjust `P_und` on the initial disruption report alone (already the
+  watch condition's own explicit rule); confirm duration/volume/offset
+  first.
+
+### 12. `T_ceiling` — corridor throughput recovery ceiling (new, Tier B, added 2026-07-27)
+
+**Tier: B** (de-escalation-contingent — verified zero baseline-output
+change across its full band under `crisis2_baseline`, see the verification
+table above: `demining_days` is overlaid to the `recovery_onset_day`
+sentinel in this branch, so `throughput_T` never leaves `T_start` and the
+ramp target `T_ceiling` is never reached regardless of its value).
+**Tier B acquisition trigger:** confirmed corridor-status reporting showing
+a sustained change in maximum achievable Hormuz throughput, OR
+`throughput_recovery`/`full_de_escalation` becoming the operative branch
+(same trigger form as this param's new `docs/event_ledger.yaml` watch
+condition). Expected significance on fire: structurally BINDING the moment
+a de-escalation branch is live (specs/06 §2/§7) — determines whether
+corridor-only reopening (branch c) can ever matter at all, since branch c
+never escapes in any sourced-band grid cell precisely because `P_gulf`
+(not the corridor) is what actually constrains supply.
+
+- **Observable:** AIS/Kpler/Lloyd's List Hormuz transit-volume data showing
+  a SUSTAINED capacity change (not a single week's noise), or an official
+  corridor-reopening/re-closure announcement.
+- **Cadence:** event-driven under the baseline (nothing to observe while
+  frozen); would need to resolve at the same weekly cadence as
+  `T_now_crisis2` once a de-escalation branch starts ramping.
+- **Free/public proxy:** the same Lloyd's List/Kpler transit reads already
+  cited for `T_now_crisis2` — cannot resolve a CEILING (maximum achievable
+  capacity) from a CURRENT-level read; a ceiling requires either a
+  historical-maximum benchmark or an explicit capacity assessment.
+- **Commercial add-on:** a corridor-capacity engineering assessment (pipeline/
+  terminal nameplate throughput under a specific security posture) would
+  directly measure the ceiling rather than inferring it from current-level
+  transit data.
+- **Point-in-time:** same AIS-count-vs-volume caveat as `T_now_crisis2`;
+  date-stamp any capacity assessment used, since corridor security posture
+  can itself change without a data revision.
+
+### 13. `P_fast` / `P_slow` — Gulf production three-way shut-in split, magnitude members (new, Tier B, added 2026-07-27)
+
+**Tier: B** (de-escalation-contingent — verified zero baseline-output
+change across their full bands under `crisis2_baseline`, see the
+verification table above: `recovery_onset_day` held at the sentinel means
+`t_rec = 0` for the whole run, so the `fast`/`slow` recovery terms in
+`recovery.py:production_P_gulf` never activate regardless of `P_fast`/
+`P_slow`'s values).
+**Tier B acquisition trigger:** same trigger as `perm_loss` — a confirmed
+strike materially damaging Gulf export/production infrastructure (a
+facility-damage assessment, not merely an attack report), per the new
+`docs/event_ledger.yaml` watch conditions on both params. Expected
+significance on fire: `P_fast`, `P_slow`, and `perm_loss` partition one
+fixed observed aggregate (the ~12.2 mb/d shut-in figure) — any triggering
+event re-splits all three together, never one member in isolation.
+- **Observable / proxy / commercial add-on / point-in-time:** identical to
+  entry 1 (`perm_loss`) — same facility-damage assessment resolves all
+  three split members at once; see that entry, not duplicated here.
+
+### 14. CFTC Commitment of Traders — explicitly OUT OF SCOPE for this model
 
 - Per the task brief: CFTC COT (futures positioning) is a **Module 4
   signal-layer** input only (specs/06 §2 Module 4, STUB ONLY, not built).

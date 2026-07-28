@@ -8,7 +8,9 @@ from src.output import (
     UNAVAILABLE,
     compute_distributional_incidence,
     compute_macro_effects,
+    compute_wp2615_decomposition,
     disruption_pct_of_global_supply,
+    format_macro_report_line,
     gdp_growth_effect_pp,
     gross_exceeds_net,
     price_pct_change,
@@ -17,6 +19,9 @@ from src.output import (
 PARAMS = {
     "wp2615_gdp_elasticity": 0.3,
     "wp2615_reference_disruption_pct": 15.0,
+    "wp2615_expenditure_share_1980_elasticity": 0.7,
+    "wp2615_trade_balance_1980_elasticity": 1.3,
+    "wp2615_both_1980_elasticity": 5.1,
     "wp2615_1980_structure_elasticity": 5.6,
     "feds_notes_cpi_headline_passthrough": 0.15,
     "feds_notes_cpi_core_passthrough": 0.06,
@@ -140,10 +145,10 @@ def test_distributional_gross_exceeds_net_when_disrupted():
     incidence = compute_distributional_incidence(result, _params())
     assert incidence.consumer_burden_sign == "negative"
     assert incidence.producer_income_sign == "positive"
-    assert incidence.implied_net_oil_income_offset_pp > 0.0
-    # The offset plus the net modern effect reconstructs the gross 1980-structure
+    assert incidence.structural_resilience_gap_pp > 0.0
+    # The gap plus the net modern effect reconstructs the gross 1980-structure
     # effect exactly — an accounting identity, not a new estimate.
-    assert result.gdp_effect_pp - incidence.implied_net_oil_income_offset_pp == pytest.approx(
+    assert result.gdp_effect_pp - incidence.structural_resilience_gap_pp == pytest.approx(
         result.gdp_effect_1980_structure_pp
     )
 
@@ -158,6 +163,55 @@ def test_distributional_no_disruption_no_effect():
     incidence = compute_distributional_incidence(result, _params())
     assert incidence.consumer_burden_sign == "none"
     assert incidence.producer_income_sign == "none"
+
+
+# ── WP2615 decomposition: points sum consistently, no single-channel claim ─
+
+def test_wp2615_decomposition_sums_consistently():
+    d = compute_wp2615_decomposition(_params())
+    assert d.baseline == pytest.approx(0.3)
+    assert d.expenditure_share_1980 == pytest.approx(0.7)
+    assert d.trade_balance_1980 == pytest.approx(1.3)
+    assert d.both_1980 == pytest.approx(5.1)
+    assert d.full_1980 == pytest.approx(5.6)
+    assert d.expenditure_marginal == pytest.approx(0.4)
+    assert d.trade_marginal == pytest.approx(1.0)
+    assert d.interaction_residual == pytest.approx(3.4)
+    assert d.other_1980_features == pytest.approx(0.5)
+    assert d.gap == pytest.approx(5.3)
+    # The identity the task asks to pin down: marginals + interaction + other == gap.
+    assert d.expenditure_marginal + d.trade_marginal + d.interaction_residual + d.other_1980_features == pytest.approx(
+        d.gap
+    )
+
+
+def test_wp2615_decomposition_interaction_dominates_marginals():
+    # The structural finding: neither individual marginal exceeds the
+    # interaction term — no single channel can be credited with the gap.
+    d = compute_wp2615_decomposition(_params())
+    assert d.interaction_residual > d.expenditure_marginal
+    assert d.interaction_residual > d.trade_marginal
+
+
+def test_no_code_path_attributes_gap_to_a_single_channel():
+    """Structural guard: DistributionalIncidence's field name and the
+    rendered report line must both be cause-agnostic — never phrased as if
+    a single channel (e.g. 'producer income') explains the gap."""
+    result = compute_macro_effects(
+        unavoidable_rationing_mbd=10.25, D_base=102.5, P_mkt=79.2, P0=72.0,
+        params=_params(), branch="crisis2_baseline", p_mkt_scenario="flat_hold",
+        supply_config_tag="EIA-net+ledgers",
+    )
+    incidence = compute_distributional_incidence(result, _params())
+    field_names = set(incidence.__dataclass_fields__)
+    assert "structural_resilience_gap_pp" in field_names
+    assert "implied_net_oil_income_offset_pp" not in field_names
+    assert not any("net_oil_income" in name for name in field_names)
+
+    line = format_macro_report_line(result, incidence)
+    assert "net-oil-income" not in line
+    assert "cause-agnostic" in line
+    assert "directional only" in line
 
 
 # ── Null-param handling degrades loudly, not silently ───────────────────────

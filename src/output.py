@@ -170,26 +170,105 @@ def compute_macro_effects(
 
 
 @dataclass(frozen=True)
-class DistributionalIncidence:
-    """The novel half (specs/06 §2 Module 3 item 3): decompose the small net
-    aggregate GDP number into the two large, opposing gross flows WP2615
-    identifies as its own explanation for why the modern number is small.
+class WP2615Decomposition:
+    """WP2615's own four-point decomposition of the modern-vs-1980
+    GDP-growth response gap, at the paper's reference disruption
+    (`wp2615_reference_disruption_pct`, 15%) — literature point estimates,
+    NOT scaled to any particular scenario's actual disruption (contrast
+    `MacroResult.gdp_effect_pp` / `gdp_effect_1980_structure_pp`, which ARE
+    scenario-scaled).
 
-    `implied_net_oil_income_offset_pp` = gdp_effect_pp - gdp_effect_1980_
-    structure_pp (both from the SAME MacroResult; both are <= 0 drags, and
-    the modern figure is less negative) — the pp of GDP-growth drag the
-    net-exporter transition offsets, per WP2615's own before/after
-    comparison. This is an accounting identity on two already-computed
-    literature-anchored numbers, not a new estimate.
+    Four measured points (all pp annualized real GDP growth, at the 15%
+    reference disruption):
+      baseline               — modern (net-exporter) structure (wp2615_gdp_elasticity)
+      expenditure_share_1980 — ONLY the expenditure-share feature reverted to 1980
+      trade_balance_1980     — ONLY the trade-balance feature reverted to 1980
+      both_1980              — BOTH features reverted to 1980
+      full_1980               — the complete 1980 structure (wp2615_1980_structure_elasticity)
 
-    Sign fields are qualitative-only (specs/06 §8 step 6 acceptance test:
-    "distributional channel asserts sign only") — no household-level dollar
-    figure is computed; `quintile_burden_status` names why.
+    Marginal/interaction breakdown — pure arithmetic on the four measured
+    points, no new estimation:
+      expenditure_marginal = expenditure_share_1980 - baseline
+      trade_marginal       = trade_balance_1980 - baseline
+      interaction_residual = both_1980 - baseline - expenditure_marginal - trade_marginal
+      other_1980_features  = full_1980 - both_1980
+    These four terms sum EXACTLY to `gap` (= full_1980 - baseline) — an
+    identity asserted in tests/test_output.py.
+
+    THE POINT: no single channel can be credited with the gap. At these
+    sourced values the INTERACTION term dominates both individual
+    marginals (3.4pp of 5.3pp total) — the net-exporter transition's muting
+    effect is not "mostly the trade balance" or "mostly the expenditure
+    share" in isolation; it is the two features acting jointly.
     """
 
-    consumer_burden_sign: str  # "negative" | "none"
-    producer_income_sign: str  # "positive" | "none"
-    implied_net_oil_income_offset_pp: float  # >= 0
+    baseline: float
+    expenditure_share_1980: float
+    trade_balance_1980: float
+    both_1980: float
+    full_1980: float
+    expenditure_marginal: float
+    trade_marginal: float
+    interaction_residual: float
+    other_1980_features: float
+    gap: float  # full_1980 - baseline
+
+
+def compute_wp2615_decomposition(params: dict[str, float]) -> WP2615Decomposition:
+    baseline = params["wp2615_gdp_elasticity"]
+    expenditure_share_1980 = params["wp2615_expenditure_share_1980_elasticity"]
+    trade_balance_1980 = params["wp2615_trade_balance_1980_elasticity"]
+    both_1980 = params["wp2615_both_1980_elasticity"]
+    full_1980 = params["wp2615_1980_structure_elasticity"]
+
+    expenditure_marginal = expenditure_share_1980 - baseline
+    trade_marginal = trade_balance_1980 - baseline
+    interaction_residual = both_1980 - baseline - expenditure_marginal - trade_marginal
+    other_1980_features = full_1980 - both_1980
+
+    return WP2615Decomposition(
+        baseline=baseline,
+        expenditure_share_1980=expenditure_share_1980,
+        trade_balance_1980=trade_balance_1980,
+        both_1980=both_1980,
+        full_1980=full_1980,
+        expenditure_marginal=expenditure_marginal,
+        trade_marginal=trade_marginal,
+        interaction_residual=interaction_residual,
+        other_1980_features=other_1980_features,
+        gap=full_1980 - baseline,
+    )
+
+
+@dataclass(frozen=True)
+class DistributionalIncidence:
+    """The novel half (specs/06 §2 Module 3 item 3): report the total gap
+    between the modern and 1980-structure GDP response, SCALED to this
+    scenario's actual disruption.
+
+    `structural_resilience_gap_pp` = gdp_effect_pp - gdp_effect_1980_
+    structure_pp (both from the SAME MacroResult; both are <= 0 drags, and
+    the modern figure is less negative) — cause-agnostic by name and by
+    construction. RENAMED 2026-07-27 from 'implied_net_oil_income_offset_pp':
+    that name asserted a single cause (producer/net-export income) for the
+    whole gap; WP2615's own four-point decomposition
+    (`compute_wp2615_decomposition`, this module) shows the gap is NOT
+    attributable to any one channel — see that function's docstring. This
+    field is deliberately named so it cannot be misread as an attribution.
+
+    DIRECTIONAL-ONLY CAVEAT (specs/06 §7, added 2026-07-27): this channel
+    currently rests on a DECOMPOSITION OF SOMEONE ELSE'S COUNTERFACTUAL
+    (WP2615's modern-vs-1980 structural comparison), not on this repo's own
+    incidence estimate. The consumer-burden side has no quantitative anchor
+    of its own — `quintile_burden_status` stays null pending EIA RECS
+    sourcing — so `consumer_burden_sign`/`producer_income_sign` are
+    DIRECTIONAL ONLY (specs/06 §8 step 6 acceptance test: "distributional
+    channel asserts sign only"), never a magnitude claim.
+    """
+
+    consumer_burden_sign: str  # "negative" | "none" — DIRECTIONAL ONLY
+    producer_income_sign: str  # "positive" | "none" — DIRECTIONAL ONLY
+    structural_resilience_gap_pp: float  # >= 0, cause-agnostic (see WP2615Decomposition for attribution)
     quintile_burden_status: str
 
 
@@ -197,7 +276,7 @@ def compute_distributional_incidence(
     result: MacroResult, params: dict[str, float]
 ) -> DistributionalIncidence:
     disrupted = result.disruption_pct > 0.0
-    offset_pp = result.gdp_effect_pp - result.gdp_effect_1980_structure_pp
+    gap_pp = result.gdp_effect_pp - result.gdp_effect_1980_structure_pp
 
     quintile_share = params.get("income_quintile_energy_burden_share")
     quintile_status = UNAVAILABLE if quintile_share is None else f"{quintile_share:.4f}"
@@ -205,7 +284,7 @@ def compute_distributional_incidence(
     return DistributionalIncidence(
         consumer_burden_sign="negative" if disrupted else "none",
         producer_income_sign="positive" if disrupted else "none",
-        implied_net_oil_income_offset_pp=offset_pp,
+        structural_resilience_gap_pp=gap_pp,
         quintile_burden_status=quintile_status,
     )
 
@@ -234,7 +313,9 @@ def format_macro_report_line(result: MacroResult, incidence: DistributionalIncid
         f"never summed with CPI below); "
         f"price {result.price_pct:.2f}% -> CPI headline {result.cpi_headline_pp:+.3f}pp / core {result.cpi_core_pp:+.3f}pp "
         f"(cross-check only, not added to GDP); "
-        f"distributional: consumer={incidence.consumer_burden_sign} producer={incidence.producer_income_sign} "
-        f"implied net-oil-income offset={incidence.implied_net_oil_income_offset_pp:+.3f}pp "
+        f"distributional (directional only): consumer={incidence.consumer_burden_sign} "
+        f"producer={incidence.producer_income_sign} "
+        f"structural-resilience-gap={incidence.structural_resilience_gap_pp:+.3f}pp "
+        f"(cause-agnostic — no single channel attributable, see WP2615Decomposition) "
         f"quintile-burden={incidence.quintile_burden_status}{ordinal_note}"
     )

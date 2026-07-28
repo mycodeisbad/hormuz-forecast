@@ -1770,9 +1770,42 @@ wp2615_1980_structure_elasticity:
   value: 5.6
   unit: "pp US real GDP growth (drag), at wp2615_reference_disruption_pct"
   band: [5.6, 5.6]
-  source: "Dallas Fed WP2615 (Jun 2026) — the SAME 15% disruption, priced through the pre-2020 (1980-era, net-IMPORTER) trade-and-expenditure structure: ~5.6pp GDP-growth drag, the paper's own before/after comparison."
+  source: "Dallas Fed WP2615 (Jun 2026) — the SAME 15% disruption, priced through the FULL pre-2020 (1980-era, net-IMPORTER) trade-and-expenditure structure: ~5.6pp GDP-growth drag, the paper's own before/after comparison (WP2615's 'full_1980' point)."
   as_of: "2026-06"
-  rationale: "FRAMING CONTRAST ONLY (specs/06 §2 Module 3) — never itself cited as today's expected GDP effect; retained to show how much of the historical (import-era) drag the net-exporter transition now offsets. The gap between this and wp2615_gdp_elasticity is the implied net-oil-income offset that src/output.py's distributional channel reports (consumer-burden vs producer-income decomposition) — this is WP2615's OWN stated mechanism for why the modern number is small, not a new estimation."
+  rationale: "FRAMING CONTRAST ONLY (specs/06 §2 Module 3) — never itself cited as today's expected GDP effect; retained to show how much of the historical (import-era) drag the net-exporter transition now offsets. The gap between this and wp2615_gdp_elasticity is the total structural-resilience gap src/output.py reports (RENAMED 2026-07-27 from 'implied net-oil-income offset' — that name wrongly implied a single causal channel; see wp2615_expenditure_share_1980_elasticity/wp2615_trade_balance_1980_elasticity/wp2615_both_1980_elasticity below for WP2615's own multi-point decomposition of this gap, which shows no single channel accounts for it)."
+  confidence: medium
+  observability: observable
+  market_priced: not_priced
+
+wp2615_expenditure_share_1980_elasticity:
+  value: 0.7
+  unit: "pp US real GDP growth (drag), at wp2615_reference_disruption_pct"
+  band: [0.7, 0.7]
+  source: "Dallas Fed WP2615 (Jun 2026) — the same 15% disruption, with ONLY the household energy-expenditure-share feature reverted to its 1980 level (trade balance held at its modern, net-exporter level): ~0.7pp GDP-growth drag."
+  as_of: "2026-06"
+  rationale: "One of WP2615's own four decomposition points (specs/06 §2 Module 3, task correction 2026-07-27) isolating the expenditure-share channel's marginal contribution to the modern-vs-1980 gap: expenditure_marginal = this value - wp2615_gdp_elasticity. Used only inside src/output.py's compute_wp2615_decomposition — never presented alone as 'the' cause of the gap, since the interaction term with the trade-balance channel dominates both individual marginals at these sourced values."
+  confidence: medium
+  observability: observable
+  market_priced: not_priced
+
+wp2615_trade_balance_1980_elasticity:
+  value: 1.3
+  unit: "pp US real GDP growth (drag), at wp2615_reference_disruption_pct"
+  band: [1.3, 1.3]
+  source: "Dallas Fed WP2615 (Jun 2026) — the same 15% disruption, with ONLY the trade-balance (net-importer vs net-exporter) feature reverted to its 1980 level (expenditure share held at its modern level): ~1.3pp GDP-growth drag."
+  as_of: "2026-06"
+  rationale: "Companion decomposition point to wp2615_expenditure_share_1980_elasticity, isolating the trade-balance channel's marginal contribution: trade_marginal = this value - wp2615_gdp_elasticity. Same usage/caveat — never presented alone as 'the' cause."
+  confidence: medium
+  observability: observable
+  market_priced: not_priced
+
+wp2615_both_1980_elasticity:
+  value: 5.1
+  unit: "pp US real GDP growth (drag), at wp2615_reference_disruption_pct"
+  band: [5.1, 5.1]
+  source: "Dallas Fed WP2615 (Jun 2026) — the same 15% disruption, with BOTH the expenditure-share and trade-balance features reverted to their 1980 levels (but not the full 1980 structure — see wp2615_1980_structure_elasticity's 'other 1980 features' residual): ~5.1pp GDP-growth drag."
+  as_of: "2026-06"
+  rationale: "Fourth decomposition point. Because both_1980 (5.1) is far larger than baseline + expenditure_marginal + trade_marginal (0.3 + 0.4 + 1.0 = 1.7), the interaction between the two features — not either one alone — accounts for the bulk of the two-factor gap (interaction_residual = both_1980 - baseline - expenditure_marginal - trade_marginal = 3.4pp of 5.3pp total, per compute_wp2615_decomposition). This is the arithmetic basis for the 'no single channel can be credited' finding (specs/06 §7, task correction 2026-07-27)."
   confidence: medium
   observability: observable
   market_priced: not_priced

@@ -122,6 +122,10 @@ class RaceOutcome:
     onset_regime: str | None = None
     peak_physical_rationing: float = 0.0
     peak_mispricing_shortfall: float = 0.0
+    # Tag travels WITH the value (categorical inheritance, M3 review) — set
+    # together with peak_mispricing_shortfall below, never independently, so
+    # it always reflects the p_star_tag of the step that produced the peak.
+    peak_mispricing_shortfall_tag: str = "cardinal"
 
 
 def compute_race_outcome(
@@ -140,7 +144,11 @@ def compute_race_outcome(
     outcome = RaceOutcome()
     for i, s in enumerate(steps):
         outcome.peak_physical_rationing = max(outcome.peak_physical_rationing, s.physical_rationing)
-        outcome.peak_mispricing_shortfall = max(outcome.peak_mispricing_shortfall, s.mispricing_shortfall)
+        if s.mispricing_shortfall > outcome.peak_mispricing_shortfall:
+            outcome.peak_mispricing_shortfall = s.mispricing_shortfall
+            # p_star_tag defaults to "cardinal" for step doubles that predate
+            # the dual guard (e.g. test fixtures) — never invented here.
+            outcome.peak_mispricing_shortfall_tag = getattr(s, "p_star_tag", "cardinal")
 
         if outcome.rationing_onset is None and s.physical_rationing > tol:
             window = steps[i : i + sustained_days]

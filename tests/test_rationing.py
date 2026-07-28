@@ -210,3 +210,26 @@ def test_compute_race_outcome_requires_sustained_rationing() -> None:
     assert outcome.onset_regime == "stock-exhausted"
     assert outcome.peak_physical_rationing == pytest.approx(5.0)
     assert outcome.peak_mispricing_shortfall == pytest.approx(10.0)
+
+
+def test_compute_race_outcome_inherits_ordinal_tag() -> None:
+    """peak_mispricing_shortfall must carry the p_star_tag of the step that
+    produced it — structural inheritance (M3 review), not a bare float that
+    forgets whether the number behind it was ever a valid $/bbl figure."""
+    steps = [
+        _FakeStep(0, 0.0, 5.0, 11.0),
+        _FakeStep(1, 2.0, 50000.0, 3.0),  # the peak — must carry its own tag
+    ]
+    steps[0].p_star_tag = "cardinal"
+    steps[1].p_star_tag = "ordinal"
+    outcome = compute_race_outcome(steps, R_max=11.0, sustained_days=1)
+    assert outcome.peak_mispricing_shortfall == pytest.approx(50000.0)
+    assert outcome.peak_mispricing_shortfall_tag == "ordinal"
+
+
+def test_compute_race_outcome_defaults_cardinal_without_tag() -> None:
+    """Step doubles that predate the dual guard (no p_star_tag attribute)
+    must not be silently treated as ordinal — default is cardinal."""
+    steps = [_FakeStep(0, 1.0, 10.0, 11.0)]
+    outcome = compute_race_outcome(steps, R_max=11.0, sustained_days=1)
+    assert outcome.peak_mispricing_shortfall_tag == "cardinal"

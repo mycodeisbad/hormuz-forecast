@@ -41,10 +41,26 @@ side by side, per the task brief:
      CHECK: Q3>Q2 survives via reserve-exhaustion thinning the supply cushion?
 
 ASSERTS (code-enforced below):
-  iea_strategic_draw + us_export_surge + non_gulf_opec + dark_fleet_supply
-      == out_of_model_supply (4.7 mb/d)  [four-way supply split]
+  TOMBSTONE (2026-06-vintage four-way split, superseded 2026-07-25): the
+  original assert here was iea_strategic_draw + us_export_surge +
+  non_gulf_opec + dark_fleet_supply == out_of_model_supply (4.7 mb/d). It
+  broke (3.10 != 4.70) once us_export_surge was reclassified from 1.5 to 0.0
+  mb/d (2026-07-06, "redirected P_und barrels, not new global supply")
+  without a corresponding update here. Replaced with the china-carve-out
+  five-way split below, which was already the mechanism run_simulation
+  actually implements (see Item 4 above).
+  china_reserve_draw + iea_strategic_draw + non_gulf_opec + dark_fleet_supply
+      == out_of_model_supply (4.7 mb/d)  [five-way supply split]
+      NOTE: china_reserve_draw = (1-alpha)*china_import_drop is
+      ALPHA-DEPENDENT (alpha in [0.3, 0.7]) — this equality reproduces 4.7
+      ONLY at alpha's band midpoint (0.5), which is what placeholder
+      resolution always yields today (at alpha=0.3: 5.34; at alpha=0.7:
+      4.06). It is a calibration-consistency check at the currently-resolved
+      alpha, not a structural invariant — do not tighten it to hold across
+      the whole alpha band.
   out_of_model_supply + unmodeled_demand_rationing ≈ 5.5  [reconciliation, ±0.2]
-  china_reserve_draw + non_china_bg == out_of_model_supply  [three-way partition]
+  china_reserve_draw + non_china_bg == out_of_model_supply  [three-way partition,
+      holds for ANY alpha — non_china_bg is DEFINED as oom - china_reserve_draw]
   non_china_bg >= 0 (supply arm cannot exceed the pool it is carved from)
 """
 
@@ -110,15 +126,37 @@ def main() -> None:
     dark = commercial_params.get("dark_fleet_supply", float("nan"))
     oom = commercial_params.get("out_of_model_supply", float("nan"))
     udr = commercial_params.get("unmodeled_demand_rationing", 0.0)
+    alpha_val = commercial_params["alpha"]
+    china_drop = commercial_params["china_import_drop"]
+    china_rd = (1.0 - alpha_val) * china_drop
 
-    # ASSERT 1: four-way supply split sums to out_of_model_supply.
-    four_way_sum = iea + us_exp + non_gulf + dark
-    if abs(four_way_sum - oom) > 1e-6:
+    # TOMBSTONE (2026-06 vintage, superseded 2026-07-25): the original ASSERT 1
+    # checked iea_strategic_draw + us_export_surge + non_gulf_opec +
+    # dark_fleet_supply == out_of_model_supply. That broke the moment
+    # us_export_surge was reclassified from 1.5 to 0.0 mb/d (2026-07-06,
+    # "redirected P_und barrels, not new global supply") without a
+    # corresponding update here — sum went 4.7 -> 3.1, crashing this script
+    # (3.10 != 4.70). The four-way split has been superseded by the china
+    # carve-out (china_reserve_draw + iea + non_gulf + dark) since 2026-07-06;
+    # this check now uses that partition instead.
+    #
+    # STRUCTURAL FINDING (M3 review, 2026-07-28): china_reserve_draw =
+    # (1-alpha)*china_import_drop is ALPHA-DEPENDENT, so this equality is NOT
+    # an invariant across alpha's sourced band [0.3, 0.7] — at alpha=0.3 the
+    # four terms sum to 5.34, at alpha=0.7 to 4.06, and out_of_model_supply
+    # (4.7) is reproduced ONLY at the band midpoint (alpha=0.5), which is what
+    # placeholder resolution (_resolve_placeholders) always yields today. This
+    # is therefore a documentation/calibration-consistency check valid at the
+    # CURRENTLY-RESOLVED alpha, not a structural invariant of the model — do
+    # NOT tighten the tolerance or re-derive out_of_model_supply to force it
+    # to hold at other alpha values; report the alpha-sensitivity instead.
+    five_way_sum = china_rd + iea + non_gulf + dark
+    if abs(five_way_sum - oom) > 1e-6:
         raise AssertionError(
-            f"Supply split broken: iea_strategic_draw ({iea:.2f}) + "
-            f"us_export_surge ({us_exp:.2f}) + non_gulf_opec ({non_gulf:.2f}) + "
-            f"dark_fleet_supply ({dark:.2f}) = {four_way_sum:.2f} "
-            f"!= out_of_model_supply ({oom:.2f})"
+            f"Supply split broken: china_reserve_draw ({china_rd:.2f}, alpha={alpha_val:.2f}) + "
+            f"iea_strategic_draw ({iea:.2f}) + non_gulf_opec ({non_gulf:.2f}) + "
+            f"dark_fleet_supply ({dark:.2f}) = {five_way_sum:.2f} "
+            f"!= out_of_model_supply ({oom:.2f}) at the currently-resolved alpha"
         )
 
     # ASSERT 1b: reconciliation identity — supply residual + demand term ≈ old 5.5 residual.
@@ -133,10 +171,10 @@ def main() -> None:
             f"Supply side + demand term must sum back to the original 5.5 mb/d residual."
         )
 
-    # ASSERT 2: three-way partition for the China decomp case.
-    alpha_val = commercial_params["alpha"]
-    china_drop = commercial_params["china_import_drop"]
-    china_rd = (1.0 - alpha_val) * china_drop
+    # ASSERT 2: three-way partition for the China decomp case (a true
+    # invariant for ANY alpha — non_china_bg is defined as oom - china_rd, so
+    # this always holds by construction; unlike ASSERT 1 above, it does not
+    # depend on alpha landing at any particular value).
     non_china_bg = oom - china_rd
     if non_china_bg < -1e-9:
         raise AssertionError(
@@ -259,14 +297,19 @@ def main() -> None:
         f"  1. china_reserve_draw = {china_rd:.1f} mb/d [unobservable, hidden] "
         f"-- exhausting @ ~day {depletion_day:.0f} (carved from oom, not additive)\n"
         f"  2. non-China residual = {non_china_bg:.1f} mb/d [steady; = oom - china_rd]\n"
-        f"     (four-way supply pool: iea_strategic={iea:.1f} + us_export_surge={us_exp:.1f} "
-        f"+ non_gulf_opec={non_gulf:.1f} + dark_fleet={dark:.1f} = {four_way_sum:.1f})\n"
+        f"     (five-way supply pool, china carve-out (superseded 2026-07-06 four-way with "
+        f"us_export_surge, TOMBSTONED 2026-07-25 — see ASSERT 1 comment): "
+        f"china_reserve_draw={china_rd:.1f} + iea_strategic={iea:.1f} "
+        f"+ non_gulf_opec={non_gulf:.1f} + dark_fleet={dark:.1f} = {five_way_sum:.1f}; "
+        f"us_export_surge={us_exp:.1f} reclassified out of the pool 2026-07-06, redirected "
+        f"P_und barrels not new global supply)\n"
         f"  THREE-WAY ASSERT: {china_rd:.2f} + {non_china_bg:.2f} = {china_rd+non_china_bg:.2f} "
         f"== out_of_model_supply {oom:.2f} "
         f"{'OK' if abs(china_rd + non_china_bg - oom) < 1e-9 else 'FAIL'}\n"
-        f"  FOUR-WAY ASSERT (pool total): {iea:.2f}+{us_exp:.2f}+{non_gulf:.2f}+{dark:.2f} = {four_way_sum:.2f} "
+        f"  FIVE-WAY ASSERT (pool total, AT CURRENT ALPHA={alpha_val:.2f} — not alpha-invariant, "
+        f"see ASSERT 1 comment): {china_rd:.2f}+{iea:.2f}+{non_gulf:.2f}+{dark:.2f} = {five_way_sum:.2f} "
         f"== out_of_model_supply {oom:.2f} "
-        f"{'OK' if abs(four_way_sum - oom) < 1e-6 else 'FAIL'}\n"
+        f"{'OK' if abs(five_way_sum - oom) < 1e-6 else 'FAIL'}\n"
         f"  RECONCILIATION: oom ({oom:.2f}) + unmodeled_demand_rationing ({udr:.2f}) = {oom+udr:.2f} "
         f"~= old residual 5.5 "
         f"{'OK' if abs(oom+udr - OLD_RESIDUAL) <= RECONCILIATION_TOL else 'FAIL'}\n"

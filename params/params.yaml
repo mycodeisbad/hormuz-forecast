@@ -218,22 +218,34 @@ out_of_model_supply:
   band: [3.2, 6.2]
   source: "RESIDUAL-DECOMPOSITION CORRECTION (2026-07-02): four-way supply split — iea_strategic_draw (1.8) + us_export_surge (1.5) + non_gulf_opec (0.4) + dark_fleet_supply (1.0) = 4.7 mb/d. RECONCILIATION: out_of_model_supply (4.7) + unmodeled_demand_rationing (0.9) ≈ 5.5 mb/d (the prior residual). The 0.9 mb/d was government-mandated demand rationing mislabeled as supply; it is now correctly placed on the demand side (see unmodeled_demand_rationing below). Band [3.2, 6.2] derived from summing sub-component bands."
   as_of: 2026-07-02
-  rationale: "OUT-OF-MODEL SUPPLY RESIDUAL — tracked explicitly for reconciliation, NOT auto-added to commercial supply. Corrected from 5.5 to 4.7 by removing the ~0.9 mb/d of government-mandated demand rationing that was previously counted as apparent supply in the EIA residual (see unmodeled_demand_rationing). FOUR-WAY SUPPLY SPLIT: iea_strategic_draw (1.8, estimated/priced) + us_export_surge (1.5, estimated/priced) + non_gulf_opec (0.4, estimated/priced) + dark_fleet_supply (1.0, unobservable/hidden). The prior 3.5/2.0 two-way split inflated iea_strategic_draw because it had not yet separated out the US export surge and non-Gulf OPEC surge as distinct estimated/priced terms (those are observable-ish and therefore NOT part of the genuinely-hidden fraction). RECONCILIATION IDENTITY: out_of_model_supply (4.7) + unmodeled_demand_rationing (0.9) ≈ 5.5 mb/d (old residual); assert enforced in validation/eia_reconciliation.py. THREE-WAY PARTITION (enforced in run_simulation when include_china_decomposition=True): out_of_model_supply = china_reserve_draw [exhausting ~day 133] + non_china_bg [= oom - china_rd, steady]. Pre-exhaustion total = oom (unchanged). Report alongside commercial model outputs so the commercial-vs-global gap is always visible."
+  rationale: "OUT-OF-MODEL SUPPLY RESIDUAL — tracked explicitly for reconciliation, NOT auto-added to commercial supply. Corrected from 5.5 to 4.7 by removing the ~0.9 mb/d of government-mandated demand rationing that was previously counted as apparent supply in the EIA residual (see unmodeled_demand_rationing). FOUR-WAY SUPPLY SPLIT (TOMBSTONED 2026-07-25, superseded by the five-way split below — us_export_surge was reclassified to 0.0 on 2026-07-06, so this breakdown no longer sums to 4.7; preserved for history only): iea_strategic_draw (1.8, estimated/priced) + us_export_surge (1.5, estimated/priced) + non_gulf_opec (0.4, estimated/priced) + dark_fleet_supply (1.0, unobservable/hidden). The prior 3.5/2.0 two-way split inflated iea_strategic_draw because it had not yet separated out the US export surge and non-Gulf OPEC surge as distinct estimated/priced terms (those are observable-ish and therefore NOT part of the genuinely-hidden fraction). RECONCILIATION IDENTITY: out_of_model_supply (4.7) + unmodeled_demand_rationing (0.9) ≈ 5.5 mb/d (old residual); assert enforced in validation/eia_reconciliation.py. CURRENT (2026-07-25) FIVE-WAY SPLIT, the one actually enforced: china_reserve_draw ((1-alpha)*china_import_drop, 1.6 at alpha's band midpoint 0.5) + iea_strategic_draw (1.8) + non_gulf_opec (0.3) + dark_fleet_supply (1.0) = 4.7 — us_export_surge (0.0) has no term since it was reclassified out of the pool. STRUCTURAL CAVEAT: china_reserve_draw is alpha-dependent, so this sum reproduces 4.7 only at alpha=0.5 (the band midpoint _resolve_placeholders always yields); at alpha=0.3 it sums to 5.34, at alpha=0.7 to 4.06. This is a calibration-consistency check at the currently-resolved alpha, not an alpha-invariant identity — see validation/eia_reconciliation.py ASSERT 1. THREE-WAY PARTITION (enforced in run_simulation when include_china_decomposition=True, holds for ANY alpha): out_of_model_supply = china_reserve_draw [exhausting ~day 133] + non_china_bg [= oom - china_rd, steady]. Pre-exhaustion total = oom (unchanged). Report alongside commercial model outputs so the commercial-vs-global gap is always visible."
   confidence: low
   observability: estimated
   market_priced: priced
   observability_note: "Composite: the observable/estimated supply components (iea_strategic_draw, us_export_surge, non_gulf_opec) are partially priced; the genuinely-hidden component (dark_fleet_supply, ~21% of the pool) is not. Tagged 'estimated/priced' for the aggregate reflecting the dominant observable portion."
 
-# --- OUT-OF-MODEL SUPPLY SPLIT (four-way: iea_strategic_draw + us_export_surge + non_gulf_opec + dark_fleet_supply = out_of_model_supply) ---
+# --- OUT-OF-MODEL SUPPLY SPLIT ---
+# TOMBSTONE (four-way: iea_strategic_draw + us_export_surge + non_gulf_opec + dark_fleet_supply
+# = out_of_model_supply, 2026-07-02 vintage): broke 2026-07-06 when us_export_surge was
+# reclassified to 0.0 (redirected P_und barrels, not new global supply) — sum went 4.7 -> 3.1.
+# Superseded 2026-07-25 by the five-way china-carve-out split below (this was already the
+# mechanism run_simulation implemented; only the standalone params.yaml/eia_reconciliation.py
+# assert had not been updated to match, which is why it crashed with 3.10 != 4.70).
+#
 # RESIDUAL-DECOMPOSITION CORRECTION (2026-07-02): prior two-way split (3.5/2.0) inflated
 # iea_strategic_draw and dark_fleet_supply because it had not separated the observable US export
 # surge and non-Gulf OPEC surge, and had not yet removed the 0.9 mb/d of government-mandated
 # demand rationing from the supply residual (see unmodeled_demand_rationing below).
 #
 # ASSERTS (code-enforced in validation/eia_reconciliation.py):
-#   iea_strategic_draw + us_export_surge + non_gulf_opec + dark_fleet_supply == out_of_model_supply (4.7)  [four-way]
+#   china_reserve_draw + iea_strategic_draw + non_gulf_opec + dark_fleet_supply
+#       == out_of_model_supply (4.7)  [five-way; china_reserve_draw = (1-alpha)*china_import_drop
+#        is ALPHA-DEPENDENT — this sums to 4.7 only at alpha's band midpoint (0.5), the value
+#        placeholder resolution always yields; 5.34 at alpha=0.3, 4.06 at alpha=0.7. Calibration-
+#        consistency check at the currently-resolved alpha, NOT an alpha-invariant identity.]
 #   out_of_model_supply (4.7) + unmodeled_demand_rationing (0.9) ≈ 5.5  [reconciliation; ±0.2 tolerance]
-#   china_reserve_draw + non_china_bg == out_of_model_supply              [three-way, at midpoint alpha]
+#   china_reserve_draw + non_china_bg == out_of_model_supply    [three-way, holds for ANY alpha —
+#        non_china_bg is DEFINED as oom - china_reserve_draw, not a separately-measured quantity]
 #
 # NOTE: when include_china_decomposition=True in run_simulation, the China arm is carved OUT of
 # the pool dynamically (background = oom - china_reserve_draw_rate); do NOT re-add it on top.

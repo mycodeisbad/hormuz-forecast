@@ -3,6 +3,7 @@
 import datetime
 import inspect
 import math
+import re
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,7 @@ from src.model import (
     SCENARIO_BRANCHES,
     SIMULATION_REQUIRED,
     Module1Result,
+    _format_dollar_tagged,
     _load_raw_params,
     _resolve_placeholders,
     _supply_config_tag,
@@ -260,31 +262,56 @@ def test_china_decomp_supply_arm_within_oom(params_china: dict[str, float], conf
 
 
 def test_china_decomp_supply_split_assert(params_china: dict[str, float]) -> None:
-    """ASSERT (unified 5-way partition, 2026-07-06):
-    china_rd_midpoint + iea_strategic_draw + dark_fleet + us_export_surge + non_gulf_opec
-    == out_of_model_supply.
+    """ASSERT (five-way partition, superseded 2026-07-06 four-way with
+    us_export_surge, re-adjudicated 2026-07-25 M3 review):
+    china_reserve_draw + iea_strategic_draw + non_gulf_opec + dark_fleet
+    == out_of_model_supply, at the CURRENTLY-RESOLVED alpha (read from
+    params_china, not a hardcoded literal — alpha is a band-midpoint
+    placeholder [0.3, 0.7], so this is 0.5 today).
 
-    china_rd_midpoint = (1 - alpha_midpoint) * china_import_drop
-                      = (1 - 0.5) * 3.2 = 1.6 mb/d
+    STRUCTURAL FINDING: china_reserve_draw = (1-alpha)*china_import_drop is
+    ALPHA-DEPENDENT, so this is NOT an alpha-invariant identity — it
+    reproduces out_of_model_supply (4.7) only at alpha's band midpoint
+    (0.5); at alpha=0.3 the four terms sum to 5.34, at alpha=0.7 to 4.06
+    (asserted below). This test therefore checks params.yaml calibration
+    consistency at the currently-resolved alpha, not a runtime invariant any
+    src/ code path enforces for arbitrary alpha — see validation/
+    eia_reconciliation.py ASSERT 1 and CLAUDE.md/params.yaml's
+    out_of_model_supply rationale for the same caveat.
 
     Also asserts the reconciliation identity:
     out_of_model_supply + unmodeled_demand_rationing ≈ 5.5 mb/d (old residual), ±0.2.
     """
-    alpha_mid = 0.5  # midpoint of [0.3, 0.7] band
-    china_rd_mid = (1.0 - alpha_mid) * params_china["china_import_drop"]
+    alpha  = params_china["alpha"]
     iea    = params_china["iea_strategic_draw"]
     dark   = params_china["dark_fleet_supply"]
-    us_exp = params_china.get("us_export_surge", 0.0)
     ng     = params_china["non_gulf_opec"]
+    drop   = params_china["china_import_drop"]
     oom    = params_china["out_of_model_supply"]
     udr    = params_china.get("unmodeled_demand_rationing", 0.0)
 
-    five_way = china_rd_mid + iea + dark + us_exp + ng
+    def five_way_sum(a: float) -> float:
+        return (1.0 - a) * drop + iea + dark + ng
+
+    assert alpha == pytest.approx(0.5), (
+        f"alpha resolved to {alpha}, not the expected band midpoint 0.5 — "
+        "the five-way partition below is only exact at this value; if the "
+        "band or its resolution changed, re-derive out_of_model_supply "
+        "rather than loosening this assert's tolerance."
+    )
+    five_way = five_way_sum(alpha)
     assert abs(five_way - oom) < 0.02, (
-        f"5-way partition: china_rd_mid({china_rd_mid:.3f}) + iea({iea:.2f}) + "
-        f"dark({dark:.2f}) + us_export({us_exp:.2f}) + non_gulf({ng:.2f}) "
+        f"5-way partition at alpha={alpha:.2f}: china_reserve_draw({(1-alpha)*drop:.3f}) + "
+        f"iea({iea:.2f}) + dark({dark:.2f}) + non_gulf({ng:.2f}) "
         f"= {five_way:.3f} != out_of_model_supply ({oom:.2f})"
     )
+
+    # STRUCTURAL FINDING regression check: the identity does NOT hold away
+    # from the midpoint — confirms this is a calibration coincidence at
+    # alpha=0.5, not a structural invariant (do not "fix" by narrowing the
+    # alpha band or patching this assert to pass at every alpha).
+    assert abs(five_way_sum(0.3) - oom) > 0.5, "expected ~5.34 at alpha=0.3, a real divergence from oom=4.7"
+    assert abs(five_way_sum(0.7) - oom) > 0.5, "expected ~4.06 at alpha=0.7, a real divergence from oom=4.7"
 
     OLD_RESIDUAL = 5.5
     RECONCILIATION_TOL = 0.2
@@ -1112,3 +1139,30 @@ def test_all_reserves_still_runs_under_benign_scenario(module1_params: dict[str,
         assert all_reserves_params[commercial_key] == module1_params[allreserves_key]
     result = run_simulation(all_reserves_params, T_cal=30, dt=1.0, p_mkt_mode="futures_implied")
     assert len(result.steps) == 31
+
+
+# --- P_star tag inheritance: no numeric $/bbl figure when tag is ordinal ---
+
+
+def test_format_dollar_tagged_never_numeric_when_ordinal() -> None:
+    """Structural print gate (M3 review): the tag alone decides whether a
+    number can appear — no per-call-site suppression logic to get wrong."""
+    ordinal_text = _format_dollar_tagged(98307.41, "ordinal")
+    assert not re.search(r"\$[\d,]+\.\d\d", ordinal_text)
+    assert _format_dollar_tagged(12.34, "cardinal") == "$12.34"
+
+
+def test_main_never_prints_numeric_shortfall_when_ordinal(capsys: pytest.CaptureFixture) -> None:
+    """FAILS if any human-facing output emits a numeric $/bbl figure for a
+    P_star-derived quantity whose tag is ordinal. Exercises the real
+    production path (main(), not a synthetic case): under the live crisis2
+    baseline, P_star is ordinal at every reported day (CLAUDE.md prohibited
+    citations), so peak_mispricing_shortfall and the Q3 shortfall lines must
+    all come back as the 'ordinal (...)' text, never a $-figure — this is
+    the exact bug (peak_mispricing_shortfall=$98307.41) this test guards."""
+    main()
+    out = capsys.readouterr().out
+    peak_line = next(l for l in out.splitlines() if "peak_mispricing_shortfall=" in l)
+    assert not re.search(r"peak_mispricing_shortfall=\$[\d,]+\.\d\d", peak_line)
+    assert not re.search(r"Q3 (avg|peak) mispricing shortfall.*\$[\d,]+\.\d\d/bbl", out)
+    assert not re.search(r"Q3 avg P_star.*:\s*\$[\d,]+\.\d\d\s*\[cardinal\]", out)

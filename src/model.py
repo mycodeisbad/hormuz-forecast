@@ -929,6 +929,18 @@ def _format_p_star_for_humans(step: StepState, params: dict[str, float]) -> str:
     return f"ordinal (exceeds historical-experience range) [{reason_text}]"
 
 
+def _format_dollar_tagged(value: float, tag: str) -> str:
+    """Single print gate for any $/bbl figure derived from P_star (mispricing
+    shortfall and its averages/peaks): the tag travels WITH the value from
+    StepState.p_star_tag / RaceOutcome.peak_mispricing_shortfall_tag through
+    to whichever call site formats it, so no call site can print a numeric
+    figure when ordinal — one gate, not a suppression check per print site
+    (M3 review, replacing the prior ad hoc if/else at the Q3 report)."""
+    if tag == "ordinal":
+        return "ordinal (exceeds historical-experience range) — not a $/bbl figure"
+    return f"${value:.2f}"
+
+
 def _supply_config_tag(hidden_supply: bool) -> str:
     """One-line human-facing label for which supply configuration produced a
     figure (crisis2 hidden-supply resolution, CLAUDE.md 2026-07-25): the two
@@ -948,7 +960,7 @@ def _format_outcome(result: SimulationResult) -> str:
     return (
         f"B(end)={final.B:.1f} Mbbl  rationing_onset={o.rationing_onset}  "
         f"onset_regime={o.onset_regime}  peak_physical_rationing={o.peak_physical_rationing:.2f} mb/d  "
-        f"peak_mispricing_shortfall=${o.peak_mispricing_shortfall:.2f}"
+        f"peak_mispricing_shortfall={_format_dollar_tagged(o.peak_mispricing_shortfall, o.peak_mispricing_shortfall_tag)}"
     )
 
 
@@ -1281,26 +1293,23 @@ def main() -> None:
     print()
     print(f"Futures-implied timing mispricing (Q3 = days 126-217):  {_supply_config_tag(True)}")
     print(f"  Q3 avg P_mkt  (Brent futures actual path): ${q3_avg_p_mkt:.2f}")
-    if q3_ordinal_n:
-        # Human-output rule (M2b, CLAUDE.md prohibited citations): once ANY
-        # day in the averaging window is ordinal, the average itself is a
-        # prohibited "average an ordinal P_star" citation (src/price.py's own
-        # p_star_out_of_valid_range docstring) — suppress the raw $ figures
-        # for P_star AND its derived mispricing_shortfall (same information
-        # via subtraction), never just P_star alone.
-        print(
-            f"  Q3 avg P_star (rationing-avoidance price): ordinal (exceeds historical-experience range) "
-            f"on {q3_ordinal_n}/{len(Q3_steps)} days [condition (ii): P_star exceeds the "
-            f"${params['p_star_historical_max_real']:.0f} 2026-real historical price ceiling]"
-        )
-        print(
-            "  Q3 avg/peak mispricing shortfall: NOT PRINTED — derived from an ordinal-tagged P_star "
-            "(see above); direction/magnitude-of-decoupling signal only, never a $/bbl figure."
-        )
-    else:
-        print(f"  Q3 avg P_star (rationing-avoidance price): ${q3_avg_p_star:.2f} [cardinal]")
-        print(f"  Q3 avg mispricing shortfall (P_star - P_mkt when below): ${q3_avg_shortfall:.2f}/bbl")
-        print(f"  Q3 peak mispricing shortfall:               ${q3_peak_shortfall:.2f}/bbl")
+    # Once ANY day in the averaging window is ordinal, the average itself
+    # inherits the ordinal tag (M2b, CLAUDE.md prohibited citations: averaging
+    # an ordinal P_star and presenting it as $/bbl is prohibited) — one tag
+    # for the whole window, fed through the same gate as every other
+    # P_star-derived print (_format_dollar_tagged), not a bespoke branch here.
+    q3_tag = "ordinal" if q3_ordinal_n else "cardinal"
+    p_star_note = (
+        f"  on {q3_ordinal_n}/{len(Q3_steps)} days [condition (ii): P_star exceeds the "
+        f"${params['p_star_historical_max_real']:.0f} 2026-real historical price ceiling]"
+        if q3_ordinal_n else " [cardinal]"
+    )
+    print(
+        f"  Q3 avg P_star (rationing-avoidance price): "
+        f"{_format_dollar_tagged(q3_avg_p_star, q3_tag)}{p_star_note}"
+    )
+    print(f"  Q3 avg mispricing shortfall (P_star - P_mkt when below): {_format_dollar_tagged(q3_avg_shortfall, q3_tag)}")
+    print(f"  Q3 peak mispricing shortfall:               {_format_dollar_tagged(q3_peak_shortfall, q3_tag)}")
     print(f"  [Context: curve priced resolution (~$74, day 120) 6d before Q3 start (day 126)]")
 
     # ── US Balance Block (Module 1, WIRED 2026-07-27) ──────────────────────

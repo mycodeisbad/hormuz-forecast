@@ -205,17 +205,33 @@ def test_recovery_onset_day_is_void_in_baseline(params: dict[str, float]) -> Non
 
 
 def test_day0_supply_state_matches_snapshot(params: dict[str, float]) -> None:
-    """A 1-day crisis-2.0 run's day-0 P_gulf/T must reproduce the snapshot
-    EXACTLY — direct day-0 anchor overrides (P_gulf_init, T_init_mbd), not
-    derived quantities. BP is checked SEPARATELY via BP_init (see
-    test_BP_split_continuity_vs_forward_looking below) — the split
-    corrects a 2026-07-24 evidence-hierarchy inversion (specs/06 §6):
-    bypass_BP's own forward-looking t=0 anchor is BP_now (8.8, sourced
-    Yanbu+ADCOP), NOT the snapshot's model-state BP=9.0."""
+    """A 1-day crisis-2.0 run's day-0 P_gulf must reproduce the snapshot
+    EXACTLY — a direct day-0 anchor override (P_gulf_init), not a derived
+    quantity. T and BP are checked SEPARATELY via T_init_mbd/BP_init (see
+    test_T_split_continuity_vs_forward_looking and
+    test_BP_split_continuity_vs_forward_looking below) — both splits correct
+    the SAME class of evidence-hierarchy inversion (specs/06 §6):
+    throughput_T's own forward-looking t=0 anchor is T_now_crisis2*T_prewar
+    (sourced), and bypass_BP's is BP_now (8.8, sourced Yanbu+ADCOP) — NEITHER
+    is the snapshot's model-state figure."""
     result = run_simulation(params, **_sim_kwargs(params, T_cal=0), include_cape_routing=True, cape_stateful=True)
     step0 = result.steps[0]
     assert step0.P_gulf == pytest.approx(SNAPSHOT["P_gulf_mbd"])
-    assert step0.T == pytest.approx(SNAPSHOT["T_throughput_mbd"])
+
+
+def test_T_split_continuity_vs_forward_looking(params: dict[str, float]) -> None:
+    """T_init_mbd (continuity-only) must equal the snapshot's model-state T;
+    T_now_crisis2*T_prewar (forward-looking, throughput_T's actual t=0
+    anchor as of the 2026-07-29 evidence-hierarchy-inversion fix, specs/06
+    §6) must be the SOURCED corridor-observation figure — the two are
+    deliberately different values (~12x apart), not a bug."""
+    assert params["T_init_mbd"] == pytest.approx(SNAPSHOT["T_throughput_mbd"])
+    sourced_T = params["T_now_crisis2"] * params["T_prewar"]
+
+    result = run_simulation(params, **_sim_kwargs(params, T_cal=0), include_cape_routing=True, cape_stateful=True)
+    step0 = result.steps[0]
+    assert step0.T == pytest.approx(sourced_T)
+    assert step0.T != pytest.approx(params["T_init_mbd"])
 
 
 def test_BP_split_continuity_vs_forward_looking(params: dict[str, float]) -> None:
@@ -261,13 +277,15 @@ def test_continuity_day0_reproduces_snapshot_state(params: dict[str, float]) -> 
 
     # Supply-state day-0 anchors, exact.
     assert step0.P_gulf == pytest.approx(SNAPSHOT["P_gulf_mbd"])
-    assert step0.T == pytest.approx(SNAPSHOT["T_throughput_mbd"])
-    # BP: continuity reads BP_init (the snapshot's model-state figure)
-    # directly from params, NOT from the simulated step — bypass_BP's own
-    # forward-looking t=0 anchor is the sourced BP_now (8.8), a
-    # deliberately different value after the 2026-07-24 BP split (specs/06
-    # §6 evidence-hierarchy-inversion note). See
-    # test_BP_split_continuity_vs_forward_looking for the dedicated check.
+    # T and BP: continuity reads T_init_mbd/BP_init (the snapshot's
+    # model-state figures) directly from params, NOT from the simulated
+    # step — throughput_T's/bypass_BP's own forward-looking t=0 anchors are
+    # the sourced T_now_crisis2*T_prewar and BP_now (8.8) respectively,
+    # deliberately different values after the T split (2026-07-29) and BP
+    # split (2026-07-24), both specs/06 §6 evidence-hierarchy-inversion
+    # fixes. See test_T_split_continuity_vs_forward_looking and
+    # test_BP_split_continuity_vs_forward_looking for the dedicated checks.
+    assert params["T_init_mbd"] == pytest.approx(SNAPSHOT["T_throughput_mbd"])
     assert params["BP_init"] == pytest.approx(SNAPSHOT["BP_bypass_mbd"])
 
 

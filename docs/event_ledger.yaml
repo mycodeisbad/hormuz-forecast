@@ -7,7 +7,7 @@
 # citation) — nothing here should ever be cited downstream in place of that
 # underlying evidence.
 #
-# Four discipline rules (specs/06-us-crisis2-architecture.md, new section):
+# Five discipline rules (specs/06-us-crisis2-architecture.md, new section):
 #   1. The ledger is never a source — always cite through to the underlying
 #      primary/press/relay evidence, never "per the event ledger."
 #   2. Observation is separate from adjudication — `headline` records what
@@ -21,6 +21,14 @@
 #      (`date_logged` > `date_occurred` by more than trivial same-day lag)
 #      carries `backfilled: true`, so a reader can tell pre-registered
 #      watch conditions apart from retrospective reconstruction.
+#   5. Source authenticity does not establish source recency (added
+#      2026-07-29, EV-2026-07-29-01). A genuine, correctly-quoted primary/
+#      press article can still describe the WRONG event if its publication
+#      date isn't checked against the claimed date_occurred — a real 2018
+#      article about a structurally identical incident was initially logged
+#      as sourcing a 2026 event (EV-2026-07-25-04). Check the publication
+#      date against the event date for every entry, not just whether the
+#      citation itself is real.
 #
 # APPEND-ONLY: new events are added, never rewritten; a correction to an
 # already-logged event is a NEW entry (SUPERSEDED adjudication or a fresh
@@ -414,6 +422,19 @@ events:
     adjudication_rationale: "Confirms the corridor closure BP_yanbu_leg/BP_yanbu_residual_blockade's watch conditions were pre-registered for (EV-2026-07-20-01 onward) — but the model change this event calls for is NOT a value edit to either param: the observed response is a LAG-AND-COST reroute (barrels still arrive, ~30 days later, at a ~$9/bbl premium via SUMED/Cape), not a capacity cut (barrels lost). The bab_al_mandab_closure scenario branch's current form (src/model.py:apply_scenario_branch, BP_now = BP_adcop_leg + BP_yanbu_residual_blockade) implements a capacity cut, which does not match the observed mechanism — a structural gap, not a parameter-value gap (new specs/06 §7 entry, 'Route-dependent transit lag — Suez/SUMED/Cape reroute'). Also flagged: this reroute is NEW Cape-of-Good-Hope-adjacent routing, occurring under the exact condition (no new Kpler-snapshot-sourced stranded cargo) that originally justified hard-zeroing cape_new_loadings (specs/06 §9 D1) — that premise no longer holds. Flagged for adjudication in the same new gap entry; cape_new_loadings is NOT unzeroed in this task."
     commit: null
     market_reaction_observed: null
+
+  - id: EV-2026-07-29-01
+    date_occurred: 2026-07-29
+    date_logged: 2026-07-29
+    backfilled: false
+    headline: "DATED CORRECTION to EV-2026-07-25-04: the article originally cited for 'Two Saudi VLCCs attacked; Saudi Arabia suspends Bab al-Mandab crude shipments' is a 2018-08-02 Jerusalem Post piece (via PressReader) describing a STRUCTURALLY IDENTICAL earlier incident (a Saudi tanker attack near Bab al-Mandab), not a 2026 event — the citation is authentic, but it is not contemporaneous with the claimed 2026-07-25 date. A corrected 2026 event exists: Houthi missile/drone attack on two Saudi tankers in the Red Sea on 2026-07-23 (Thursday), driving a >6% rally and a 2-month high of $102 in Sep Brent (Barchart market wrap)."
+    source: "Barchart market wrap (corrected source); the original EV-2026-07-25-04 citation (Jerusalem Post via PressReader, published 2018-08-02) is preserved here as the record of what went wrong, not re-cited as evidence for any 2026 claim."
+    source_tier: press
+    affects: ["BP_yanbu_leg", "BP_yanbu_residual_blockade"]
+    adjudication: SUPERSEDED
+    adjudication_rationale: "SUPERSEDES EV-2026-07-25-04's factual basis, per the ledger's own append-only rule (a correction is a new entry, never an edit of the original — the original's 2026-07-25 date_occurred, headline, and source fields are UNCHANGED and preserved as the historical record of the error). CORRECTED: the underlying tanker-attack event occurred 2026-07-23, not 2026-07-25, and its sourced description is 'Houthi missile/drone attack on two Saudi tankers in the Red Sea' (Barchart), not the original headline's exact wording. NOT INDEPENDENTLY RE-VERIFIED IN THIS PASS: the original headline's second clause ('Saudi Arabia suspends Bab al-Mandab crude shipments') was bundled with the same mis-sourced citation and has not itself been re-confirmed against a correctly-dated 2026 source — flagged OPEN, not asserted true or false, pending its own source check. DOWNSTREAM IMPACT, ASSESSED AND FOUND MINIMAL: BP_yanbu_leg/BP_yanbu_residual_blockade's WATCH status (set by EV-2026-07-25-04, reaffirmed by EV-2026-07-28-01's independently-sourced Windward closure assessment) does not depend on the corrected/uncertain clause — a real, dated 2026-07-23 tanker attack with a confirmed market reaction (Brent rally to a 2-month high) remains on the record either way, and the corridor-closure finding rests on EV-2026-07-28-01's separate Windward sourcing, not on this entry. No param value changed by this correction. See the new discipline rule 5 (top of this file / specs/06 §6) for the general lesson."
+    commit: null
+    market_reaction_observed: "Brent (Sep contract) rallied >6% to a 2-month high of $102 intraday, per Barchart — the correctly-dated market reaction to the 2026-07-23 attack, distinct from the already-logged day-14/15 futures anchors (see EV-2026-07-23-03 and the day-14 anchor conflict note, params.yaml)."
 
 watch_conditions:
   - param: T_now_crisis2

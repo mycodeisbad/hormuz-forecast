@@ -51,15 +51,36 @@ SHUTIN_DETERIORATION_MBD = 0.6
 def throughput_T(t: float, params: dict[str, float]) -> float:
     """B1: throughput recovery toward sub-pre-war ceiling, gated by demining.
 
-    `T_init_mbd`, if present (crisis-2.0 M0a build, 2026-07-24), OVERRIDES
-    the T_now*T_prewar starting point directly with the crisis-2.0 day-0
-    anchor (predictions/crisis2_init_state.json T_throughput_mbd) — the
-    fresh-buffer-trap-style split for throughput's own starting level,
-    since T_now is a v1.0-benign-sourced fraction of T_prewar that does not
-    reproduce the crisis-2.0 epoch's already-partially-recovered corridor
-    state. Falls back to the legacy T_now*T_prewar formula when absent.
+    T_start priority (EVIDENCE-HIERARCHY ORDER, corrected 2026-07-29,
+    specs/06 §6 — the same fix pattern as the BP_now/BP_init split):
+      1. `T_now_crisis2` x `T_prewar`, if `T_now_crisis2` is present — the
+         SOURCED crisis-2.0 corridor observation (Lloyd's List/VesselTracker,
+         re-sourced weekly), the correct forward-looking t=0 anchor.
+      2. `T_init_mbd`, if present — a MODEL-DERIVED snapshot echo
+         (predictions/crisis2_init_state.json T_throughput_mbd, itself the
+         old benign engine's own re-run state, not an independent
+         observation). Retained ONLY for the day-0 continuity test
+         (tests/test_crisis2_init.py); never a forward-looking mechanism
+         input as of this fix — see params.yaml's own T_init_mbd rationale.
+      3. `T_now` x `T_prewar` — the legacy v1.0-benign-sourced fraction,
+         for any params dict that carries neither of the above.
+    PRIOR BEHAVIOR (2026-07-24 through 2026-07-28, corrected here): this
+    function read `T_init_mbd` (12.21 mb/d) unconditionally when present,
+    even though `T_now_crisis2` (re-sourced 2026-07-27 from VesselTracker
+    volume data to ~1.0 mb/d, docs/event_ledger.yaml EV-2026-07-27-02) is
+    the actually-sourced observation — an evidence-hierarchy inversion of
+    the same class as the BP_now incident, ~12x in magnitude. It went
+    unnoticed because `min(P_gulf, T+BP)` (src/buffer.py:gulf_to_market) was
+    PRODUCTION-BINDING at every T value exercised before this fix (BP_now=8.8
+    alone already exceeds P_gulf_init=5.46 regardless of T) — see the
+    corridor-binding diagnostic, specs/06 §6, for the full cell-by-cell
+    verification, including the one branch (bab_al_mandab_closure, BP
+    reduced to 2.8) where the choice of T DOES now flip the regime.
     """
-    T_start = params.get("T_init_mbd", params["T_now"] * params["T_prewar"])
+    if "T_now_crisis2" in params:
+        T_start = params["T_now_crisis2"] * params["T_prewar"]
+    else:
+        T_start = params.get("T_init_mbd", params["T_now"] * params["T_prewar"])
     T_end = params["T_ceiling"] * params["T_prewar"]
 
     if t < params["demining_days"]:

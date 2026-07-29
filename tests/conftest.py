@@ -18,6 +18,14 @@ outside of a test.
 
 from __future__ import annotations
 
+import matplotlib
+
+# ponytail: force a headless backend for the whole test session — src/model.py's
+# chart-generating tests otherwise inherit whatever interactive backend (TkAgg)
+# is installed, which flakes under pytest's non-interactive Tk state. Must run
+# before any test module imports matplotlib.pyplot.
+matplotlib.use("Agg")
+
 
 def sanguine_series(P0: float, T_cal: int) -> dict[int, float]:
     """A deterministic P_mkt(t) = P0 series for t in [0, T_cal] — the former

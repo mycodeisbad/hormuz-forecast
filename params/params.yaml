@@ -549,9 +549,9 @@ futures_anchor_price_2:
   value: 99.17
   unit: USD/bbl
   band: [97.0, 101.0]
-  source: "2026-07-23 print."
+  source: "2026-07-23 print (settlement convention). CONFLICT recorded, not averaged (2026-07-29): Barchart market wrap separately cites a ~$102 two-month Sep-Brent HIGH for the same session (2026-07-23), and docs/event_ledger.yaml EV-2026-07-23-03 already logged an independent $101.01 INTRADAY HIGH for this date. Settlement and intraday-high are different quantities (documented clamp/anchor discipline, EV-2026-07-23-03) — this anchor's 99.17 value is the SETTLEMENT convention and is unchanged; the ~$101-102 figures are recorded here as the intraday-high convention for the same day, not a competing settlement estimate."
   as_of: 2026-07-23
-  rationale: "Approaching the $100 level intraday before the day-15 retreat below."
+  rationale: "Approaching the $100 level intraday before the day-15 retreat below. Two conventions on record for 2026-07-23, deliberately not reconciled into one number: SETTLEMENT ($99.17, this anchor's value, used by the interpolator) vs. INTRADAY HIGH ($101.01-$102, Barchart/EV-2026-07-23-03) — the interpolator anchors on settlement-type prints throughout this block, so mixing in an intraday high would silently change what quantity is being interpolated."
   confidence: high
   observability: observable
   market_priced: priced
@@ -571,17 +571,41 @@ futures_anchor_price_3:
   value: 97.0
   unit: USD/bbl
   band: [95.0, 99.0]
-  source: "Settlement, 2026-07-24 — a ~4% retreat from an intraday print above $100 the same session."
+  source: "Settlement, 2026-07-24 — a ~4% retreat from an intraday print above $100 the same session. CORROBORATED (2026-07-29), not superseded: an independent Barchart market wrap (Sep Brent) also cites ~$97 for this date, confirming rather than conflicting with the original settlement figure — no value change."
   as_of: 2026-07-24
-  rationale: "Most recent sourced Brent settlement. Re-source weekly, alongside the EIA WPSR release cadence (Wednesdays) — this anchor set is a snapshot, not a standing feed."
+  rationale: "Most recent sourced Brent settlement as of the prior build; superseded as the MOST RECENT anchor by futures_anchor_day_4/price_4 (day 18, 2026-07-27) below, but retained unchanged as historical settlement data. Re-source weekly, alongside the EIA WPSR release cadence (Wednesdays) — this anchor set is a snapshot, not a standing feed."
   confidence: high
   observability: observable
   market_priced: priced
 
+futures_anchor_day_4:
+  value: 18.0
+  unit: days
+  band: null
+  source: "Model clock convention: day t = 2026-07-09 + t. Day 18 = 2026-07-27."
+  as_of: 2026-07-27
+  rationale: "Most recent sourced anchor as of this build (2026-07-29 ingest). After this day the interpolator flat-holds this price (documented clamp-after-last-anchor behavior) and the value is STALE-BEYOND 2026-07-27 until the next weekly re-source."
+  confidence: high
+  observability: observable
+  market_priced: priced
+
+futures_anchor_price_4:
+  value: 90.83
+  unit: USD/bbl
+  band: [90.43, 90.83]
+  source: "Forbes Advisor, 2026-07-27 ($90.83). CONFLICT recorded, not averaged: Fortune (2026-07-27, 6:35am ET) reports $90.43 for the same date — a ~$0.40/bbl same-morning discrepancy between two financial-media aggregator quotes, neither independently confirmed against a named exchange settlement print. Central value uses the Forbes Advisor figure; band [90.43, 90.83] spans both readings rather than averaging them into a single unreported number."
+  as_of: 2026-07-27
+  rationale: "Third data point in the 2026-07-20..28 escalation window, following the day-14/15 spike. NON-MONOTONE PATH, explicitly noted: the futures path spikes to ~$99-102 (day 14, 2026-07-23) then ~$97 (day 15, 2026-07-24), then RETREATS ~11% to ~$90.43-90.83 by day 18 (2026-07-27) — measured peak-to-trough, (102-90.43)/102 ~= 11.3%. This retreat window CONTAINS the Jizan refinery strike (2026-07-25, docs/event_ledger.yaml EV-2026-07-25-02) and the Bab al-Mandab closure (2026-07-28, EV-2026-07-28-01) — i.e., the price path is falling even as physical escalation continues, not a simple escalation-drives-price-up relationship. No causal claim made here (specs/06 §6 'No P_mkt forecasts anywhere') — this is a factual record of the path shape, not a prediction of what it means."
+  confidence: medium
+  observability: observable
+  market_priced: priced
+  observability_note: "Financial-media-relayed intraday quotes (Forbes Advisor, Fortune), not a directly-cited exchange settlement print like the day-6/8/14/15 anchors — hence confidence: medium (vs. high for the settlement-sourced anchors) and the disclosed same-morning conflict."
+
 # Staleness metadata for the futures_anchor_day_*/price_* block above.
-# RE-SOURCED 2026-07-24 (specs/06 §8 build order step 5): the four anchors
+# RE-SOURCED 2026-07-24 (specs/06 §8 build order step 5), EXTENDED 2026-07-29
+# (2026-07-20..28 escalation ingest, day-18 anchor added): the five anchors
 # above are now crisis-2.0-clock (day 0 = 2026-07-09) and crisis-2.0-vintage
-# (2026-07-15 through 2026-07-24) — this field is the single data-driven
+# (2026-07-15 through 2026-07-27) — this field is the single data-driven
 # source of truth src.io.validate_config reads (guard check 1b) to decide
 # whether 'futures_implied' may run under a given scenario, no hardcoded
 # scenario list in the guard itself. Re-source weekly (WPSR cadence);
@@ -591,9 +615,9 @@ futures_anchor_vintage:
   value: null  # non-numeric metadata-only entry; load_params() skips null values, see anchors_valid_for_scenario below for the actual data
   unit: scenario_tag
   band: null
-  source: "Derived from the as_of dates on futures_anchor_day_0..3 (2026-07-15 through 2026-07-24), all on the crisis-2.0 clock (day 0 = 2026-07-09)."
-  as_of: 2026-07-24
-  rationale: "Marks the futures_anchor_* block as crisis-2.0-vintage and crisis-2.0-clock-indexed, re-sourced per specs/06 §8 build order step 5 (Module 2). The prior benign-clock/benign-vintage anchor set (day 0 = 2026-02-25) is preserved in git history and at tag v1.0-benign-wrap, not carried forward here."
+  source: "Derived from the as_of dates on futures_anchor_day_0..4 (2026-07-15 through 2026-07-27), all on the crisis-2.0 clock (day 0 = 2026-07-09)."
+  as_of: 2026-07-27
+  rationale: "Marks the futures_anchor_* block as crisis-2.0-vintage and crisis-2.0-clock-indexed, re-sourced per specs/06 §8 build order step 5 (Module 2), EXTENDED 2026-07-29 with the day-18 (2026-07-27) anchor. NON-MONOTONE PATH, stated explicitly: day 14/15 (2026-07-23/24) spike to ~$97-102, then day 18 (2026-07-27) RETREATS ~11% to ~$90.43-90.83 — a window that contains both the Jizan refinery strike (2026-07-25) and the Bab al-Mandab closure (2026-07-28), i.e. price falling through continued physical escalation, not tracking it directly. The prior benign-clock/benign-vintage anchor set (day 0 = 2026-02-25) is preserved in git history and at tag v1.0-benign-wrap, not carried forward here."
   confidence: high
   observability: observable
   market_priced: not_priced
@@ -715,7 +739,7 @@ T_now_crisis2:
   band: [0.0, 0.35]
   source: "VesselTracker AIS-based Gulf export-volume tracking (as_of 2026-06, ingested 2026-07-27, docs/event_ledger.yaml EV-2026-07-27-02): total Gulf export volume 18.8 mb/d (Jan 2026) -> 3.4 mb/d (Jun 2026); by terminal/country (Jun): Iraq 0, Kuwait 0, Qatar 0, UAE 0.56, Yanbu (Saudi, Red Sea, non-Hormuz) 4.07 (Mar) -> 2.39 (Jun) mb/d. CONFLICT recorded, not averaged: Kpler (via Al Jazeera) reports Yanbu at ~4.1 mb/d in June for the same terminal/month, materially above VesselTracker's 2.39."
   as_of: 2026-06-30
-  rationale: "RE-SOURCED 2026-07-27 using VOLUME evidence rather than vessel COUNTS, superseding the 2026-07-20 Lloyd's List count-based estimate (0.15, EV-2026-07-20-02) per the task's own instruction that volume evidence is the stronger basis. DECOMPOSITION (required — 'Gulf export volume' is NOT 'Hormuz throughput': Yanbu-routed barrels transit the Red Sea via Petroline, bypassing Hormuz entirely): Hormuz-routed ~= Gulf exports - Yanbu flows = 3.4 - 2.39 = 1.01 mb/d (June, VesselTracker-internal pair). As a fraction of T_prewar (20.0 mb/d): 1.01 / 20.0 ~= 0.05 -- the new central value. CONFLICT-DRIVEN BAND WIDENING (not narrowing): substituting Kpler's ~4.1 mb/d Yanbu figure into the SAME subtraction (3.4 - 4.1 = -0.7 mb/d) is NEGATIVE -- physically impossible, meaning VesselTracker's Gulf-export total and Kpler's Yanbu figure are not composable; the two trackers' scope/methodology diverge (plausibly worsened by Yanbu's AIS-dark berth transition, EV-2026-07-24-04). Not resolved by averaging the two Yanbu figures -- that would manufacture a number neither tracker reports. Band widened to [0.0, 0.35] (floor lowered from 0.05 to 0.0, since the Kpler-figure substitution shows the true value could plausibly sit at or near zero; ceiling left UNCHANGED at 0.35 -- no evidence in this ingest points higher, and the standing instruction is to widen, not narrow, under genuine ambiguity). The prior vessel-count estimate (0.15) is SUPERSEDED as the point value but remains informative context, and still sits inside the new band."
+  rationale: "RE-SOURCED 2026-07-27 using VOLUME evidence rather than vessel COUNTS, superseding the 2026-07-20 Lloyd's List count-based estimate (0.15, EV-2026-07-20-02) per the task's own instruction that volume evidence is the stronger basis. DECOMPOSITION (required — 'Gulf export volume' is NOT 'Hormuz throughput': Yanbu-routed barrels transit the Red Sea via Petroline, bypassing Hormuz entirely): Hormuz-routed ~= Gulf exports - Yanbu flows = 3.4 - 2.39 = 1.01 mb/d (June, VesselTracker-internal pair). As a fraction of T_prewar (20.0 mb/d): 1.01 / 20.0 ~= 0.05 -- the new central value. CONFLICT-DRIVEN BAND WIDENING (not narrowing): substituting Kpler's ~4.1 mb/d Yanbu figure into the SAME subtraction (3.4 - 4.1 = -0.7 mb/d) is NEGATIVE -- physically impossible, meaning VesselTracker's Gulf-export total and Kpler's Yanbu figure are not composable; the two trackers' scope/methodology diverge (plausibly worsened by Yanbu's AIS-dark berth transition, EV-2026-07-24-04). Not resolved by averaging the two Yanbu figures -- that would manufacture a number neither tracker reports. Band widened to [0.0, 0.35] (floor lowered from 0.05 to 0.0, since the Kpler-figure substitution shows the true value could plausibly sit at or near zero; ceiling left UNCHANGED at 0.35 -- no evidence in this ingest points higher, and the standing instruction is to widen, not narrow, under genuine ambiguity). The prior vessel-count estimate (0.15) is SUPERSEDED as the point value but remains informative context, and still sits inside the new band. WIRING UPDATE (2026-07-29, specs/06 §6 evidence-hierarchy-inversion fix): T_now_crisis2*T_prewar is now throughput_T's (src/recovery.py) forward-looking t=0 anchor directly, read with top priority whenever this param is present — no longer read ONLY by apply_scenario_branch's scenario overlays (src/model.py). It overrides the model-derived T_init_mbd (see that param's own rationale for the full incident writeup)."
   confidence: low
   observability: observable
   market_priced: priced
@@ -727,11 +751,11 @@ T_init_mbd:
   band: [10.99, 13.43]
   source: "CRISIS-2.0 RE-INIT (2026-07-24, M0a build): predictions/crisis2_init_state.json model_state_at_epoch.supply_and_recovery_state.T_throughput_mbd — the crisis-2.0 init epoch's throughput level, direct from the registered snapshot."
   as_of: 2026-07-08
-  rationale: "Fresh-buffer-trap-style override for throughput's own starting level (src/recovery.py:throughput_T): T_now*T_prewar (the legacy v1.0-benign formula) reproduces a FRESH-CLOCK t=0 corridor state, not the crisis-2.0 epoch's already-133-days-elapsed, partially-recovered corridor. This param is read directly as the day-0 anchor when present, superseding the T_now*T_prewar derivation for the crisis-2.0 pathway. Band re-centered +-10% pending a proper crisis-2.0 uncertainty analysis (not yet performed — placeholder band, flagged, same treatment as B_0/B_init)."
+  rationale: "CONTINUITY-ONLY as of 2026-07-29 (specs/06 §6 evidence-hierarchy-inversion fix, same fix pattern as BP_now/BP_init): this is a MODEL-DERIVED snapshot echo (the old benign engine's own 133-day re-run state), not an independent re-observation of the crisis-2.0 corridor — read ONLY by the day-0 continuity test (tests/test_crisis2_init.py), NEVER as a forward-looking mechanism input. throughput_T (src/recovery.py) now reads T_now_crisis2*T_prewar (the SOURCED corridor observation) as its forward-looking t=0 anchor whenever T_now_crisis2 is present, falling back to this param only for params dicts that lack it. PRIOR STATE (2026-07-24 through 2026-07-28, corrected here): throughput_T read this 12.21 mb/d value unconditionally, silently overriding T_now_crisis2 (currently 1.0 mb/d = 0.05 x T_prewar, EV-2026-07-27-02) with a value ~12x larger — an evidence-hierarchy inversion (a model output outranking a sourced observation) of the same class as the 2026-07-24 BP_now/BP_init incident, just larger in magnitude and undiscovered for longer. WHY IT WENT UNNOTICED: min(P_gulf, T+BP) (src/buffer.py:gulf_to_market) was PRODUCTION-BINDING (P_gulf, not T+BP, was the smaller term) at every T value exercised prior to this fix — BP_now (8.8 mb/d) alone already exceeds P_gulf_init (5.46 mb/d) regardless of which T value is added to it, so the corridor term never bound and the wrong T value produced no observable output difference under the crisis2_baseline branch. See the corridor-binding diagnostic (specs/06 §6) for the full verification, including the one branch (bab_al_mandab_closure) where the choice of T DOES flip the regime. Band re-centered +-10% pending a proper crisis-2.0 uncertainty analysis (not yet performed — placeholder band, flagged, same treatment as B_0/B_init) — retained for historical completeness even though this param is now continuity-only."
   confidence: low
   observability: estimated
   market_priced: ignored
-  observability_note: "This value is itself a MODEL OUTPUT re-used as a MODEL INPUT (day-133 state of the benign-engine re-run), not an independently re-sourced external figure — same caveat as B_0/B_init."
+  observability_note: "This value is itself a MODEL OUTPUT re-used as a MODEL INPUT (day-133 state of the benign-engine re-run), not an independently re-sourced external figure — same caveat as B_0/B_init. As of 2026-07-29, also never a forward-looking mechanism input — same caveat as BP_init."
 
 T_ceiling:
   value: 0.80

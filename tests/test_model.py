@@ -783,16 +783,16 @@ def test_scenario_branches_pass_config_guard(params: dict[str, float]) -> None:
 
 
 def test_futures_anchors_from_params_are_crisis2_clock(params: dict[str, float]) -> None:
-    """The live params.yaml anchors must be the four re-sourced crisis-2.0-clock
-    points (day 6/8/14/15), sorted ascending, not the old benign-clock set."""
+    """The live params.yaml anchors must be the five re-sourced crisis-2.0-clock
+    points (day 6/8/14/15/18), sorted ascending, not the old benign-clock set."""
     from src.model import futures_implied_anchors_from_params
 
     anchors = futures_implied_anchors_from_params(params)
     days = [a[0] for a in anchors]
     assert days == sorted(days)
-    assert days == [6.0, 8.0, 14.0, 15.0]
+    assert days == [6.0, 8.0, 14.0, 15.0, 18.0]
     assert anchors[0][1] == pytest.approx(84.95)
-    assert anchors[-1][1] == pytest.approx(97.0)
+    assert anchors[-1][1] == pytest.approx(90.83)
 
 
 def test_futures_anchors_flat_backfill_before_first_anchor(params: dict[str, float]) -> None:
@@ -807,7 +807,7 @@ def test_futures_anchors_flat_backfill_before_first_anchor(params: dict[str, flo
 
 
 def test_futures_anchors_flat_hold_beyond_last_anchor(params: dict[str, float]) -> None:
-    """After day 15 (the most recent sourced anchor, as_of 2026-07-24), the
+    """After day 18 (the most recent sourced anchor, as_of 2026-07-27), the
     interpolator flat-holds the last price — STALE-BEYOND that date until the
     next weekly re-source."""
     from src.model import futures_implied_anchors_from_params
@@ -815,7 +815,7 @@ def test_futures_anchors_flat_hold_beyond_last_anchor(params: dict[str, float]) 
 
     anchors = futures_implied_anchors_from_params(params)
     p_mkt_day100 = compute_p_mkt("futures_implied", 100, params["P0"], 0.0, params["P0"], 0.0, futures_anchors=anchors)
-    assert p_mkt_day100 == pytest.approx(97.0)
+    assert p_mkt_day100 == pytest.approx(90.83)
 
 
 def test_live_config_price_star_form_is_isoelastic() -> None:

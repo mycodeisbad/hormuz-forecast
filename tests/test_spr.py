@@ -148,14 +148,53 @@ def test_floor_clipping_exact_at_statutory_floor(params: dict[str, float]) -> No
     assert all(L == pytest.approx(floor, abs=1e-6) for L in levels[floor_idx:])
 
 
-def test_emergency_switch_overrides_floor_respects_operational_minimum(
+def test_emergency_switch_can_draw_past_statutory_floor_mechanism(
     params: dict[str, float],
 ) -> None:
-    """spr_emergency (Switch B) must be able to draw BELOW the statutory
-    252.4 floor, but never below spr_operational_minimum (loaded from
-    params.yaml, resolved placeholder — not hardcoded)."""
+    """MECHANISM capability test: spr_emergency (Switch B) must be ABLE to
+    draw below the statutory 252.4 floor when the physical operational
+    minimum actually sits below it — decoupled from the live params.yaml
+    spr_operational_minimum band (see the sibling test below for what the
+    CURRENTLY sourced band implies), using an explicit synthetic op_min so
+    this code-capability assertion doesn't silently flip meaning every time
+    the band is re-sourced."""
+    statutory_floor = params["spr_floor_limited_drawdown"]
+    synthetic_op_min = 50.0  # explicit, well below the statutory floor
+    steps = run_spr_ledger(
+        1500, 1.0, params["spr_level_at_epoch"], "spr_emergency",
+        spr_deliverability_nominal=params["spr_deliverability_nominal"],
+        spr_deliverability_capability_haircut=params["spr_deliverability_capability_haircut"],
+        spr_taper_ref_level=params["spr_taper_ref_level"],
+        spr_floor_limited_drawdown=statutory_floor,
+        spr_operational_minimum=synthetic_op_min,
+    )
+    levels = [s.L for s in steps]
+    assert min(levels) < statutory_floor, "emergency switch should draw past the statutory floor"
+    assert min(levels) >= synthetic_op_min - 1e-9, "emergency switch must still respect the operational minimum"
+
+
+def test_emergency_switch_yields_little_additional_drawdown_under_current_band(
+    params: dict[str, float],
+) -> None:
+    """FINDING, not a mechanism assumption (specs/06 §7, 2026-07-29 addendum):
+    under the CURRENTLY sourced spr_operational_minimum band ([250, 300],
+    press-relay, still unsourced/null — resolved here to its band midpoint
+    like any other placeholder), the physical operational minimum sits
+    ABOVE the statutory limited-drawdown floor (252.4 Mbbl) — so Switch B's
+    'no statutory floor' emergency path delivers LITTLE OR NO additional
+    drawdown beyond Switch A, the opposite of its intended purpose. This
+    locks in that finding as a regression check: if spr_operational_minimum
+    is ever re-sourced to a primary figure BELOW 252.4, this test should
+    start failing and be revisited, not silently keep passing on a stale
+    assumption."""
     statutory_floor = params["spr_floor_limited_drawdown"]
     op_min = params["spr_operational_minimum"]
+    assert op_min >= statutory_floor, (
+        "this test documents the current (2026-07-29) finding that the placeholder-"
+        "resolved operational minimum sits at/above the statutory floor — if this "
+        "assertion now fails, spr_operational_minimum has been re-sourced below the "
+        "floor and the specs/06 §7 finding should be revisited, not this test patched"
+    )
     steps = run_spr_ledger(
         1500, 1.0, params["spr_level_at_epoch"], "spr_emergency",
         spr_deliverability_nominal=params["spr_deliverability_nominal"],
@@ -165,8 +204,12 @@ def test_emergency_switch_overrides_floor_respects_operational_minimum(
         spr_operational_minimum=op_min,
     )
     levels = [s.L for s in steps]
-    assert min(levels) < statutory_floor, "emergency switch should draw past the statutory floor"
-    assert min(levels) >= op_min - 1e-9, "emergency switch must still respect the operational minimum"
+    assert min(levels) >= statutory_floor - 1e-9, (
+        "under the current op_min band, emergency should NOT draw past the statutory "
+        "floor — if it does, the band or the mechanism has changed and this finding "
+        "no longer holds"
+    )
+    assert min(levels) == pytest.approx(op_min, abs=1e-6)
 
 
 def test_spr_halt_never_draws(params: dict[str, float]) -> None:

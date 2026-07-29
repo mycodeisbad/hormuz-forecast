@@ -478,6 +478,13 @@ watch_conditions:
     next_review: 2026-08-24
     resource_action: "Confirm suspension duration and volume, and whether alternate Kazakh export routes (rail, Baku-Tbilisi-Ceyhan) offset any of the loss, BEFORE adjusting P_und — do not edit on the initial disruption report alone (see EV-2026-07-23-02, no param change in this task)."
 
+  - param: spr_operational_minimum
+    trigger: "A DOE or GAO statement of minimum operating inventory for the SPR (the physical cavern-minimum figure this param represents) — added 2026-07-29 after relocating the band from an unsourced [0, 100] Mbbl guess to a press-relayed [250, 300] Mbbl range (OilPrice, 2026-07-28)."
+    expected_direction: "Not directionally pre-committed. If a primary figure confirms a value inside or near [250, 300], narrow the band toward it and resolve `value` from null to a point estimate. If a primary figure instead confirms something well below the statutory floor (252.4 Mbbl) — closer to the original guessed range — the specs/06 §7 finding (Switch B currently yields little/no additional drawdown under the press-relayed band) would need to be REVISED, since it depends entirely on this band sitting at/above 252.4."
+    cadence: event_driven
+    next_review: 2026-08-24
+    resource_action: "Replace the OilPrice press relay with a primary DOE/GAO figure as soon as one is published; re-run the specs/06 §7 SPR threshold table (all four SPR_SCENARIOS) once the value is no longer null, since spr_emergency's crossing date is directly sensitive to this param wherever Switch B is invoked."
+
   - param: iea_committed_stock
     trigger: "A new IEA collective-action announcement or recommitment (a second coordinated release beyond the original 400 Mbbl commitment)."
     expected_direction: "UP — any new/recommitted release adds to the remaining balance. Base case holds iea_recommitment_stock at 0.0 pending an actual announcement; never assume recommitment ahead of one."

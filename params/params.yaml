@@ -710,16 +710,16 @@ T_now:
   observability_note: "AIS-tracked (Kpler) current throughput — directly observable and known to market participants in near-real-time, unlike the stock-level metrics above."
 
 T_now_crisis2:
-  value: 0.15
+  value: 0.05
   unit: fraction_of_prewar
-  band: [0.05, 0.35]
-  source: "Lloyd's List, week ending 2026-07-20: Hormuz tanker/gas-carrier crossings down 66% WoW to ~13/day vs ~150/day pre-war baseline traffic, transiting 'in ebbs and flows' under US naval escort."
-  as_of: 2026-07-20
-  rationale: "M0b re-source of the corridor's CURRENT throughput level, superseding the stale benign-vintage T_now (0.45, Kpler 2026-06-24, void per specs/06). Vessel-count-to-volume conversion is explicit and NOT independently verified here: Lloyd's List reports transit COUNT (~13 vs ~150 vessels/day, an 91% count drop), not barrels; the 0.15 central assumes an average per-vessel volume broadly similar to pre-war (a count-share proxy for a volume-share fraction), which understates the true uncertainty if today's convoyed/escorted transits skew toward larger or smaller cargoes than the pre-war mix. Band [0.05, 0.35] is wide specifically to cover that unresolved vessel-count-to-volume gap, not just ordinary sourcing noise. Flag: re-source weekly alongside the WPSR registration cadence (specs/06 §5) as fresh Lloyd's List / Kpler reads land."
+  band: [0.0, 0.35]
+  source: "VesselTracker AIS-based Gulf export-volume tracking (as_of 2026-06, ingested 2026-07-27, docs/event_ledger.yaml EV-2026-07-27-02): total Gulf export volume 18.8 mb/d (Jan 2026) -> 3.4 mb/d (Jun 2026); by terminal/country (Jun): Iraq 0, Kuwait 0, Qatar 0, UAE 0.56, Yanbu (Saudi, Red Sea, non-Hormuz) 4.07 (Mar) -> 2.39 (Jun) mb/d. CONFLICT recorded, not averaged: Kpler (via Al Jazeera) reports Yanbu at ~4.1 mb/d in June for the same terminal/month, materially above VesselTracker's 2.39."
+  as_of: 2026-06-30
+  rationale: "RE-SOURCED 2026-07-27 using VOLUME evidence rather than vessel COUNTS, superseding the 2026-07-20 Lloyd's List count-based estimate (0.15, EV-2026-07-20-02) per the task's own instruction that volume evidence is the stronger basis. DECOMPOSITION (required — 'Gulf export volume' is NOT 'Hormuz throughput': Yanbu-routed barrels transit the Red Sea via Petroline, bypassing Hormuz entirely): Hormuz-routed ~= Gulf exports - Yanbu flows = 3.4 - 2.39 = 1.01 mb/d (June, VesselTracker-internal pair). As a fraction of T_prewar (20.0 mb/d): 1.01 / 20.0 ~= 0.05 -- the new central value. CONFLICT-DRIVEN BAND WIDENING (not narrowing): substituting Kpler's ~4.1 mb/d Yanbu figure into the SAME subtraction (3.4 - 4.1 = -0.7 mb/d) is NEGATIVE -- physically impossible, meaning VesselTracker's Gulf-export total and Kpler's Yanbu figure are not composable; the two trackers' scope/methodology diverge (plausibly worsened by Yanbu's AIS-dark berth transition, EV-2026-07-24-04). Not resolved by averaging the two Yanbu figures -- that would manufacture a number neither tracker reports. Band widened to [0.0, 0.35] (floor lowered from 0.05 to 0.0, since the Kpler-figure substitution shows the true value could plausibly sit at or near zero; ceiling left UNCHANGED at 0.35 -- no evidence in this ingest points higher, and the standing instruction is to widen, not narrow, under genuine ambiguity). The prior vessel-count estimate (0.15) is SUPERSEDED as the point value but remains informative context, and still sits inside the new band."
   confidence: low
   observability: observable
   market_priced: priced
-  observability_note: "AIS-tracked transit counts (Lloyd's List) are directly observable in near-real-time; the count-to-volume conversion is the estimated component."
+  observability_note: "AIS-tracked export volumes (VesselTracker) are directly observable; the Hormuz-vs-Yanbu decomposition and the cross-tracker Kpler conflict are the estimated/disputed components. Yanbu's transition to AIS-dark berth operations (EV-2026-07-24-04) further degrades tracker reliability going forward."
 
 T_init_mbd:
   value: 12.212809562698162

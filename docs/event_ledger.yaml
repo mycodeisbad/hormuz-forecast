@@ -311,13 +311,117 @@ events:
     commit: null
     market_reaction_observed: null
 
+  - id: EV-2026-07-23-03
+    date_occurred: 2026-07-23
+    date_logged: 2026-07-29
+    backfilled: true
+    headline: "Brent intraday high of $101.01 recorded on 2026-07-23 (precise figure for the 'traded above $100 intraday' fact already logged in EV-2026-07-24-02); Brent's front-month price rose approximately 40% across July 2026."
+    source: "Wire reporting of exchange intraday price data, 2026-07-23, and of the July percentage move."
+    source_tier: press
+    affects: []
+    adjudication: NO-CHANGE
+    adjudication_rationale: "Refines, does not supersede, EV-2026-07-24-02's already-logged 'traded above $100 intraday' fact with the precise print — per the append-only rule, a correction/precision addition to an already-logged event is a NEW entry, not an edit of the original. No new futures_anchor_day_N/price_N pair added: the existing day-14 (2026-07-23, $99.17 SETTLEMENT) and day-15 (2026-07-24, $97.00 settlement) anchors already cover this date, at their correct (settlement, not intraday) quantity — an intraday high is a different quantity than a settlement price and is not a like-for-like anchor substitute. No sourced settlement print for 2026-07-25 through 2026-07-28 was available in this ingest (those dates include a weekend, and no dated exchange print for 07-28 was supplied) — the futures_anchor_* block and futures_anchor_vintage are therefore NOT extended past day 15 in this task; as_of stays 2026-07-24, the true vintage of the last sourced settlement, rather than being bumped forward without new data. The '~40% rise across July' figure is qualitative color consistent with the already-sourced anchor path (P0=$72 to ~$97-101 is a ~35-40% move) — not independently re-verified against a primary source in this ingest, recorded here as press-relayed characterization, not promoted to a param edit."
+    commit: null
+    market_reaction_observed: "Consistent with the already-anchored day-14/day-15 futures prints (EV-2026-07-24-02) — no new anchor needed; next re-source remains due at the existing weekly cadence (futures_anchor_vintage watch condition, next_review 2026-07-31)."
+
+  - id: EV-2026-07-24-03
+    date_occurred: 2026-07-24
+    date_logged: 2026-07-29
+    backfilled: true
+    headline: "Saudi-led coalition conducts strikes on Hodeidah (Yemen); Houthi forces declare 'escalation for escalation' in response."
+    source: "Wire reporting, 2026-07-24."
+    source_tier: press
+    affects: []
+    adjudication: NO-CHANGE
+    adjudication_rationale: "General escalation-posture event, not itself traceable to a specific params.yaml entry — no facility-damage assessment, throughput/BP figure, or price data attaches to this declaration alone. The concrete, quantifiable consequences of the week's escalation (the Jizan refinery strike, the Yanbu intercept, the VLCC attacks/Bab al-Mandab suspension, the corridor closure) are logged as their own separate events below, each adjudicated against the specific param it bears on. Logged per the ledger's 'NO-CHANGE entries are required' rule so the absence of a direct param edit from the week's opening escalation event is on the record, not silence."
+    commit: null
+    market_reaction_observed: null
+
+  - id: EV-2026-07-24-04
+    date_occurred: 2026-07-24
+    date_logged: 2026-07-29
+    backfilled: true
+    headline: "Yanbu port transitions to entirely AIS-dark tanker operations at berth (Windward EO imagery)."
+    source: "Windward EO (electro-optical satellite) imagery analysis, 2026-07-24."
+    source_tier: relay
+    affects: ["T_now_crisis2"]
+    adjudication: NO-CHANGE
+    adjudication_rationale: "AIS-dark berth operations mean Yanbu-loaded cargo is no longer independently AIS-verifiable at the point of loading — flagged as a plausible CONTRIBUTING EXPLANATION for the Kpler/VesselTracker Yanbu-volume disagreement recorded in EV-2026-07-27-02 below (two trackers reading an increasingly-dark corridor may diverge more than usual), not itself grounds for a standalone param edit. Folded into T_now_crisis2's own re-source (EV-2026-07-27-02) as context for its widened band, not double-counted as a second, separate re-source trigger."
+    commit: null
+    market_reaction_observed: null
+
+  - id: EV-2026-07-25-02
+    date_occurred: 2026-07-25
+    date_logged: 2026-07-29
+    backfilled: true
+    headline: "Houthi ballistic/drone attack on the Aramco Jizan refinery (400 kb/d nameplate): IGCC complex and tank farm damaged; refinery SHUT, repairs expected ~2026-08-15 (initial incident report, via press)."
+    source: "Wire/press reporting (initial incident report), 2026-07-25."
+    source_tier: press
+    affects: ["perm_loss"]
+    adjudication: NO-CHANGE
+    adjudication_rationale: "CROSS-SCOPE CHECK (standing rule 6): Jizan is a REFINING facility (downstream processing capacity), out of this model's crude-only scope — perm_loss caps P_gulf, CRUDE PRODUCTION capacity, not refining throughput. A refinery shutdown does not destroy crude production or export capacity; the first-order crude-side effect is ambiguous-to-positive (crude that would have been refined at Jizan remains available as crude), the opposite direction from a wellhead or export-terminal strike. perm_loss stays at 0.4 mb/d — this event does not match perm_loss's own re-source trigger ('a confirmed strike materially damaging Gulf EXPORT or PRODUCTION infrastructure'), because Jizan is neither. Recorded explicitly so the highest-damage-dollar-value strike of the week does not get silently folded into perm_loss by association with the broader escalation."
+    commit: null
+    market_reaction_observed: null
+
+  - id: EV-2026-07-25-03
+    date_occurred: 2026-07-25
+    date_logged: 2026-07-29
+    backfilled: true
+    headline: "Missiles inbound for the Yanbu export terminal INTERCEPTED (Windward); no confirmed export-terminal damage."
+    source: "Windward incident reporting, 2026-07-25."
+    source_tier: press
+    affects: ["perm_loss", "BP_yanbu_leg"]
+    adjudication: NO-CHANGE
+    adjudication_rationale: "The highest-salience event of the week (an attempted strike on a major export terminal) moved NEITHER param: interception with no confirmed damage does not meet perm_loss's own re-source trigger ('a confirmed strike materially damaging... infrastructure' — a facility-damage assessment, not merely an attack report) nor BP_yanbu_leg's ('confirmed Red Sea corridor closure holding' — a capacity/throughput fact, not an attempted-and-failed strike). Recorded explicitly so a high-salience, high-media-attention event that in fact changed nothing quantifiable is on the record as a considered NO-CHANGE, not an omission mistakable for an oversight."
+    commit: null
+    market_reaction_observed: null
+
+  - id: EV-2026-07-25-04
+    date_occurred: 2026-07-25
+    date_logged: 2026-07-29
+    backfilled: true
+    headline: "Two Saudi VLCCs attacked; Saudi Arabia suspends Bab al-Mandab crude shipments."
+    source: "Wire reporting, 2026-07-25."
+    source_tier: press
+    affects: ["BP_yanbu_leg", "BP_yanbu_residual_blockade"]
+    adjudication: WATCH
+    adjudication_rationale: "Matches the BP_yanbu_leg/BP_yanbu_residual_blockade watch conditions' trigger (confirmed Red Sea corridor closure) more directly than any event since the original blockade declaration (EV-2026-07-20-01) — a national carrier suspending shipments through the corridor is a stronger signal than a declared blockade or a single diversion report. NOT resolved to a param edit in this task: see EV-2026-07-28-01 below and the new specs/06 §7 disclosed-gap entry ('Route-dependent transit lag — Suez/SUMED/Cape reroute') — the observed response (REROUTING via Suez/SUMED/Cape, not simply lost capacity) does not match either param's current CAPACITY-CUT form, so editing BP_yanbu_residual_blockade downward here would encode the wrong mechanism, not merely an imprecise number. Flagged for a follow-up build (route-dependent arrival lag), not patched around in this task."
+    commit: null
+    market_reaction_observed: null
+
+  - id: EV-2026-07-27-02
+    date_occurred: 2026-07-27
+    date_logged: 2026-07-29
+    backfilled: true
+    headline: "VesselTracker Gulf crude export-volume data: total Gulf export volume fell from 18.8 mb/d (Jan 2026) to 3.4 mb/d (Jun 2026); by terminal/country (Jun): Iraq 0, Kuwait 0, Qatar 0, UAE 0.56, Yanbu (Saudi, Red Sea) 4.07 (Mar) -> 2.39 (Jun) mb/d. CONFLICTS with Kpler data (via Al Jazeera): Kpler reports Yanbu volume ~4.1 mb/d in June, materially above VesselTracker's 2.39 mb/d for the same terminal/month."
+    source: "VesselTracker AIS-based export-volume tracking; Kpler data via Al Jazeera reporting (conflicting Yanbu figure)."
+    source_tier: relay
+    affects: ["T_now_crisis2"]
+    adjudication: UPDATED
+    adjudication_rationale: "Re-sources T_now_crisis2 using VOLUME evidence rather than the prior vessel-COUNT estimate (EV-2026-07-20-02), per the task's own instruction that volume evidence is the stronger basis. DECOMPOSITION (required — 'Gulf export volume' is NOT 'Hormuz throughput': Yanbu-routed barrels transit the Red Sea via Petroline, bypassing Hormuz entirely): Hormuz-routed ~= Gulf exports - Yanbu flows = 3.4 - 2.39 = 1.01 mb/d (June, VesselTracker-internal pair); as a fraction of T_prewar (20.0 mb/d): 1.01/20.0 ~= 0.05. CONFLICT recorded, not averaged: substituting Kpler's ~4.1 mb/d Yanbu figure into the same subtraction (3.4 - 4.1 = -0.7 mb/d) is NEGATIVE — physically impossible — meaning VesselTracker's Gulf-export total and Kpler's Yanbu figure are not composable; at least one tracker's scope/methodology diverges from the other (plausibly worsened by Yanbu's AIS-dark berth transition, EV-2026-07-24-04). Not resolved by averaging the two Yanbu figures, which would manufacture a number neither tracker reports. T_now_crisis2 updated to central 0.05 (from 0.15), band WIDENED to [0.0, 0.35] (from [0.05, 0.35]) — floor lowered to 0.0 given the Kpler-substitution finding that the true value could plausibly sit at or near zero; ceiling left UNCHANGED at 0.35 per the standing 'widen rather than narrow when ambiguous' instruction. Full arithmetic in params.yaml's T_now_crisis2 rationale field."
+    commit: null
+    market_reaction_observed: null
+
+  - id: EV-2026-07-28-01
+    date_occurred: 2026-07-28
+    date_logged: 2026-07-29
+    backfilled: true
+    headline: "Bab al-Mandab effectively closed to tanker traffic (Windward, 2026-07-28); Saudi Asia-bound crude rerouted via Suez (+~30 days transit, ship-change required, VLCC draft limit) and via SUMED/Cape (+~$9/bbl)."
+    source: "Windward incident/AIS-tracking assessment, 2026-07-28."
+    source_tier: relay
+    affects: ["BP_yanbu_leg", "BP_yanbu_residual_blockade", "cape_remaining"]
+    adjudication: WATCH
+    adjudication_rationale: "Confirms the corridor closure BP_yanbu_leg/BP_yanbu_residual_blockade's watch conditions were pre-registered for (EV-2026-07-20-01 onward) — but the model change this event calls for is NOT a value edit to either param: the observed response is a LAG-AND-COST reroute (barrels still arrive, ~30 days later, at a ~$9/bbl premium via SUMED/Cape), not a capacity cut (barrels lost). The bab_al_mandab_closure scenario branch's current form (src/model.py:apply_scenario_branch, BP_now = BP_adcop_leg + BP_yanbu_residual_blockade) implements a capacity cut, which does not match the observed mechanism — a structural gap, not a parameter-value gap (new specs/06 §7 entry, 'Route-dependent transit lag — Suez/SUMED/Cape reroute'). Also flagged: this reroute is NEW Cape-of-Good-Hope-adjacent routing, occurring under the exact condition (no new Kpler-snapshot-sourced stranded cargo) that originally justified hard-zeroing cape_new_loadings (specs/06 §9 D1) — that premise no longer holds. Flagged for adjudication in the same new gap entry; cape_new_loadings is NOT unzeroed in this task."
+    commit: null
+    market_reaction_observed: null
+
 watch_conditions:
   - param: T_now_crisis2
-    trigger: "A new Kpler/Lloyd's List Hormuz transit-count or volume estimate is published (WPSR-adjacent weekly cadence, per this param's own re-source flag)."
-    expected_direction: "Sustained transits ABOVE the current Lloyd's List read (~13/day, ~2026-07-20) moves the fraction toward the band TOP (0.35); sustained transits further BELOW that level, or evidence the convoyed/escorted cargo mix understates volume loss relative to vessel count, moves it toward the band BOTTOM (0.05)."
+    trigger: "A new VesselTracker/Kpler/Lloyd's List Hormuz volume or transit-count estimate is published (WPSR-adjacent weekly cadence, per this param's own re-source flag). Re-sourced 2026-07-27 (EV-2026-07-27-02) using VOLUME evidence (VesselTracker Gulf export data, decomposed against Yanbu flows) in place of the prior vessel-COUNT read — future re-sources should prefer volume data over transit counts where both are available."
+    expected_direction: "A NEW volume read showing Hormuz-routed flow (Gulf exports minus Yanbu/non-Hormuz routes) ABOVE the current ~1.0 mb/d (~0.05 fraction) moves the point estimate toward the band TOP (0.35); a reading further below, or a resolution of the Kpler/VesselTracker Yanbu-figure conflict (EV-2026-07-27-02) toward Kpler's higher Yanbu number, moves it toward the band BOTTOM (0.0) — the floor was widened to 0.0, not narrowed, specifically because that conflict leaves near-total closure inside the disclosed uncertainty."
     cadence: weekly
-    next_review: 2026-07-29
-    resource_action: "Re-source T_now_crisis2's point value and band from the freshest Lloyd's List/Kpler transit read; re-examine the vessel-count-to-volume conversion if evidence on convoy cargo-size mix improves."
+    next_review: 2026-08-05
+    resource_action: "Re-source T_now_crisis2's point value and band from the freshest VesselTracker/Kpler volume read, preferring volume over vessel-count data; specifically attempt to resolve the Kpler-vs-VesselTracker Yanbu-volume conflict (EV-2026-07-27-02) before narrowing the widened [0.0, 0.35] band, and re-check whether Yanbu's AIS-dark berth transition (EV-2026-07-24-04) is degrading tracker reliability further."
 
   - param: perm_loss
     trigger: "A confirmed strike materially damaging Gulf export or production infrastructure (a facility-damage assessment, not merely an attack report)."
@@ -355,18 +459,18 @@ watch_conditions:
     resource_action: "Append the week's settlement as a new futures_anchor_day_N/price_N pair; update futures_anchor_vintage.as_of; confirm anchors_valid_for_scenario still covers crisis2."
 
   - param: BP_yanbu_leg
-    trigger: "Confirmed Red Sea corridor (Bab al-Mandab/Yanbu) closure holding, vs. continued (even if reduced) tanker transit through the corridor."
-    expected_direction: "DOWN, toward BP_yanbu_residual_blockade (or further), if closure is confirmed sustained; UP, back toward BP_yanbu_leg's pre-blockade level, if transits resume/normalize."
+    trigger: "Confirmed Red Sea corridor (Bab al-Mandab/Yanbu) closure holding, vs. continued (even if reduced) tanker transit through the corridor. CONFIRMED HOLDING as of 2026-07-28 (EV-2026-07-25-04, EV-2026-07-28-01: VLCC attacks, Saudi shipment suspension, Windward 'effectively closed' assessment)."
+    expected_direction: "DOWN, toward BP_yanbu_residual_blockade (or further), if closure is confirmed sustained; UP, back toward BP_yanbu_leg's pre-blockade level, if transits resume/normalize. NOT edited in this task despite the closure being confirmed: the observed response is a REROUTE (Suez/SUMED/Cape, ~30-day lag, ~$9/bbl premium — EV-2026-07-28-01), not a capacity cut, and this param's current mechanism only implements the latter — see the new specs/06 §7 'Route-dependent transit lag' disclosed gap."
     cadence: event_driven
     next_review: 2026-08-24
-    resource_action: "Re-source BP_yanbu_leg/BP_yanbu_residual_blockade from the freshest Lloyd's List/Kpler Red Sea transit read; confirm whether the bab_al_mandab_closure scenario branch should move from scenario-arm to baseline."
+    resource_action: "Re-source BP_yanbu_leg/BP_yanbu_residual_blockade from the freshest Windward/Kpler Red Sea transit read; do NOT patch the capacity-cut value to approximate the reroute — build the route-dependent arrival lag mechanism scoped in specs/06 §7 first, since a value edit alone would encode the wrong shape of the effect."
 
   - param: BP_yanbu_residual_blockade
-    trigger: "Same trigger as BP_yanbu_leg — confirmed Red Sea corridor closure holding vs. continued transit; this is the blockade-scenario residual-flow companion figure to that leg's pre-blockade level."
-    expected_direction: "DOWN if a sustained blockade shows the Yanbu leg carrying LESS than this residual estimate (the current floor overstates what survives); UP if AIS tracking shows some Yanbu-bound transit continuing above this residual (the blockade is more porous than modeled)."
+    trigger: "Same trigger as BP_yanbu_leg — confirmed Red Sea corridor closure holding vs. continued transit; this is the blockade-scenario residual-flow companion figure to that leg's pre-blockade level. CONFIRMED HOLDING as of 2026-07-28 (EV-2026-07-25-04, EV-2026-07-28-01)."
+    expected_direction: "DOWN if a sustained blockade shows the Yanbu leg carrying LESS than this residual estimate (the current floor overstates what survives); UP if AIS tracking shows some Yanbu-bound transit continuing above this residual (the blockade is more porous than modeled). NOT edited in this task: per EV-2026-07-28-01 and specs/06 §7's new 'Route-dependent transit lag' entry, the observed barrels are REROUTED (delayed, not lost) — a downward edit to this residual would be the wrong mechanism (a permanent capacity cut) for an observed lag-and-cost effect, not merely an imprecise magnitude."
     cadence: event_driven
     next_review: 2026-08-24
-    resource_action: "Re-derive BP_yanbu_residual_blockade from confirmed post-blockade AIS-tracked Yanbu-bound transit, once any such tracking is published (none was available as of 2026-07-23 per specs/06 §2 Correction 3)."
+    resource_action: "Re-derive BP_yanbu_residual_blockade from confirmed post-blockade AIS-tracked Yanbu-bound transit ONCE the route-dependent-lag mechanism (specs/06 §7) exists to receive it — re-deriving this scalar alone, ahead of that build, would re-encode the same capacity-cut mismatch EV-2026-07-28-01 flags."
 
   - param: china_import_drop
     trigger: "China customs crude-import release (monthly) + IEA OMR reserve-draw commentary — the SAME trigger as the alpha watch condition above (specs/06 §5's registered monthly China check). china_import_drop is alpha's multiplicand in china_reserve_draw = (1-alpha) x china_import_drop; a watch on the split fraction without also watching the envelope it splits is unactionable."

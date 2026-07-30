@@ -81,6 +81,7 @@ MODULE1_REQUIRED: frozenset[str] = frozenset({
     "spr_floor_limited_drawdown", "spr_operational_minimum", "spr_current_pace",
     "us_crude_production_weekly", "us_crude_imports_weekly", "us_crude_exports_weekly",
     "us_refinery_crude_inputs", "eia_adjustment_term", "wpsr_commercial_crude_mbbl",
+    "us_crude_transfers_to_supply_weekly",
 })
 # spr_taper_ref_level / spr_operational_minimum are null (NEEDS-SOURCING-NOT-
 # WATCHING, docs/event_ledger.yaml) — resolved to their band midpoints at
@@ -167,6 +168,7 @@ def run_module1_pipeline(
         exports_mbd=params["us_crude_exports_weekly"],
         refinery_inputs_mbd=params["us_refinery_crude_inputs"],
         adjustment_mbd=params["eia_adjustment_term"],
+        transfers_mbd=params["us_crude_transfers_to_supply_weekly"],
         spr_realized_draws_mbd=[s.realized_draw for s in spr_steps],
     )
     # Module 4 / future-product-block interface — computed, exposed, and
@@ -191,17 +193,31 @@ def generate_wpsr_registration_rows(
     week's registration is GENERATED, not hand-computed" requirement
     (2026-07-27 wiring pass; see `scripts/generate_wpsr_registration.py`).
 
-    Reproduces predictions/2026-07-28-wpsr-registration.md's (commit
-    f19a91c) methodology EXACTLY, as corrected by predictions/2026-07-26-
-    wpsr-registration-amendment.md (commit b2087a4): the AMENDED exports
-    band is a week-over-week VOLATILITY band around exports' own central
-    value (`us_crude_exports_wow_volatility_mbd`), not the level band
-    (`us_crude_exports_weekly`'s own `band` field) the original registration
-    used — the amendment's whole point (level-vs-change error). The
-    adjustment band is the two derived weekly residuals
-    (`eia_adjustment_derived_jul10_mbd`/`_jul17_mbd`), not
-    `eia_adjustment_term`'s own wide prior band — same operational-band
-    treatment the original registration used.
+    Historically reproduced predictions/2026-07-28-wpsr-registration.md
+    (commit f19a91c) and its amendment (commit b2087a4) exactly at the time
+    those were registered. UPDATED 2026-07-29 (WPSR grade-addendum-2 pass,
+    specs/06 §5 rule 3 territory but for the GENERATOR not the registration):
+    `eia_adjustment_term` was upgraded from a derived two-week-average
+    residual to a directly-sourced EIA figure, and `transfers_to_crude_supply`
+    was added as its own identity term (src/us_balance.py module docstring) —
+    both changes are correct, forward-looking fixes to the LIVE generator, not
+    edits to the frozen historical `.md` files, which are never touched. A
+    consequence, accepted deliberately: this function's output for week ending
+    2026-07-24 no longer matches the ALREADY-GRADED historical registration
+    bit-for-bit, because the inputs it now uses are more accurate than the
+    ones available when that registration was committed — the
+    reproduce-history test for that specific week was retired for exactly
+    this reason (tests/test_model.py), not patched to hide the (correct,
+    intentional) discrepancy.
+
+    The exports band is a week-over-week VOLATILITY band around exports' own
+    central value (`us_crude_exports_wow_volatility_mbd`), not the level band
+    (`us_crude_exports_weekly`'s own `band` field) — the 2026-07-26
+    amendment's level-vs-change fix. The adjustment band is now
+    `eia_adjustment_term`'s OWN band field directly (deliberately wide,
+    not narrowed from two thin observations — see that param's rationale),
+    replacing the old two-derived-residual operational band now that the
+    param is sourced rather than solved-for.
 
     Returns one row-list per REGISTRATION_SPR_PATHS entry, each a policy
     input (specs/06 §1b/§6) — never presented as a model prediction.
@@ -214,17 +230,16 @@ def generate_wpsr_registration_rows(
     imp_lo, imp_hi = _band("us_crude_imports_weekly")
     ref_lo, ref_hi = _band("us_refinery_crude_inputs")
     vol_lo, vol_hi = _band("us_crude_exports_wow_volatility_mbd")
+    adj_lo, adj_hi = _band("eia_adjustment_term")
+    tr_lo, tr_hi = _band("us_crude_transfers_to_supply_weekly")
     exports_central = params["us_crude_exports_weekly"]
 
     production = (params["us_crude_production_weekly"], prod_lo, prod_hi)
     imports = (params["us_crude_imports_weekly"], imp_lo, imp_hi)
     exports = (exports_central, exports_central + vol_lo, exports_central + vol_hi)
     refinery_inputs = (params["us_refinery_crude_inputs"], ref_lo, ref_hi)
-    adjustment = (
-        params["eia_adjustment_term"],
-        min(params["eia_adjustment_derived_jul10_mbd"], params["eia_adjustment_derived_jul17_mbd"]),
-        max(params["eia_adjustment_derived_jul10_mbd"], params["eia_adjustment_derived_jul17_mbd"]),
-    )
+    adjustment = (params["eia_adjustment_term"], adj_lo, adj_hi)
+    transfers = (params["us_crude_transfers_to_supply_weekly"], tr_lo, tr_hi)
 
     spr_draw_by_path = {
         "spr_halt": 0.0,
@@ -239,6 +254,7 @@ def generate_wpsr_registration_rows(
             week_ending,
             production=production, imports=imports, exports=exports,
             refinery_inputs=refinery_inputs, adjustment=adjustment,
+            transfers=transfers,
             spr_draw_central_mbbl=spr_draw_by_path[scenario], spr_scenario=scenario,
         )
         for scenario in REGISTRATION_SPR_PATHS

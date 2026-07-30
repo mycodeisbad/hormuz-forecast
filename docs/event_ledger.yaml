@@ -449,6 +449,45 @@ events:
     commit: null
     market_reaction_observed: "Brent traded $83.95 (-4.99%) at 3:24pm ET Tuesday 2026-07-28, >$7/bbl below the prior week — continuing the non-monotone retreat already logged in params.yaml's day-18 futures anchor note (2026-07-29 futures-anchor task), not itself added as a new futures anchor in this entry (out of this task's scope)."
 
+  - id: EV-2026-07-29-03
+    date_occurred: 2026-07-29
+    date_logged: 2026-07-29
+    backfilled: false
+    headline: "EIA WPSR Table 1 (primary), week ending 2026-07-24, superseding the press-relay/derived figures used in EV-2026-07-29-02: commercial crude -1,024 kb/d (-7.2 Mbbl); SPR -542 kb/d (-3.8 Mbbl, CORRECTS the prior -3.7 relay figure); total crude -11.0 Mbbl. Full flow-side Table 1 line items now available: production 13,796 kb/d; transfers to crude oil supply 226 kb/d (a separate published line the model's identity had never carried its own term for); imports 5,683 kb/d; exports 3,467 kb/d (directly printed, superseding the prior derived ~3,463 kb/d cross-check); adjustment -468 kb/d; refinery inputs 17,336 kb/d. Prior week (Jul 17) restated at full precision: adjustment +150 kb/d, transfers 228 kb/d, exports 3,353 kb/d, refinery 17,065 kb/d. Also: Cushing 18.6 Mbbl (-0.8); WTI Cushing spot $91.74 (7/24); retail regular $4.096 and diesel $5.313 (7/27); crude imports from Saudi Arabia 0 and Iraq 0 (current, prior, AND 4-week average); Venezuela 673 kb/d (4-wk avg 630); total product exports 8,063 kb/d (+1,129 WoW); crude+product exports 11,530 kb/d (+1,243 WoW)."
+    source: "EIA Weekly Petroleum Status Report, Table 1, released 2026-07-29, week ending 2026-07-24 (and the same table's restated week-ending-2026-07-17 prior-week column for the transfers/adjustment split)."
+    source_tier: primary
+    affects: ["wpsr_commercial_crude_change_jul24_mbbl", "spr_level_jul24_mbbl", "spr_draw_week_jul24_mbbl", "wpsr_total_crude_change_jul24_mbbl", "us_crude_production_week_jul24_mbd", "us_crude_imports_week_jul24_mbd", "us_crude_exports_week_jul24_mbd", "us_refinery_crude_inputs_week_jul24_mbd", "eia_adjustment_term", "us_crude_transfers_to_supply_weekly", "us_crude_transfers_to_supply_weekly_prior", "wpsr_cushing_stock_jul24_mbbl", "wpsr_wti_cushing_spot_usd_jul24", "wpsr_retail_regular_usd_jul27", "wpsr_retail_diesel_usd_jul27", "us_crude_imports_saudi_arabia_jul24_mbd", "us_crude_imports_iraq_jul24_mbd", "us_crude_imports_venezuela_jul24_mbd", "wpsr_total_product_exports_jul24_mbd", "wpsr_crude_plus_product_exports_jul24_mbd"]
+    adjudication: UPDATED
+    adjudication_rationale: "STRUCTURAL FIX, not a refinement: the full Table 1 read revealed src/us_balance.py's identity was missing transfers_to_crude_supply as its own term — the OLD derived eia_adjustment_derived_jul10/17_mbd values were silently blending the real published Adjustment line together with this omitted line. Fixed: transfers added as a sixth identity term (src/us_balance.py); eia_adjustment_term UPGRADED from a derived two-week-average residual to a directly-sourced EIA figure (value now -0.468, the most recent observation, matching the persistence convention used elsewhere; band deliberately NOT narrowed from the two wildly-disagreeing observations, +0.15/-0.468 — specs/06 §5 rule 5 and this param's own rationale). eia_adjustment_derived_jul17_mbd TOMBSTONED (superseded by the sourced figure); eia_adjustment_derived_jul10_mbd RETAINED (still an open, undecomposed blended residual — no published adjustment/transfers split was supplied for that week). The six-term identity closes almost exactly for week ending 2026-07-24 with zero unexplained leftover (see predictions/2026-07-29-wpsr-grade-addendum-2.md and tests/test_us_balance.py's new verification tests) — a genuine, non-tautological confirmation now that adjustment is sourced rather than solved-for. See specs/06 §6 for the general lesson this incident produced."
+    commit: null
+    market_reaction_observed: null
+
+  - id: EV-2026-07-29-04
+    date_occurred: 2026-07-29
+    date_logged: 2026-07-29
+    backfilled: false
+    headline: "EIA WPSR country-of-origin detail, week ending 2026-07-24: US crude imports from Saudi Arabia and Iraq are BOTH 0 kb/d — current week, prior week, AND the 4-week average all zero for both countries."
+    source: "EIA Weekly Petroleum Status Report, country-of-origin import detail, released 2026-07-29, week ending 2026-07-24."
+    source_tier: primary
+    affects: ["us_crude_imports_saudi_arabia_jul24_mbd", "us_crude_imports_iraq_jul24_mbd", "wpsr_crude_imports_mbd"]
+    adjudication: UPDATED
+    adjudication_rationale: "CONFIRMS US crude insulation from these two specific Gulf sources is now TOTAL, not partial — the research doc's original 8% Middle-East-Gulf import-share figure (docs/research/2026-07-23_us_extension_research.md §3b, a 2025 ANNUAL baseline: Iraq 139 kb/d + Saudi 62 kb/d, the two largest Gulf-source components of that 8%) is a lower-frequency baseline that this higher-frequency, sustained (4-week-average, not a single-week blip) weekly read shows has moved further in the SAME direction, not been contradicted. wpsr_crude_imports_mbd's rationale updated with this note (params.yaml); specs/06 §2 Module 1a's own '8% Middle-East-Gulf import share' framing line annotated with a pointer to this event, not rewritten (the 8% figure itself is a historical citation, left as originally sourced). NOT claimed: total Gulf-region insulation — only Saudi Arabia and Iraq specifically are confirmed at zero; other Gulf-region sources (UAE, Kuwait) are not itemized in this pass."
+    commit: null
+    market_reaction_observed: null
+
+  - id: EV-2026-07-29-05
+    date_occurred: 2026-07-29
+    date_logged: 2026-07-29
+    backfilled: false
+    headline: "EIA WPSR, week ending 2026-07-24: total petroleum product exports 8,063 kb/d (+1,129 kb/d WoW); crude + product exports combined 11,530 kb/d (+1,243 kb/d WoW). Crude exports alone rose only +114 kb/d over the same week (us_crude_exports_week_jul24_mbd vs. the registration's persistence forecast) — a small fraction of the combined move."
+    source: "EIA Weekly Petroleum Status Report, released 2026-07-29, week ending 2026-07-24."
+    source_tier: primary
+    affects: ["wpsr_total_product_exports_jul24_mbd", "wpsr_crude_plus_product_exports_jul24_mbd"]
+    adjudication: WATCH
+    adjudication_rationale: "SUPPORTS, does not itself prove, the product-block scope-expansion argument already on record (specs/06 §7 Module 0 cadence disclosure: 'the diagnosed reroute-into-products effect... is exactly the mechanism that WOULD connect Module 0's global pressure signal to a weekly-observable US quantity, but product-level flows are explicitly out of this crude-only balance ledger's current scope'). A +1,129 kb/d single-week product-export jump, against a crude-export move of only +114 kb/d the same week, is directionally consistent with the crisis-driven export pull concentrating in products rather than crude (the M1b diagnosis, src/us_balance.py module docstring) — but ONE week of data is not confirmation of a trend. No param edit, no product-block build triggered by this entry alone; watched for whether the pattern repeats."
+    commit: null
+    market_reaction_observed: null
+
 watch_conditions:
   - param: T_now_crisis2
     trigger: "A new VesselTracker/Kpler/Lloyd's List Hormuz volume or transit-count estimate is published (WPSR-adjacent weekly cadence, per this param's own re-source flag). Re-sourced 2026-07-27 (EV-2026-07-27-02) using VOLUME evidence (VesselTracker Gulf export data, decomposed against Yanbu flows) in place of the prior vessel-COUNT read — future re-sources should prefer volume data over transit counts where both are available."

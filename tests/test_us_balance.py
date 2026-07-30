@@ -1,21 +1,28 @@
 """Tests for src.us_balance — the Module 1a/1b US crude balance
 (specs/06-us-crisis2-architecture.md §2), build adjudicated 2026-07-24,
-un-tuning fix 2026-07-24 (rule-5 incident, specs/06 §6).
+un-tuning fix 2026-07-24 (rule-5 incident, specs/06 §6), transfers-term /
+adjustment-sourcing fix 2026-07-29 (WPSR grade-addendum-2 pass).
 
-The calibration-gate tests are the load-bearing ones here. Each anchor week
-gets TWO assertions, deliberately kept separate:
+The calibration-gate tests are the load-bearing ones here.
 
-1. PRIMARY (the substantive claim): the residual derived from sourced,
-   week-specific inputs falls within eia_adjustment_term's own band
-   [-1.0, 1.0] mb/d — i.e. the identity closes to a plausible EIA-adjustment
-   magnitude. This is what "the gate passes" actually means.
-2. SECONDARY (reproducibility only, NOT a target): an exact regression pin
-   against the STORED derived-residual params (eia_adjustment_derived_jul10/
-   17_mbd). This exists only to catch silent future drift in a sourced
-   input; it must never be read backwards as licensing an input to be tuned
-   to reproduce it — that circularity is exactly the incident this file's
-   docstring update fixes (see specs/06 §6 "Adjudication figures from chat
-   are cross-check estimates, never calibration targets").
+Week ending 2026-07-10: no independently-sourced transfers/adjustment split
+exists — the 5-term identity (transfers defaulted to 0.0) still returns a
+BLENDED residual (published adjustment + transfers combined), pinned against
+eia_adjustment_derived_jul10_mbd (unchanged, still open — see that param's
+rationale) and checked to fall within eia_adjustment_term's own band
+[-1.0, 1.0] mb/d.
+
+Weeks ending 2026-07-17 and 2026-07-24: a real, independently-sourced
+transfers figure now exists for both (us_crude_transfers_to_supply_weekly/
+_prior) — passing it to the 6-term identity turns the calibration gate from
+a SOLVE (whatever residual closes it) into a VERIFICATION (does the
+identity, fed EIA's own independently-published adjustment figure, close to
+within rounding?). This is the structural fix: the old 5-term identity
+silently blended two separately-published EIA Table 1 lines into one
+"derived" number; never adjust an input to make either form match a target
+— that circularity is exactly the incident this file's docstring update
+already fixed once (see specs/06 §6 "Adjudication figures from chat are
+cross-check estimates, never calibration targets").
 
 Note on scope: the original build-1b draft's "export-pull monotone in
 signal" test requirement is SUPERSEDED — the 2026-07-24 adjudication cut
@@ -61,10 +68,17 @@ BALANCE_PARAMS = {
     "spr_draw_week_jul17_mbbl",
     "eia_adjustment_term",
     "eia_adjustment_derived_jul10_mbd",
-    "eia_adjustment_derived_jul17_mbd",
     "wpsr_commercial_crude_mbbl",
     "wpsr_commercial_crude_prior_mbbl",
     "wpsr_commercial_crude_prior_prior_mbbl",
+    "us_crude_transfers_to_supply_weekly",
+    "us_crude_transfers_to_supply_weekly_prior",
+    "wpsr_commercial_crude_change_jul24_mbbl",
+    "spr_draw_week_jul24_mbbl",
+    "us_crude_production_week_jul24_mbd",
+    "us_crude_imports_week_jul24_mbd",
+    "us_crude_exports_week_jul24_mbd",
+    "us_refinery_crude_inputs_week_jul24_mbd",
 }
 
 
@@ -114,7 +128,11 @@ def test_calibration_gate_within_band_week_ending_jul17(
     params: dict[str, float], eia_adjustment_band: tuple[float, float]
 ) -> None:
     """PRIMARY assertion, week ending 2026-07-17 — companion to the Jul-10
-    test above."""
+    test above. Uses the CORRECTED 6-term identity (transfers now sourced
+    for this week) — still checked against the band for consistency with
+    the Jul-10 test, but see test_six_term_identity_verifies_published_
+    adjustment_week_ending_jul17 below for the much tighter, non-tautological
+    check this week's data now supports."""
     delta_C = params["wpsr_commercial_crude_mbbl"] - params["wpsr_commercial_crude_prior_mbbl"]
     delta_spr = -params["spr_draw_week_jul17_mbbl"]
 
@@ -125,6 +143,7 @@ def test_calibration_gate_within_band_week_ending_jul17(
         refinery_inputs_mbd=params["us_refinery_crude_inputs"],
         delta_C_mbbl=delta_C,
         delta_spr_mbbl=delta_spr,
+        transfers_mbd=params["us_crude_transfers_to_supply_weekly_prior"],
     )
     lo, hi = eia_adjustment_band
     assert lo <= residual <= hi
@@ -153,8 +172,16 @@ def test_calibration_gate_regression_pin_week_ending_jul10(params: dict[str, flo
     assert residual == pytest.approx(params["eia_adjustment_derived_jul10_mbd"], abs=1e-3)
 
 
-def test_calibration_gate_regression_pin_week_ending_jul17(params: dict[str, float]) -> None:
-    """SECONDARY, reproducibility-only — companion to the Jul-10 pin above."""
+def test_six_term_identity_verifies_published_adjustment_week_ending_jul17(
+    params: dict[str, float],
+) -> None:
+    """VERIFICATION, not a solve (2026-07-29 fix): week ending 2026-07-17 now
+    has an independently-sourced transfers figure, so feeding it into the
+    6-term identity and comparing the result to EIA's own independently-
+    published Adjustment line (Table 1, line 16 — NOT this same figure
+    re-derived) is a genuine, falsifiable check, unlike the old 5-term
+    blended-residual pin this test replaces (formerly pinned against the
+    now-tombstoned eia_adjustment_derived_jul17_mbd)."""
     delta_C = params["wpsr_commercial_crude_mbbl"] - params["wpsr_commercial_crude_prior_mbbl"]
     delta_spr = -params["spr_draw_week_jul17_mbbl"]
     residual = weekly_balance_identity_residual(
@@ -164,20 +191,44 @@ def test_calibration_gate_regression_pin_week_ending_jul17(params: dict[str, flo
         refinery_inputs_mbd=params["us_refinery_crude_inputs"],
         delta_C_mbbl=delta_C,
         delta_spr_mbbl=delta_spr,
+        transfers_mbd=params["us_crude_transfers_to_supply_weekly_prior"],
     )
-    assert residual == pytest.approx(params["eia_adjustment_derived_jul17_mbd"], abs=1e-3)
+    published_adjustment_jul17_mbd = 0.15  # EIA Table 1, +150 kb/d, week ending 2026-07-17
+    assert residual == pytest.approx(published_adjustment_jul17_mbd, abs=0.05), (
+        "the 6-term identity, fed the sourced transfers figure, should verify (not just "
+        "approximately bound) EIA's own published week-ending-2026-07-17 Adjustment line — "
+        "a mismatch here means one of the sourced inputs (production/imports/exports/"
+        "refinery/transfers) for this week has drifted, not that the published adjustment "
+        "figure is wrong"
+    )
 
 
-def test_eia_adjustment_term_is_average_of_stored_derived_residuals(
-    params: dict[str, float],
-) -> None:
-    """eia_adjustment_term's stored value must equal the average of the two
-    STORED week-specific derived-residual params (not a fresh
-    re-derivation from flow inputs — that's what the regression-pin tests
-    above already check independently). Catches eia_adjustment_term
-    drifting out of sync with its own documented derivation."""
-    avg = (params["eia_adjustment_derived_jul10_mbd"] + params["eia_adjustment_derived_jul17_mbd"]) / 2.0
-    assert params["eia_adjustment_term"] == pytest.approx(avg, abs=1e-3)
+def test_six_term_identity_closes_week_ending_jul24(params: dict[str, float]) -> None:
+    """VERIFICATION (2026-07-29): week ending 2026-07-24 has every term of
+    the 6-term identity independently sourced from EIA WPSR Table 1 —
+    production, transfers, imports, exports, adjustment, and refinery
+    inputs are ALL directly published, not solved-for. The identity should
+    therefore close almost exactly against the observed total stock
+    change (commercial + SPR) with essentially zero leftover residual —
+    a strong, non-tautological confirmation that the transfers-term fix is
+    correct, not merely plausible."""
+    delta_C = params["wpsr_commercial_crude_change_jul24_mbbl"]
+    delta_spr = -params["spr_draw_week_jul24_mbbl"]
+    implied_adjustment = weekly_balance_identity_residual(
+        production_mbd=params["us_crude_production_week_jul24_mbd"],
+        imports_mbd=params["us_crude_imports_week_jul24_mbd"],
+        exports_mbd=params["us_crude_exports_week_jul24_mbd"],
+        refinery_inputs_mbd=params["us_refinery_crude_inputs_week_jul24_mbd"],
+        delta_C_mbbl=delta_C,
+        delta_spr_mbbl=delta_spr,
+        transfers_mbd=params["us_crude_transfers_to_supply_weekly"],
+    )
+    assert implied_adjustment == pytest.approx(params["eia_adjustment_term"], abs=0.05), (
+        "with every term independently sourced for week ending 2026-07-24, the identity "
+        "should close almost exactly against EIA's own published Adjustment line — a "
+        "material mismatch here would mean a sourced input for this week is wrong, since "
+        "there is no unsourced residual left to absorb the difference"
+    )
 
 
 # --- Daily ledger: no negative stocks, ledger conservation ---

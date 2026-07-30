@@ -1478,7 +1478,7 @@ wpsr_crude_imports_mbd:
   band: [5.5, 5.7]
   source: "EIA WPSR: crude imports 5.7 mb/d (week ending Jul 10), 4-week average ~5.5 mb/d, 12.2% below year-ago. Per research doc §2, §3a."
   as_of: 2026-07-10
-  rationale: "Companion anchor: the low and falling import level, alongside only 8% Middle-East-Gulf import share, is the quantitative basis for Module 1a's 'well below Gulf-dependent' framing (specs/06 §1a)."
+  rationale: "Companion anchor: the low and falling import level, alongside only 8% Middle-East-Gulf import share, is the quantitative basis for Module 1a's 'well below Gulf-dependent' framing (specs/06 §1a). UPDATE (2026-07-29, docs/event_ledger.yaml Saudi/Iraq zero-import event): the 8% figure is a 2025 ANNUAL average (docs/research/2026-07-23_us_extension_research.md §3b, ~490 kb/d, Iraq 139 + Saudi 62 kb/d as the two largest Gulf sources) — current weekly data (us_crude_imports_saudi_arabia_jul24_mbd, us_crude_imports_iraq_jul24_mbd) shows BOTH at 0 kb/d, current week, prior week, AND 4-week average. This STRENGTHENS, does not contradict, the 8% framing: a partial (8%) 2025 baseline has become a TOTAL (0%) insulation from these two specific sources over the most recent month — the research doc's original figure is not wrong, it is simply a lower-frequency baseline that current higher-frequency data now shows has moved further in the same direction. Do not read this as 'total Gulf insulation' — only Saudi Arabia and Iraq specifically are confirmed at zero; other Gulf-region sources (UAE, Kuwait) are not itemized here."
   confidence: high
   observability: observable
   market_priced: priced
@@ -1655,35 +1655,66 @@ eia_adjustment_derived_jul10_mbd:
   band: null
   source: "DERIVED (2026-07-24) — solves weekly_balance_identity_residual (src/us_balance.py) for the week ending 2026-07-10 using ONLY sourced inputs: us_crude_production_weekly_prior (13.863), us_crude_imports_weekly_prior (5.7), us_crude_exports_weekly_prior (3.718, corrected 2026-07-24 — see that param's rule-5 incident note), us_refinery_crude_inputs_prior (17.158), delta_C = wpsr_commercial_crude_prior_mbbl - wpsr_commercial_crude_prior_prior_mbbl = -1.7, delta_SPR = -spr_draw_week_jul10_mbbl = -3.0. This is NOT a target — it is whatever the arithmetic on the sourced inputs above yields; nothing was adjusted to reproduce this number or any prior figure."
   as_of: 2026-07-24
-  rationale: "Week-specific historical record of the derived residual, kept as its own citable param (rather than only inline in a test) so eia_adjustment_term's central value has a traceable, re-checkable derivation. See eia_adjustment_derived_jul17_mbd for the companion week."
+  rationale: "STILL A BLENDED RESIDUAL, still open (2026-07-29 finding, specs/06 §6/§7): the 5-term identity this value solves OMITS transfers_to_crude_supply (a real, separately-published EIA Table 1 line, added to the identity 2026-07-29 — see us_crude_transfers_to_supply_weekly). This value therefore represents PUBLISHED ADJUSTMENT + TRANSFERS combined for the week ending 2026-07-10, not adjustment alone — confirmed by the SAME decomposition for week ending 2026-07-17 (eia_adjustment_term's own rationale: derived 0.4071 = published adjustment 0.15 + transfers 0.228, to within rounding). No published adjustment/transfers split for week ending 2026-07-10 specifically was supplied in this pass — flagged as an OPEN DATA REQUEST (predictions/2026-07-29-wpsr-grade-addendum-2.md), not assumed or back-filled. Do not treat this value as EIA's published Adjustment line for this week — it is the pre-fix blended figure, kept for historical continuity of the two-point average that eia_adjustment_term used to carry."
   confidence: low
   observability: estimated
   market_priced: ignored
-  observability_note: "A derived accounting residual (EIA's own WPSR 'Adjustment' line is, by definition, always such a residual — never independently measured), computed from the sourced terms cited above."
+  observability_note: "A derived, BLENDED accounting residual (published adjustment + transfers combined, not adjustment alone — see rationale) — computed from the sourced terms cited above. Superseded as a stand-in for EIA's published Adjustment line by eia_adjustment_term (now sourced directly) for every week where the published figure is available."
 
-eia_adjustment_derived_jul17_mbd:
-  value: 0.4071
-  unit: mb/d
-  band: null
-  source: "DERIVED (2026-07-24) — solves weekly_balance_identity_residual for the week ending 2026-07-17 using ONLY sourced inputs: us_crude_production_weekly (13.8), us_crude_imports_weekly (5.8), us_crude_exports_weekly (3.35), us_refinery_crude_inputs (17.1), delta_C = wpsr_commercial_crude_mbbl - wpsr_commercial_crude_prior_mbbl = +2.0, delta_SPR = -spr_draw_week_jul17_mbbl = -5.1. Not a target — the arithmetic result."
-  as_of: 2026-07-24
-  rationale: "Week-specific historical record of the derived residual — see eia_adjustment_derived_jul10_mbd's rationale."
-  confidence: low
-  observability: estimated
-  market_priced: ignored
-  observability_note: "Same characterization as eia_adjustment_derived_jul10_mbd."
+# TOMBSTONE (2026-07-29, WPSR grade-addendum-2 pass): eia_adjustment_derived_jul17_mbd
+# (formerly 0.4071 mb/d, DERIVED by solving the pre-fix 5-term identity) REMOVED —
+# superseded by directly-sourced data. A full week-ending-2026-07-24 EIA Table 1 read
+# revealed the identity was missing transfers_to_crude_supply as its own line; for week
+# ending 2026-07-17, EIA's own published Adjustment line is +150 kb/d = +0.15 mb/d and
+# transfers is +228 kb/d = +0.228 mb/d (0.15 + 0.228 = 0.378, vs. the old derived 0.4071 —
+# consistent to within the rounding of the mb/d-precision production/imports anchors this
+# derivation used, not a new discrepancy). eia_adjustment_term now cites 0.15 directly as
+# the week-ending-2026-07-17 SOURCED point (see that param). Full prior value/rationale
+# preserved above in this comment and in git history; added to src.io.CUT_PARAMS.
 
 eia_adjustment_term:
-  value: 0.524
+  value: -0.468
   unit: mb/d
   band: [-1.0, 1.0]
-  source: "DERIVED (2026-07-24, M1b calibration adjudication) — not an independently-published EIA figure. EIA's WPSR 'Adjustment' line is itself, by definition, a computed balancing residual (unaccounted crude), never an independently measured quantity. Value = the unrounded average of eia_adjustment_derived_jul10_mbd (0.6416) and eia_adjustment_derived_jul17_mbd (0.4071) = 0.5244, rounded to 0.524."
+  source: "SOURCED 2026-07-29 (WPSR grade-addendum-2 pass) — UPGRADED from a derived residual to a directly-published EIA figure. EIA WPSR Table 1, line 16 ('Adjustment'), publishes this quantity every week; it is NOT, contrary to the prior derivation's own assumption, an unpublished computed-only balancing item — that assumption was wrong, not just imprecise (the prior DERIVED value blended this published line together with a second, also-published, but separately-omitted line, transfers_to_crude_supply — see the eia_adjustment_derived_jul17_mbd tombstone above). TWO REAL OBSERVATIONS NOW ON RECORD: week ending 2026-07-17 = +150 kb/d = +0.15 mb/d; week ending 2026-07-24 = -468 kb/d = -0.468 mb/d (a benchmarking-week release, per EIA's own release note: 'data for the week ending July 24 reflect benchmarking to the June Petroleum Supply Monthly'). Value set to the MOST RECENT observation (-0.468), matching the persistence-forecast convention already used for production/imports/exports/refinery_inputs in this ledger."
   as_of: 2026-07-24
-  rationale: "Forward-looking constant adjustment term for weeks beyond the two calibration anchors (which use their own week-specific derived-residual params in the calibration-gate test, not this average). UPDATED 2026-07-24: recomputed after correcting the rule-5 incident (us_crude_exports_weekly_prior had been derived-to-close rather than independently sourced) — the corrected two week-specific residuals (0.64, 0.41) average to 0.524, replacing the earlier 0.5 which was itself downstream of the tuned input. Band [-1.0, 1.0] mb/d UNCHANGED — still reflects the two derived data points plus headroom consistent with EIA's WPSR adjustment line's typically-small (sub-mb/d) historical magnitude for crude oil. observability=estimated: this is a computed accounting residual, not a directly observed or published EIA data series in its own right."
+  rationale: "Forward-looking persistence anchor for weeks beyond the two now-sourced observations. BAND DELIBERATELY NOT NARROWED: the two real observations (+0.15, -0.468) swing by over 0.6 mb/d across a single week that happens to span a scheduled benchmarking rebase — TWO OBSERVATIONS SPANNING A STRUCTURAL DISCONTINUITY ARE NOT ENOUGH TO CALIBRATE A TIGHT BAND. The prior [-1.0, 1.0] band (originally a generic placeholder, then left unchanged through the derived-residual era) is RETAINED, not computed fresh from these two points — doing the latter would either be narrower-than-warranted (bracketing just these two values ignores that a third week could swing further, exactly as these two already did relative to the OLD narrower assumption) or would require an arbitrary safety margin with no principled size. FLAG FOR WIDENING, not narrowing, once more weekly observations accumulate and the benchmarking-week volatility can be distinguished from ordinary week-to-week noise."
   confidence: low
-  observability: estimated
+  observability: observable
   market_priced: ignored
-  observability_note: "A derived accounting residual, not a published EIA series — see source field. Two data points is a thin basis; treat any single-week extrapolation using this constant as provisional."
+  observability_note: "RE-TIERED 2026-07-29: EIA publishes this line directly every week (Table 1, line 16) — genuinely observable, not a computed-only residual. Confidence stays LOW despite the upgraded observability tier, because the two real observations disagree wildly in sign and magnitude — the persistence ASSUMPTION built on this observable series is itself weakly supported, even though the observation itself is now primary."
+
+# --- TRANSFERS TO CRUDE OIL SUPPLY (Module 1b, ADDED 2026-07-29) ---
+# EIA WPSR Table 1 publishes this as its own line, separate from "Adjustment" — the
+# original build-1b identity (src/us_balance.py) omitted it entirely, which meant
+# eia_adjustment_term's old DERIVED value was silently a BLEND of this line and the real
+# published Adjustment line. Now wired as its own additive supply-side term in the
+# identity: production + transfers + imports - exports + adjustment - refinery_inputs
+# = stock change. See src/us_balance.py's module docstring and eia_adjustment_term's
+# rationale (this file) for the full incident writeup.
+us_crude_transfers_to_supply_weekly:
+  value: 0.226
+  unit: mb/d
+  band: [0.2, 0.25]
+  source: "EIA WPSR Table 1, week ending 2026-07-24, released 2026-07-29: transfers to crude oil supply 226 kb/d."
+  as_of: 2026-07-24
+  rationale: "Forward-looking persistence anchor (most recent observed week), matching the treatment already used for production/imports/exports/refinery_inputs in this ledger. Band is a narrow, reasoned wrap around the two now-observed weekly values (226, 228 kb/d, this param and its _prior companion) — unlike eia_adjustment_term, transfers has NOT shown a sign flip or large swing across the two observed weeks, so a tight band is defensible here in a way it explicitly is not for adjustment."
+  confidence: medium
+  observability: observable
+  market_priced: ignored
+  observability_note: "EIA weekly petroleum status report, Table 1 — directly published, not a derived or residual quantity."
+
+us_crude_transfers_to_supply_weekly_prior:
+  value: 0.228
+  unit: mb/d
+  band: [0.2, 0.25]
+  source: "EIA WPSR Table 1, week ending 2026-07-17 (restated with full kb/d precision alongside the week-ending-2026-07-24 release, 2026-07-29 ingest): transfers to crude oil supply 228 kb/d."
+  as_of: 2026-07-17
+  rationale: "Companion prior-week value to us_crude_transfers_to_supply_weekly — together the pair let the M1b calibration-gate identity close for week ending 2026-07-17 using the TRUE published adjustment (see eia_adjustment_term) instead of a blended derived residual."
+  confidence: medium
+  observability: observable
+  market_priced: ignored
+  observability_note: "EIA weekly petroleum status report, Table 1."
 
 # --- WPSR WEEK ENDING 2026-07-24 (released 2026-07-29) — GRADING ANCHORS ---
 # Third week in the series (companions: wpsr_commercial_crude_prior_prior_mbbl
@@ -1712,97 +1743,97 @@ wpsr_commercial_crude_change_jul24_mbbl:
   value: -7.2
   unit: Mbbl
   band: [-7.2, -7.2]
-  source: "EIA WPSR highlights, week ending 2026-07-24: -7.2 Mbbl. CROSS-CHECK, not a conflict: Trading Economics relay reports -7.167 Mbbl (more decimal precision, consistent with the underlying unrounded WCESTUS1 levels behind the 404.5/411.7 Mbbl rounded headline figures) — same print, finer precision, not a competing source."
+  source: "EIA WPSR Table 1, week ending 2026-07-24: commercial crude -1,024 kb/d (weekly) = -7.168 Mbbl, rounded -7.2 in EIA's own highlights. CONFIRMS, does not merely cross-check: the Trading Economics relay's -7.167 Mbbl figure (previously cited only as a precision cross-check) is now corroborated by the primary Table 1 flow-side figure directly."
   as_of: 2026-07-24
   rationale: "Actual realized commercial crude change for the grading week — the single largest input to grading the registration's primary metric. A -7.2 Mbbl DRAW, versus a market consensus (Trading Economics) of a 1.3 Mbbl draw and the registration's own implied commercial-if-halted figure of -2.282 Mbbl."
   confidence: high
   observability: observable
   market_priced: priced
-  observability_note: "EIA weekly petroleum status report — the primary tier; the Trading Economics figure is a relay, cited only as a precision cross-check, not a competing point value."
+  observability_note: "EIA weekly petroleum status report, Table 1 — primary throughout; no relay dependency remains for this figure."
 
 spr_level_jul24_mbbl:
   value: 307.7
   unit: Mbbl
   band: [307.7, 307.7]
-  source: "PRESS RELAY (OilPrice), week ending 2026-07-24 — PRIMARY CONFIRMATION NEEDED (specs/06 §6 relay rule: a relay may seed a band, not a point value, without primary confirmation). Internally consistent with the primary-confirmed prior level: spr_draw_week_jul17_mbbl's own primary source gives SPR at 311.4 Mbbl (week ending 2026-07-17); 311.4 - 3.7 = 307.7, matching this relay's stated level exactly — corroborating, not itself a substitute for a primary EIA WCSSTUS1 print."
+  source: "UPGRADED TO PRIMARY 2026-07-29: EIA WPSR Table 1, week ending 2026-07-24 — SPR -542 kb/d (weekly) = -3.794 Mbbl draw; level 311.4 - 3.794 = 307.6, consistent with EIA's own rounded 307.7 Mbbl to within rounding. SUPERSEDES the prior OilPrice press-relay citation (same value, 307.7, but now confirmed by the primary Table 1 flow, not merely internally consistent with it)."
   as_of: 2026-07-24
-  rationale: "PROVISIONAL pending primary confirmation. Used in this week's grading arithmetic because it is internally consistent with the last primary-confirmed SPR level and no primary figure has yet been checked against it — flagged, not treated as equivalent in reliability to the jul10/jul17 primary-sourced SPR levels above."
-  confidence: low
+  rationale: "No longer provisional — the primary EIA Table 1 SPR flow figure (-542 kb/d) confirms this level directly, closing the 'primary confirmation needed' flag raised in the prior grade addendum."
+  confidence: high
   observability: observable
   market_priced: hidden
-  observability_note: "Relay tier (OilPrice), not yet primary-confirmed — re-check against the next primary EIA WCSSTUS1 release/table before citing as a settled point value in any downstream analysis."
+  observability_note: "EIA weekly petroleum status report, Table 1 — primary."
 
 spr_draw_week_jul24_mbbl:
-  value: 3.7
+  value: 3.8
   unit: Mbbl
-  band: [3.7, 3.7]
-  source: "PRESS RELAY (OilPrice) — PRIMARY CONFIRMATION NEEDED, same status as spr_level_jul24_mbbl (this is that param's implied weekly draw: 311.4 - 307.7 = 3.7 Mbbl)."
+  band: [3.8, 3.8]
+  source: "CORRECTED 2026-07-29, PRIMARY: EIA WPSR Table 1, week ending 2026-07-24 — SPR -542 kb/d (weekly) = -3.794 Mbbl, rounded 3.8. SUPERSEDES the prior 3.7 Mbbl OilPrice press-relay figure (a ~0.1 Mbbl correction, not a large one, but a genuine correction from relay to primary tier, not merely a confirmation)."
   as_of: 2026-07-24
-  rationale: "SPR draw for the jul24 grading week — falls within the registration's own 'persistence' policy-path band ([3.0, 5.1] Mbbl, spr_draw_week_jul10_mbbl/_jul17_mbbl), i.e. the REALIZED SPR policy this week resembles continuation of the two prior weeks' pace, not halt (0) or acceleration (6.2, spr_draw_week_jul03_mbbl). Recorded as a POLICY-INPUT observation per specs/06 §1b/§6 — never a graded model prediction."
-  confidence: low
+  rationale: "SPR draw for the jul24 grading week — still falls within the registration's own 'persistence' policy-path band ([3.0, 5.1] Mbbl, spr_draw_week_jul10_mbbl/_jul17_mbbl), i.e. the REALIZED SPR policy this week resembles continuation of the two prior weeks' pace, not halt (0) or acceleration (6.2, spr_draw_week_jul03_mbbl). Recorded as a POLICY-INPUT observation per specs/06 §1b/§6 — never a graded model prediction."
+  confidence: high
   observability: observable
   market_priced: hidden
-  observability_note: "Relay tier, primary confirmation needed — same caveat as spr_level_jul24_mbbl."
+  observability_note: "EIA weekly petroleum status report, Table 1 — primary, no relay dependency remains."
 
 wpsr_total_crude_change_jul24_mbbl:
-  value: -10.9
+  value: -11.0
   unit: Mbbl
-  band: [-10.9, -10.9]
-  source: "DERIVED: wpsr_commercial_crude_change_jul24_mbbl (-7.2, EIA primary) + spr_draw_week_jul24_mbbl (-3.7 signed, OilPrice relay, primary confirmation needed) = -10.9 Mbbl. CROSS-CHECK using the Trading-Economics-precision commercial figure instead: -7.167 + -3.7 = -10.867 Mbbl — consistent to within 0.033 Mbbl, immaterial to grading."
+  band: [-11.0, -11.0]
+  source: "PRIMARY, EIA WPSR Table 1, week ending 2026-07-24: total crude (commercial + SPR) 712.2 Mbbl level, -11.0 Mbbl weekly change — SUPERSEDES the prior -10.9 Mbbl figure (commercial -7.2 EIA-primary + SPR -3.7 relay). Precise flow-side cross-check via the full six-term identity (src/us_balance.py, production+transfers+imports-exports+adjustment-refinery_inputs): 13.796+0.226+5.683-3.467-17.336-0.468 = -1.566 mb/d x 7 = -10.962 Mbbl — matches the Table-1 stock-side figure (-11.0) to within EIA's own rounding, CLOSING THE IDENTITY with no leftover unexplained residual now that transfers and adjustment are both independently sourced."
   as_of: 2026-07-24
-  rationale: "The ACTUAL realization of the registration's PRIMARY graded metric (total_us_crude_stock_change_mbbl, predictions/2026-07-28-wpsr-registration.md) — SPR-policy-independent by construction, same as the registered quantity. Provisional to the extent spr_draw_week_jul24_mbbl is provisional (relay, primary confirmation needed); the commercial-only component (-7.2) is primary-confirmed and would alone still register the same HIT verdict against the registration's amended band regardless of the SPR figure's eventual primary confirmation, since the amended band's floor (-11.850) is more than a full SPR-draw-band-width away from -7.2 alone."
-  confidence: medium
+  rationale: "The ACTUAL realization of the registration's PRIMARY graded metric (total_us_crude_stock_change_mbbl, predictions/2026-07-28-wpsr-registration.md) — SPR-policy-independent by construction, same as the registered quantity. No longer provisional on any relay figure — both the commercial and SPR components are now primary, and the identity closes cleanly on the flow side (see source field), a genuine, non-tautological confirmation now that adjustment is sourced rather than solved-for."
+  confidence: high
   observability: observable
   market_priced: hidden
-  observability_note: "Commercial component primary-confirmed; SPR component relay-sourced pending primary confirmation — see spr_level_jul24_mbbl."
+  observability_note: "Fully primary — EIA WPSR Table 1, both the stock-side (level/change) and flow-side (production/transfers/imports/exports/adjustment/refinery) figures independently confirm the same total."
 
 us_crude_production_week_jul24_mbd:
-  value: null
+  value: 13.796
   unit: mb/d
-  band: null
-  source: "NOT FOUND in retrieved sources for week ending 2026-07-24. Known adjacent weeks: week ending 2026-07-10 = 13.861 mb/d, week ending 2026-07-17 = 13.798 mb/d (press relay)."
-  as_of: null
-  rationale: "DISCLOSED GAP, not assumed. Per grading discipline (predictions/2026-07-29-wpsr-grade.md), no jul24 production value is assumed from the adjacent weeks' trend — this gap is carried explicitly into the grading week's error decomposition as part of an 'unresolved residual' (production + adjustment combined, since the accounting identity cannot separate them without an independent production print). value/band left null deliberately — this is a registered absence of data, not a placeholder to be resolved to a band midpoint at runtime (this param is not in any REQUIRED set)."
-  confidence: low
+  band: [13.796, 13.796]
+  source: "SOURCED 2026-07-29, CLOSING THE PRIOR DISCLOSED GAP: EIA WPSR Table 1, week ending 2026-07-24 — US crude oil production 13,796 kb/d = 13.796 mb/d."
+  as_of: 2026-07-24
+  rationale: "This value was NOT FOUND in the sources available for the original 2026-07-29 grade (predictions/2026-07-29-wpsr-grade.md), disclosed as an open gap rather than assumed — now supplied directly from EIA WPSR Table 1. Closes the grade's largest open item: production can now be separated from the adjustment term in the error decomposition (see us_balance_prod_plus_adjustment_actual_jul24_mbd's tombstone note, this file)."
+  confidence: high
   observability: observable
   market_priced: ignored
-  observability_note: "EIA WPSR normally publishes this weekly; this specific week's figure was not retrieved in the sources supplied for grading. Re-check against the EIA WPSR's own production table directly if a definitive split of the unresolved residual is later needed."
+  observability_note: "EIA weekly petroleum status report, Table 1 — primary."
 
 us_crude_imports_week_jul24_mbd:
-  value: 5.7
+  value: 5.683
   unit: mb/d
-  band: [5.7, 5.7]
-  source: "EIA WPSR, week ending 2026-07-24: crude imports 5.7 mb/d, DOWN 124 kb/d WoW. Trading Economics relay reports NET crude imports down 237 kb/d WoW (a different, broader quantity — net of exports — used only for the exports derivation below, not as a competing imports figure)."
+  band: [5.683, 5.683]
+  source: "PRIMARY, EIA WPSR Table 1, week ending 2026-07-24: crude imports 5,683 kb/d = 5.683 mb/d, DOWN 124 kb/d WoW. SUPERSEDES the prior 5.7 mb/d rounded figure with the exact Table-1 print."
   as_of: 2026-07-24
-  rationale: "Actual realized crude imports for the grading week — versus the registration's persistence forecast of 5.8 mb/d (us_crude_imports_weekly, carried from week ending 2026-07-17), a -0.1 mb/d miss."
+  rationale: "Actual realized crude imports for the grading week — versus the registration's persistence forecast of 5.8 mb/d (us_crude_imports_weekly, carried from week ending 2026-07-17), a -0.117 mb/d miss (refined from the previously reported -0.1 mb/d using the exact print)."
   confidence: high
   observability: observable
   market_priced: priced
-  observability_note: "EIA weekly petroleum status report."
+  observability_note: "EIA weekly petroleum status report, Table 1."
 
 us_crude_exports_week_jul24_mbd:
-  value: 3.463
+  value: 3.467
   unit: mb/d
-  band: [3.463, 3.463]
-  source: "DERIVED, NOT DIRECTLY PRINTED in retrieved sources. d(net imports) = d(imports) - d(exports); Trading Economics relay: net imports DOWN 237 kb/d WoW; EIA: imports DOWN 124 kb/d WoW. Solving: -0.237 = -0.124 - d(exports) -> d(exports) = -0.124 - (-0.237) = +0.113 mb/d. Applied to the week-ending-2026-07-17 actual export level (us_crude_exports_weekly = 3.35 mb/d, itself an EIA-tracked actual, not merely the persistence forecast carried from it): 3.35 + 0.113 = 3.463 mb/d."
+  band: [3.467, 3.467]
+  source: "PRIMARY 2026-07-29, NO LONGER DERIVED: EIA WPSR Table 1, week ending 2026-07-24 — crude exports 3,467 kb/d = 3.467 mb/d, directly printed. SUPERSEDES the prior 3.463 mb/d WoW-delta-derived cross-check (which used a Trading-Economics relay for the net-imports delta) — the two are consistent almost exactly (3.463 derived vs. 3.467 primary, a 0.004 mb/d gap), confirming the derivation was sound, but the primary print now stands on its own."
   as_of: 2026-07-24
-  rationale: "FLAG FOR REPLACEMENT if the EIA WPSR table's own direct exports line is obtained — this is a derived cross-check from two WoW deltas (one EIA, one Trading-Economics-relay), not a primary print of the exports level itself. Versus the registration's persistence forecast of 3.35 mb/d, a +0.113 mb/d miss — small relative to exports' historical volatility (us_crude_exports_wow_volatility_mbd band [-0.75, 0.75]), suggesting the persistence assumption held reasonably well this week rather than a sharp rebound toward the falsified price-responsive channel."
-  confidence: low
-  observability: estimated
-  market_priced: priced
-  observability_note: "Derived from two WoW deltas of mixed source_tier (EIA primary imports delta; Trading Economics relay net-imports delta) — not itself a directly observed print. Re-derive or replace once a primary exports figure for this week is obtained."
-
-us_refinery_crude_inputs_week_jul24_mbd:
-  value: 17.3
-  unit: mb/d
-  band: [17.3, 17.3]
-  source: "EIA WPSR, week ending 2026-07-24: refinery crude inputs 17.3 mb/d, +271 kb/d WoW; utilization 97.2% (up from 96.1%, week ending 2026-07-17). CONFLICT recorded, not silently resolved: Oil & Gas 360 (relay) reports the SAME 271 kb/d figure as a DECREASE. ADJUDICATED AS INCREASE: (a) EIA's own utilization print rose (96.1% -> 97.2%), consistent with MORE crude processed, not less; (b) 17.1 (us_refinery_crude_inputs, week ending 2026-07-17) -> 17.3 is itself an arithmetic increase of +0.2 mb/d, independent of which WoW-direction label either source attaches to the 271 kb/d figure. The Oil & Gas 360 characterization is recorded here as a disagreement on record, not deleted."
-  as_of: 2026-07-24
-  rationale: "Actual realized refinery crude inputs for the grading week — versus the registration's persistence forecast of 17.1 mb/d (us_refinery_crude_inputs, carried from week ending 2026-07-17), a +0.2 mb/d miss (more crude processed than forecast, deepening the draw)."
+  rationale: "Versus the registration's persistence forecast of 3.35 mb/d, a +0.117 mb/d miss (refined from the previously reported +0.113 mb/d using the exact print) — small relative to exports' historical volatility (us_crude_exports_wow_volatility_mbd band [-0.75, 0.75]), confirming the persistence assumption HELD this week rather than a sharp rebound toward the falsified price-responsive channel (predictions/2026-07-29-wpsr-grade-addendum-2.md)."
   confidence: high
   observability: observable
   market_priced: priced
-  observability_note: "EIA weekly petroleum status report; the WoW-direction disagreement with the Oil & Gas 360 relay is disclosed above, adjudicated toward EIA's own internally-consistent utilization print."
+  observability_note: "EIA weekly petroleum status report, Table 1 — primary; no relay/derivation dependency remains."
+
+us_refinery_crude_inputs_week_jul24_mbd:
+  value: 17.336
+  unit: mb/d
+  band: [17.336, 17.336]
+  source: "PRIMARY, EIA WPSR Table 1, week ending 2026-07-24: refinery crude inputs 17,336 kb/d = 17.336 mb/d, +271 kb/d WoW; utilization 97.2% (up from 96.1%, week ending 2026-07-17). CONFLICT recorded, not silently resolved: Oil & Gas 360 (relay) reports the SAME 271 kb/d figure as a DECREASE. ADJUDICATED AS INCREASE: (a) EIA's own utilization print rose (96.1% -> 97.2%), consistent with MORE crude processed, not less; (b) 17.065 (prior week, kb/d-precision) -> 17.336 is itself an arithmetic increase, independent of which WoW-direction label either source attaches to the 271 kb/d figure. The Oil & Gas 360 characterization is recorded here as a disagreement on record, not deleted."
+  as_of: 2026-07-24
+  rationale: "Actual realized refinery crude inputs for the grading week — versus the registration's persistence forecast of 17.1 mb/d (us_refinery_crude_inputs, carried from week ending 2026-07-17), a +0.236 mb/d miss (refined from the previously reported +0.2 mb/d using the exact print; more crude processed than forecast, deepening the draw)."
+  confidence: high
+  observability: observable
+  market_priced: priced
+  observability_note: "EIA weekly petroleum status report, Table 1; the WoW-direction disagreement with the Oil & Gas 360 relay is disclosed above, adjudicated toward EIA's own internally-consistent utilization print."
 
 wpsr_refinery_utilization_jul24_pct:
   value: 97.2
@@ -1816,17 +1847,127 @@ wpsr_refinery_utilization_jul24_pct:
   market_priced: priced
   observability_note: "EIA weekly petroleum status report."
 
-us_balance_prod_plus_adjustment_actual_jul24_mbd:
-  value: 13.505857
-  unit: mb/d
-  band: null
-  source: "DERIVED (not a printed EIA figure): solves the balance identity (production + imports - exports - refinery + adjustment = net_flow, src/us_balance.py) for (production + adjustment) COMBINED, using wpsr_total_crude_change_jul24_mbbl (-10.9 Mbbl -> net_flow -1.557143 mb/d), us_crude_imports_week_jul24_mbd (5.7), us_crude_exports_week_jul24_mbd (3.463, derived), us_refinery_crude_inputs_week_jul24_mbd (17.3): (production+adjustment) = net_flow - imports + exports + refinery = -1.557143 - 5.7 + 3.463 + 17.3 = 13.505857."
+# --- CONTEXT ANCHORS, week ending 2026-07-24 (captured 2026-07-29 ingest, per source
+# discipline — never hardcode a magic number even for context-only citations). Not
+# read by any src/ mechanism (crude-only, national-balance scope) — captured for the
+# grade addendum's contaminant analysis and the event-ledger entries citing them. ---
+wpsr_cushing_stock_jul24_mbbl:
+  value: 18.6
+  unit: Mbbl
+  band: [18.6, 18.6]
+  source: "EIA WPSR, week ending 2026-07-24: Cushing, OK crude stock 18.6 Mbbl, -0.8 Mbbl WoW."
   as_of: 2026-07-24
-  rationale: "CANNOT BE SPLIT into production and adjustment separately this week — us_crude_production_week_jul24_mbd is a disclosed gap (not found in retrieved sources), and per grading discipline no production value is assumed. This combined figure is the honest 'unresolved residual' against the forecast's combined production+adjustment (13.8 + 0.524 = 14.324 mb/d): an error of -0.818143 mb/d (-5.727 Mbbl), the DOMINANT contributor to this week's total miss (66.5% of the -8.618 Mbbl total error). SENSITIVITY NOTE (illustrative only, not an assumption used in grading): IF production is hypothetically assumed flat at the week-ending-2026-07-17 actual (13.798 mb/d), the implied adjustment alone would be 13.505857 - 13.798 = -0.292 mb/d — outside and opposite-signed from the operational band [0.4071, 0.6416] (eia_adjustment_derived_jul10_mbd/_jul17_mbd) used in the registration, i.e. consistent with (but not proof of) this being a genuine adjustment-volatility event, exactly the kind the registration's contaminant (4) disclosed as a risk of a two-data-point operational band. This release is also a BENCHMARKING WEEK (EIA note: rebased to the June Petroleum Supply Monthly), a plausible structural contributor to an unusually large adjustment/residual swing."
-  confidence: low
-  observability: estimated
-  market_priced: ignored
-  observability_note: "A derived combined residual, entangling a disclosed production-data gap with the always-residual EIA adjustment line — not independently splittable this week."
+  rationale: "Context anchor only — Cushing hub-level detail, not consumed by the national-balance identity (src/us_balance.py), which operates on total commercial crude stocks."
+  confidence: high
+  observability: observable
+  market_priced: priced
+  observability_note: "EIA weekly petroleum status report."
+
+wpsr_wti_cushing_spot_usd_jul24:
+  value: 91.74
+  unit: USD/bbl
+  band: [91.74, 91.74]
+  source: "EIA WPSR, WTI Cushing spot price, 2026-07-24: $91.74/bbl."
+  as_of: 2026-07-24
+  rationale: "Context anchor only — a different price benchmark (WTI Cushing) from this model's own Brent-anchored futures_anchor_* series; not wired into any price mechanism."
+  confidence: high
+  observability: observable
+  market_priced: priced
+  observability_note: "EIA weekly petroleum status report / exchange spot price."
+
+wpsr_retail_regular_usd_jul27:
+  value: 4.096
+  unit: USD/gallon
+  band: [4.096, 4.096]
+  source: "EIA WPSR, US retail regular gasoline price, 2026-07-27: $4.096/gallon."
+  as_of: 2026-07-27
+  rationale: "Context anchor only — product/retail pricing is out of this crude-only ledger's scope (specs/06 §7 disclosed gap); captured for the product-block scope-expansion discussion, not consumed by any mechanism."
+  confidence: high
+  observability: observable
+  market_priced: priced
+  observability_note: "EIA weekly petroleum status report."
+
+wpsr_retail_diesel_usd_jul27:
+  value: 5.313
+  unit: USD/gallon
+  band: [5.313, 5.313]
+  source: "EIA WPSR, US retail diesel price, 2026-07-27: $5.313/gallon."
+  as_of: 2026-07-27
+  rationale: "Same status as wpsr_retail_regular_usd_jul27 — context only, product-scope."
+  confidence: high
+  observability: observable
+  market_priced: priced
+  observability_note: "EIA weekly petroleum status report."
+
+us_crude_imports_saudi_arabia_jul24_mbd:
+  value: 0.0
+  unit: mb/d
+  band: [0.0, 0.0]
+  source: "EIA WPSR, US crude imports from Saudi Arabia, week ending 2026-07-24: 0 kb/d (current week, prior week, AND 4-week average all 0)."
+  as_of: 2026-07-24
+  rationale: "Country-of-origin detail supporting the docs/event_ledger.yaml Saudi/Iraq zero-import finding — see that event for the adjudication (US crude insulation from Gulf-origin imports is now TOTAL for this source, sustained across a full month, not merely the 8% 2025-annual-average partial-insulation figure the research doc cites, wpsr_crude_imports_mbd's rationale)."
+  confidence: high
+  observability: observable
+  market_priced: priced
+  observability_note: "EIA weekly petroleum status report, country-of-origin import detail."
+
+us_crude_imports_iraq_jul24_mbd:
+  value: 0.0
+  unit: mb/d
+  band: [0.0, 0.0]
+  source: "EIA WPSR, US crude imports from Iraq, week ending 2026-07-24: 0 kb/d (current week, prior week, AND 4-week average all 0)."
+  as_of: 2026-07-24
+  rationale: "Same status as us_crude_imports_saudi_arabia_jul24_mbd — both of the two largest Middle-East-Gulf sources in the research doc's original 8% figure (docs/research/2026-07-23_us_extension_research.md §3b: Iraq 139 kb/d, Saudi 62 kb/d, both PADD 5, as of the 2025 annual baseline) are now at zero, sustained."
+  confidence: high
+  observability: observable
+  market_priced: priced
+  observability_note: "EIA weekly petroleum status report, country-of-origin import detail."
+
+us_crude_imports_venezuela_jul24_mbd:
+  value: 0.673
+  unit: mb/d
+  band: [0.673, 0.673]
+  source: "EIA WPSR, US crude imports from Venezuela, week ending 2026-07-24: 673 kb/d (4-week average 630 kb/d)."
+  as_of: 2026-07-24
+  rationale: "Context anchor — Venezuela is NOT a Gulf-of-Hormuz source (no Strait exposure), included here for contrast with the Saudi/Iraq zero-import finding: US crude-import insulation from the crisis is specifically a Hormuz/Gulf phenomenon, not a general falloff in all imported crude — Venezuelan barrels continue flowing at a level exceeding either Saudi or Iraq's entire historical (2025) share."
+  confidence: high
+  observability: observable
+  market_priced: priced
+  observability_note: "EIA weekly petroleum status report, country-of-origin import detail."
+
+wpsr_total_product_exports_jul24_mbd:
+  value: 8.063
+  unit: mb/d
+  band: [8.063, 8.063]
+  source: "EIA WPSR, week ending 2026-07-24: total petroleum PRODUCT exports 8,063 kb/d, +1,129 kb/d WoW."
+  as_of: 2026-07-24
+  rationale: "Context anchor — supports the docs/event_ledger.yaml product-export-surge WATCH entry and the specs/06 §7 product-block scope-expansion argument (the diagnosed crude export-pull-rerouted-into-products effect): a +1.129 mb/d single-week product-export jump is large relative to the crude-only ledger's own observed weekly volatility (us_crude_exports_wow_volatility_mbd band [-0.75, 0.75] mb/d) — directionally consistent with, though not proof of, that effect. Out of this crude-only ledger's scope by design; not consumed by src/us_balance.py."
+  confidence: medium
+  observability: observable
+  market_priced: priced
+  observability_note: "EIA weekly petroleum status report."
+
+wpsr_crude_plus_product_exports_jul24_mbd:
+  value: 11.53
+  unit: mb/d
+  band: [11.53, 11.53]
+  source: "EIA WPSR, week ending 2026-07-24: crude + product exports combined 11,530 kb/d, +1,243 kb/d WoW."
+  as_of: 2026-07-24
+  rationale: "Context anchor — companion total to wpsr_total_product_exports_jul24_mbd; crude's own contribution to the WoW change (+114 kb/d, us_crude_exports_week_jul24_mbd vs. the registration's persistence forecast) is a small fraction (~9%) of this combined +1,243 kb/d move, reinforcing that the surge is concentrated in products, not crude."
+  confidence: medium
+  observability: observable
+  market_priced: priced
+  observability_note: "EIA weekly petroleum status report."
+
+# TOMBSTONE (2026-07-29, WPSR grade-addendum-2 pass): us_balance_prod_plus_adjustment_
+# actual_jul24_mbd (formerly 13.505857 mb/d, a DERIVED combined production+adjustment
+# residual) REMOVED — superseded by directly-sourced data. It existed only because
+# production for week ending 2026-07-24 was a disclosed gap; production is now sourced
+# directly (us_crude_production_week_jul24_mbd = 13.796 mb/d) and adjustment is now
+# sourced directly (eia_adjustment_term = -0.468 mb/d for this week), so the two no
+# longer need a combined stand-in — see the six-term error decomposition,
+# predictions/2026-07-29-wpsr-grade-addendum-2.md. Full prior value/rationale preserved
+# in this comment and in git history; added to src.io.CUT_PARAMS.
 
 # --- MACRO COEFFICIENTS (Module 3 — Block D minimal; specs/06 §2 Module 3) ---
 macro_wp2615_gdp_sensitivity_pp_per_15pct_disruption:

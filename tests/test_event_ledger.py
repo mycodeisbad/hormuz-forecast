@@ -43,15 +43,28 @@ EXEMPT_PARAMS: dict[str, str] = {
     "recovery_onset_day": "Sentinel modeling convention (>>T_cal, 'no recovery' baseline); scenario branches override it explicitly via a named branch, not via re-sourcing a watch condition.",
     "escape_date_band_central_day": "Model-derived sensitivity-sweep transcription (validation/escape_sensitivity.py), not an independently sourced external fact.",
     "cumulative_rationing_band_central_mbbl": "Model-derived sensitivity-sweep transcription — same status as escape_date_band_central_day.",
-    "eia_adjustment_derived_jul10_mbd": "EIA's own WPSR 'Adjustment' line is itself a computed balancing residual by definition (per the param's own rationale) — not an independently observable quantity to watch.",
-    "eia_adjustment_derived_jul17_mbd": "Same status as eia_adjustment_derived_jul10_mbd (companion week).",
-    "eia_adjustment_term": "Derived average of the two week-specific residuals above — same computed-residual status.",
+    "eia_adjustment_derived_jul10_mbd": "EIA's own WPSR 'Adjustment' line is itself a computed balancing residual by definition (per the param's own rationale) — not an independently observable quantity to watch. STILL BLENDED (2026-07-29): this specific week's value remains an undecomposed adjustment+transfers residual (see the eia_adjustment_derived_jul17_mbd tombstone, params.yaml) — the now-sourced eia_adjustment_term (below) no longer needs this exemption, but this week-specific historical figure does.",
     "us_export_surge": "Identity-partner closure (2026-07-27): never independently read in src/*.py by grep — only the summed out_of_model_supply constant is a runtime input. Subsumed into that composite (OOM four-way split, a historical decomposition record, validation/eia_reconciliation.py's one-time assertion) — not a live channel to watch on its own. Moved here from KNOWN_WATCH_COVERAGE_VIOLATIONS's LEGACY-SCOPE category (same underlying fact, now dispositioned as EXEMPT for identity-partner consistency with non_gulf_opec/dark_fleet_supply below).",
     "non_gulf_opec": "Same disposition and same reason as us_export_surge above — never independently read in src/*.py, subsumed into the out_of_model_supply composite.",
     "dark_fleet_supply": "Same disposition and same reason as us_export_surge/non_gulf_opec above — never independently read in src/*.py, subsumed into the out_of_model_supply composite. (observability='unobservable' excluded it from the confidence/observability candidate filter entirely, so it was never even flagged in KNOWN_WATCH_COVERAGE_VIOLATIONS before this identity-partner closure pass.)",
-    "us_crude_exports_week_jul24_mbd": "One-time GRADING artifact for the week-ending-2026-07-24 WPSR grade (predictions/2026-07-29-wpsr-grade.md) — a derived cross-check from two WoW deltas for a single already-past week, not an ongoing quantity to watch prospectively. Superseded in role by us_crude_exports_weekly's own re-source cadence for any FUTURE week's persistence forecast.",
-    "us_balance_prod_plus_adjustment_actual_jul24_mbd": "Same disposition as us_crude_exports_week_jul24_mbd — a one-time derived residual for the already-past week-ending-2026-07-24 grade, not a prospectively-watchable quantity. Same status as eia_adjustment_derived_jul10_mbd/_jul17_mbd (model/accounting-derived historical record, not an independently sourced external fact to watch).",
 }
+# REMOVED 2026-07-29 (WPSR grade-addendum-2 pass), shrinking this dict as their
+# underlying reasons stopped applying — not tombstoned in place, since an exemption
+# note that no longer applies is just noise, not a historical record worth preserving
+# the way a params.yaml TOMBSTONE comment is:
+#   - eia_adjustment_derived_jul17_mbd: param REMOVED from params.yaml entirely
+#     (superseded by directly-sourced data) — see src.io.CUT_PARAMS and the
+#     params.yaml tombstone comment.
+#   - eia_adjustment_term: UPGRADED from a derived residual to a directly-sourced
+#     EIA-published figure (Table 1 line 16) — observability is now 'observable',
+#     which excludes it from the watch-coverage candidate filter entirely; no
+#     exemption needed.
+#   - us_crude_exports_week_jul24_mbd: UPGRADED from a derived cross-check to a
+#     directly-printed EIA figure — confidence is now 'high', excluding it from
+#     the candidate filter.
+#   - us_balance_prod_plus_adjustment_actual_jul24_mbd: param REMOVED from
+#     params.yaml entirely (production and adjustment are both independently
+#     sourced now, no combined stand-in needed) — see src.io.CUT_PARAMS.
 
 # Reviewed, explicit register of params that currently lack a watch condition
 # and an exemption note (item 6's "report violations as a list" output),

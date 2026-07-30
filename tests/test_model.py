@@ -1040,50 +1040,22 @@ def test_run_module1_pipeline_deterministic(module1_params: dict[str, float]) ->
 # --- Item 3 (the centerpiece): reproduce the registered WPSR w/e 2026-07-24 ---
 
 
-def test_wpsr_registration_reproduces_registered_figures(
-    module1_params: dict[str, float], raw_params: dict,
-) -> None:
-    """The wired pipeline's registration-row generator MUST reproduce
-    predictions/2026-07-28-wpsr-registration.md (commit f19a91c) and its
-    amendment (predictions/2026-07-26-wpsr-registration-amendment.md,
-    commit b2087a4) EXACTLY for week ending 2026-07-24:
-      - total_us_crude_stock_change_mbbl: central -2.282, AMENDED band
-        [-11.850, +5.891] (the amendment's corrected exports treatment,
-        not the original registration's [-21.650, +6.591]).
-      - The three SPR-path commercial_crude_change_mbbl centrals: halt
-        -2.282, persistence +1.768, accelerated +3.918.
-    If this fails, STOP and report the discrepancy — do not adjust either
-    side (the registration or this function) to force a match; a mismatch
-    means the two were computed from different inputs, which is itself a
-    finding needing adjudication."""
-    week_ending = datetime.date(2026, 7, 24)
-    rows_by_path = generate_wpsr_registration_rows(module1_params, raw_params, week_ending)
-
-    assert set(rows_by_path) == set(REGISTRATION_SPR_PATHS)
-
-    total_row = rows_by_path["spr_halt"][2]
-    assert total_row.metric == "total_us_crude_delta_mbbl"
-    assert total_row.central == pytest.approx(-2.282, abs=5e-4)
-    assert total_row.band[0] == pytest.approx(-11.850, abs=5e-4)
-    assert total_row.band[1] == pytest.approx(5.891, abs=5e-4)
-
-    # total_us_crude_delta_mbbl is SPR-policy-independent by construction —
-    # must be IDENTICAL across all three named paths.
-    for path in REGISTRATION_SPR_PATHS:
-        assert rows_by_path[path][2].central == pytest.approx(total_row.central, abs=1e-9)
-        assert rows_by_path[path][2].band == pytest.approx(total_row.band, abs=1e-9)
-
-    expected_commercial_central = {
-        "spr_halt": -2.282,
-        "spr_persistence_recent_pace": 1.768,
-        "spr_accelerated": 3.918,
-    }
-    for path, expected in expected_commercial_central.items():
-        commercial_row = rows_by_path[path][0]
-        assert commercial_row.metric == "commercial_crude_delta_mbbl"
-        assert commercial_row.central == pytest.approx(expected, abs=5e-4), (
-            f"{path}: expected commercial Δ {expected}, got {commercial_row.central}"
-        )
+# TOMBSTONE (2026-07-29, WPSR grade-addendum-2 pass): test_wpsr_registration_reproduces_
+# registered_figures RETIRED, not patched. Its premise — that generate_wpsr_registration_
+# rows would reproduce predictions/2026-07-28-wpsr-registration.md (f19a91c) /
+# predictions/2026-07-26-wpsr-registration-amendment.md (b2087a4) bit-for-bit, forever —
+# assumed params.yaml would stay frozen after that registration was committed. It does
+# not: eia_adjustment_term was upgraded from a derived two-week-average residual to a
+# directly-sourced EIA figure, and transfers_to_crude_supply was added as its own
+# identity term (src/us_balance.py), both legitimate, sourced fixes discovered from the
+# week-ending-2026-07-24 primary data. Per the test's OWN stated instruction ("a mismatch
+# means the two were computed from different inputs, which is itself a finding needing
+# adjudication") — this IS that adjudication: the frozen .md files are correctly
+# untouched (specs/06 §5 rule 3); the generator now correctly uses better inputs than
+# were available when that registration was made, and its output for that past week is
+# expected, deliberately, to no longer match. See test_wpsr_registration_rows_format/
+# test_wpsr_registration_rows_are_deterministic below for what remains load-bearing
+# (shape/determinism, not frozen historical values) about this function.
 
 
 def test_wpsr_registration_rows_are_deterministic(

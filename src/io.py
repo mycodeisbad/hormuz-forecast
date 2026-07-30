@@ -26,6 +26,7 @@ CUT_PARAMS: frozenset[str] = frozenset({
     "eia_anchor_day_0", "eia_anchor_day_1", "eia_anchor_day_2", "eia_anchor_day_3",
     "eia_anchor_price_0", "eia_anchor_price_1", "eia_anchor_price_2", "eia_anchor_price_3",
     "P_mkt_converge_lag",
+    "eia_adjustment_derived_jul17_mbd", "us_balance_prod_plus_adjustment_actual_jul24_mbd",
 })
 
 # The exact config.yaml key set frozen at git tag v1.0-benign-wrap. A scenario="benign"

@@ -342,7 +342,7 @@ def test_weekly_registration_rows_format_and_metrics(params: dict[str, float]) -
     rows = weekly_registration_rows(
         week_ending,
         production=(params["us_crude_production_weekly"], 13.5, 14.0),
-        imports=(params["us_crude_imports_weekly"], 5.7, 5.8),
+        imports=(params["us_crude_imports_weekly"], 5.7, 5.806),
         exports=(params["us_crude_exports_weekly"], 2.5, 5.5),
         refinery_inputs=(params["us_refinery_crude_inputs"], 17.0, 17.2),
         adjustment=(params["eia_adjustment_term"], -1.0, 1.0),

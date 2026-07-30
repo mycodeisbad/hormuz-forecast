@@ -10,6 +10,7 @@ and every expectation traces back to the crisis-2.0 init state
 
 from __future__ import annotations
 
+import datetime
 from pathlib import Path
 
 import pytest
@@ -17,10 +18,12 @@ import pytest
 from src.buffer import load_params
 from src.model import _load_raw_params, _resolve_placeholders
 from src.spr import (
+    CRISIS2_DAY0,
     SPR_SCENARIOS,
     SPR_TAPER_SHAPES,
     run_spr_ledger,
     spr_clip_draw,
+    spr_day_to_crisis2_day,
     spr_deliverability,
     spr_requested_draw,
     spr_threshold_crossings,
@@ -128,16 +131,20 @@ def test_deliverability_clamped_above_ref_level() -> None:
 
 def test_floor_clipping_exact_at_statutory_floor(params: dict[str, float]) -> None:
     """spr_to_floor_max_rate under Switch A must clip EXACTLY at
-    spr_floor_limited_drawdown (252.4 in params.yaml, read here, not
-    hardcoded) — never below, and level must flatten once reached."""
-    floor = params["spr_floor_limited_drawdown"]
+    effective_floor = max(spr_floor_limited_drawdown, spr_operational_minimum)
+    (2026-07-29 floor-logic correction — the physical operational minimum is
+    a PHYSICAL constraint binding Switch A too, not just the statutory
+    252.4 Mbbl floor) — never below, and level must flatten once reached."""
+    statutory_floor = params["spr_floor_limited_drawdown"]
+    op_min = params["spr_operational_minimum"]
+    floor = max(statutory_floor, op_min)
     steps = run_spr_ledger(
         400, 1.0, params["spr_level_at_epoch"], "spr_to_floor_max_rate",
         spr_deliverability_nominal=params["spr_deliverability_nominal"],
         spr_deliverability_capability_haircut=params["spr_deliverability_capability_haircut"],
         spr_taper_ref_level=params["spr_taper_ref_level"],
-        spr_floor_limited_drawdown=floor,
-        spr_operational_minimum=params["spr_operational_minimum"],
+        spr_floor_limited_drawdown=statutory_floor,
+        spr_operational_minimum=op_min,
         switch_b_emergency=False,
     )
     levels = [s.L for s in steps]
@@ -146,6 +153,31 @@ def test_floor_clipping_exact_at_statutory_floor(params: dict[str, float]) -> No
     # Once the floor is reached it must stay flat (no drift below).
     floor_idx = next(i for i, L in enumerate(levels) if L == pytest.approx(floor, abs=1e-6))
     assert all(L == pytest.approx(floor, abs=1e-6) for L in levels[floor_idx:])
+
+
+def test_switch_a_also_clips_at_physical_minimum_when_it_exceeds_statutory_floor() -> None:
+    """MECHANISM capability test (2026-07-29 floor-logic correction): Switch A
+    must clip at the physical operational minimum, not just the statutory
+    floor, whenever the physical minimum sits ABOVE the statutory floor —
+    using an explicit synthetic op_min so this assertion doesn't silently
+    flip meaning every time spr_operational_minimum's band is re-sourced."""
+    statutory_floor = 252.4
+    synthetic_op_min = 275.0  # explicit, above the statutory floor
+    steps = run_spr_ledger(
+        400, 1.0, 317.357143, "spr_to_floor_max_rate",
+        spr_deliverability_nominal=4.4,
+        spr_deliverability_capability_haircut=0.61,
+        spr_taper_ref_level=700.0,
+        spr_floor_limited_drawdown=statutory_floor,
+        spr_operational_minimum=synthetic_op_min,
+        switch_b_emergency=False,
+    )
+    levels = [s.L for s in steps]
+    assert min(levels) == pytest.approx(synthetic_op_min, abs=1e-6)
+    assert all(L >= synthetic_op_min - 1e-9 for L in levels), (
+        "Switch A drew below the physical operational minimum — the physical "
+        "constraint must bind both paths, not just the statutory one"
+    )
 
 
 def test_emergency_switch_can_draw_past_statutory_floor_mechanism(
@@ -337,7 +369,13 @@ def test_shape_robustness_threshold_ordering(params: dict[str, float]) -> None:
     [0,1]), so it must reach the statutory floor no sooner than linear.
     step's g(L) is 0 everywhere the depleted reserve currently sits (L is
     always far below the taper reference level in this regime), so it must
-    never reach the floor at all within the run."""
+    never reach the floor at all within the run.
+
+    Uses a synthetic op_min of 0.0 (below the statutory floor) rather than
+    the live params.yaml spr_operational_minimum, so this taper-shape check
+    stays about SHAPE ordering, not about which of the two floor constraints
+    (2026-07-29 correction: Switch A's effective_floor = max(statutory,
+    operational)) happens to bind under the currently-sourced band."""
     floor = params["spr_floor_limited_drawdown"]
     crossing_days: dict[str, int | None] = {}
     for shape in ("linear", "convex", "step"):
@@ -347,7 +385,7 @@ def test_shape_robustness_threshold_ordering(params: dict[str, float]) -> None:
             spr_deliverability_capability_haircut=params["spr_deliverability_capability_haircut"],
             spr_taper_ref_level=params["spr_taper_ref_level"],
             spr_floor_limited_drawdown=floor,
-            spr_operational_minimum=params["spr_operational_minimum"],
+            spr_operational_minimum=0.0,
             taper_shape=shape,
         )
         th = spr_threshold_crossings(steps, floor)
@@ -357,3 +395,39 @@ def test_shape_robustness_threshold_ordering(params: dict[str, float]) -> None:
     assert crossing_days["convex"] is not None
     assert crossing_days["linear"] <= crossing_days["convex"]
     assert crossing_days["step"] is None
+
+
+# --- Crisis-2.0 clock convention (2026-07-29 clock-offset fix) ---
+
+
+def test_crisis2_day0_is_pinned_to_jul_9() -> None:
+    """The pinned crisis-2.0 clock anchor (specs/06 §2 Module 0 'Calendar
+    convention', CLAUDE.md, params.yaml's futures_anchor_vintage) — day 0 =
+    2026-07-09. Locks the constant so a future edit to it is a deliberate,
+    reviewed change, not a silent drift."""
+    assert CRISIS2_DAY0 == datetime.date(2026, 7, 9)
+
+
+def test_spr_day_to_crisis2_day_matches_worked_example() -> None:
+    """specs/06 §7's SPR threshold-table re-derivation anchors its own ledger
+    on the observed 2026-07-24 level (L_0=307.7 Mbbl), not crisis-2.0 day 0,
+    and reports 'day 86 (from 07-24)' for the spr_current_pace 252.4 Mbbl
+    crossing. On the ledger's own (unconverted) clock that reads as day 86 —
+    but compared against the crisis-2.0 exhaustion clocks reported elsewhere
+    (e.g. src/model.py's _crisis2_date, anchored at CRISIS2_DAY0), the same
+    crossing is crisis-2.0 day 101 (2026-10-18), not 86 — a 15-day offset
+    (2026-07-24 minus 2026-07-09 = 15 days)."""
+    ledger_day = 86
+    ledger_anchor = datetime.date(2026, 7, 24)
+    crisis2_day = spr_day_to_crisis2_day(ledger_day, ledger_anchor)
+    assert crisis2_day == 101
+    assert CRISIS2_DAY0 + datetime.timedelta(days=crisis2_day) == datetime.date(2026, 10, 18)
+
+
+def test_spr_day_to_crisis2_day_is_identity_when_anchored_at_day0() -> None:
+    """A ledger run anchored AT crisis-2.0 day 0 itself (e.g. the wired-in
+    src/model.py:run_module1_pipeline path, which starts from
+    spr_level_at_epoch) needs no offset — this is the degenerate case that
+    guards against an off-by-one in the offset arithmetic."""
+    assert spr_day_to_crisis2_day(0, CRISIS2_DAY0) == 0
+    assert spr_day_to_crisis2_day(42, CRISIS2_DAY0) == 42

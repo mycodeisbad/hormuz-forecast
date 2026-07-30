@@ -25,10 +25,30 @@ src/model.py's main loop.
 
 from __future__ import annotations
 
+import datetime
 from dataclasses import dataclass
 
 SPR_TAPER_SHAPES = {"linear", "step", "convex"}
 SPR_SCENARIOS = {"spr_current_pace", "spr_halt", "spr_to_floor_max_rate", "spr_emergency"}
+
+# Pinned crisis-2.0 clock anchor (specs/06 §2 Module 0 "Calendar convention",
+# CLAUDE.md): model day 0 = 2026-07-09. `run_spr_ledger`'s own `t` index is
+# relative to whatever date its `L_0` argument represents (the ledger's OWN
+# anchor), which is NOT always crisis-2.0 day 0 — e.g. the specs/06 §7
+# threshold-table re-derivation anchors on the observed 2026-07-24 level, not
+# the day-0 level. Any "day N" reported by this module (or a caller) must
+# either use this pinned convention via `spr_day_to_crisis2_day` or explicitly
+# label its own anchor date — never a bare, unlabeled "day N".
+CRISIS2_DAY0 = datetime.date(2026, 7, 9)
+
+
+def spr_day_to_crisis2_day(ledger_day: int, ledger_anchor_date: datetime.date) -> int:
+    """Convert a ledger-relative day index (t=0 at `ledger_anchor_date`) to
+    the pinned crisis-2.0 clock (t=0 at CRISIS2_DAY0), so SPR threshold days
+    are comparable to the exhaustion-clock days reported elsewhere (e.g.
+    src/model.py's `_crisis2_date`)."""
+    offset = (ledger_anchor_date - CRISIS2_DAY0).days
+    return ledger_day + offset
 
 
 def spr_deliverability(
@@ -145,19 +165,40 @@ def run_spr_ledger(
 
     Floor regime is fixed for the whole run (SPR policy switches are
     scenario inputs, not something toggled mid-simulation):
-      - Switch A (default, switch_b_emergency=False): hard floor at
-        spr_floor_limited_drawdown (252.4 Mbbl, EPCA §161(h)) — never
-        invoked, never drawn below.
+      - Switch A (default, switch_b_emergency=False): effective_floor =
+        max(spr_floor_limited_drawdown, spr_operational_minimum) — the
+        252.4 Mbbl statutory floor (EPCA §161(h)) is a LEGAL constraint on
+        this path only, but the operational minimum is a PHYSICAL cavern
+        constraint that binds regardless of which legal authority is in
+        effect, so it still clips Switch A whenever it sits above the
+        statutory floor.
       - Switch B (switch_b_emergency=True, OR scenario="spr_emergency"
-        which always implies Switch B): no statutory floor; draws clip
-        only at spr_operational_minimum (physical cavern minimum) and,
-        as a numerical safety net, at 0.
+        which always implies Switch B): effective_floor =
+        spr_operational_minimum — no statutory floor (EPCA §161(d)), so
+        only the physical constraint binds.
+
+    TOMBSTONE (2026-07-29, floor-logic correction): the prior spec had this
+    inverted — Switch A floored at spr_floor_limited_drawdown alone (ignoring
+    the physical minimum) and Switch B floored at spr_operational_minimum
+    alone (ignoring the statutory floor as a lower bound on itself). That was
+    written when spr_operational_minimum's band was [0, 100] Mbbl, well below
+    the statutory floor, so the physical constraint never bound Switch A in
+    practice and the simplification was harmless. It inverts under the
+    corrected [250, 300] Mbbl band (2026-07-29 WPSR grade-addendum, press-
+    relay sourced): the physical minimum can now sit ABOVE the statutory
+    floor, and a Switch A that ignores it would let policy draw the reserve
+    below what is physically deliverable. Switch B was never wrong on its own
+    (no statutory floor is correct), but Switch A must take the max of both
+    constraints to stay physically valid.
     """
     if scenario not in SPR_SCENARIOS:
         raise ValueError(f"Unknown SPR scenario: {scenario!r} (expected one of {sorted(SPR_SCENARIOS)})")
 
     effective_switch_b = switch_b_emergency or scenario == "spr_emergency"
-    floor = max(spr_operational_minimum, 0.0) if effective_switch_b else spr_floor_limited_drawdown
+    if effective_switch_b:
+        floor = max(spr_operational_minimum, 0.0)
+    else:
+        floor = max(spr_floor_limited_drawdown, spr_operational_minimum, 0.0)
 
     steps: list[SPRStepState] = []
     L = L_0

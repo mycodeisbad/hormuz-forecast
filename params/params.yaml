@@ -1589,6 +1589,100 @@ us_crude_exports_wow_volatility_mbd:
   market_priced: priced
   observability_note: "The WoW change itself is directly observable ex-post from consecutive EIA WPSR prints (same underlying series as us_crude_exports_weekly); the forward-looking BAND on the next such change is estimated from only two data points, hence low confidence."
 
+# RE-CHECKED, RETAINED (2026-08-03, w/e 2026-07-31 registration): a third weekly
+# WoW observation is now available (Jul 17 -> Jul 24: +0.114 mb/d, well under the
+# 0.75 half-width) — max observed |WoW change| across all three weeks (0.368) still
+# sits under the existing 0.75 mb/d band. Per this registration's own band-construction
+# method (max observed |WoW change| as half-width, applied uniformly to production/
+# imports/refinery/transfers below), a mechanical re-derivation would NARROW this
+# band to ~0.368. DELIBERATELY NOT narrowed: the data week ending 2026-07-31 contains
+# the Brent collapse from ~$102 (Jul 23) to $83.95 (Jul 28) — a genuine regime-break
+# condition, exactly the export-persistence failure mode this registration's own
+# pre-declared contaminant (a) names (exports track the Brent-WTI arb, not the Brent
+# level; a sharp arb move is a plausible trigger for an export swing outside the
+# thin historical WoW range). The WIDER of (observed max |WoW change| = 0.368,
+# this existing 0.75) is kept — 0.75 — rather than mechanically applying the
+# narrower method result. This is the one deliberate deviation from the uniform
+# WoW-change method in this registration; every other term below uses the
+# mechanical max-observed-|WoW-change| result unmodified.
+
+# --- WoW-CHANGE VOLATILITY BANDS, ADDED 2026-08-03 (w/e 2026-07-31 registration) ---
+# Extends the level-vs-change correction (us_crude_exports_wow_volatility_mbd,
+# 2026-07-26 amendment) to production/imports/refinery/transfers — the SAME error
+# (a LEVEL band answering a one-week-CHANGE question) that amendment fixed for
+# exports alone was still present for these four terms in the w/e 2026-07-24
+# registration (their own `band` fields above, e.g. us_crude_production_weekly's
+# [13.5, 14.0], remain LEVEL bands — unchanged by this addition, still correct for
+# their own purpose). Method: central 0.0 (no directional WoW assumption), half-width
+# = max observed |WoW change| across the two-to-three available weekly deltas
+# (weeks ending Jul 10/17/24). SAMPLE SIZE 2 (n=2) FOR ALL FOUR — production/
+# imports/refinery each have exactly two observed WoW deltas on record (Jul10->17,
+# Jul17->24); transfers has only ONE (Jul17->24 only — the Jul10 transfers/
+# adjustment split is an open data request, docs/event_ledger.yaml). These are
+# explicitly NOT well-estimated bands — two (or one) data points bound plausible
+# range, they do not calibrate it with any real precision. Do not treat any of
+# these bands as though a larger sample stood behind them.
+
+us_crude_production_wow_volatility_mbd:
+  value: 0.0
+  unit: mb/d (week-over-week change)
+  band: [-0.063, 0.063]
+  source: "Two observed WoW changes: week ending 2026-07-10 -> 2026-07-17, production eased 63 kb/d (us_crude_production_weekly_prior's own source field); week ending 2026-07-17 -> 2026-07-24, 13.798 -> 13.796 mb/d = -2 kb/d (us_crude_production_weekly vs us_crude_production_week_jul24_mbd, both kb/d-precision). Half-width = max(|−63|, |−2|) = 63 kb/d."
+  as_of: 2026-07-24
+  rationale: "Level-vs-change correction for production, matching us_crude_exports_wow_volatility_mbd's own precedent and rationale (2026-07-26 amendment) — production's LEVEL band ([13.5, 14.0], 500 kb/d wide) drastically overstates plausible one-week movement (observed swings of only 63 and 2 kb/d) when used as a change band, exactly the level-vs-change error this registration corrects across all four remaining terms (specs/06 §5/§7, w/e 2026-07-31 registration). n=2 — see this block's header comment for the explicit sample-size caveat."
+  confidence: low
+  observability: estimated
+  market_priced: ignored
+  observability_note: "The WoW change is directly observable ex-post from consecutive EIA WPSR prints; the forward-looking band on the next such change is estimated from only two data points."
+
+us_crude_imports_wow_volatility_mbd:
+  value: 0.0
+  unit: mb/d (week-over-week change)
+  band: [-0.124, 0.124]
+  source: "Two observed WoW changes: week ending 2026-07-10 -> 2026-07-17, +117 kb/d; week ending 2026-07-17 -> 2026-07-24, -124 kb/d (us_crude_imports_week_jul24_mbd's own source field: 'crude imports 5,683 kb/d, DOWN 124 kb/d WoW'). Half-width = max(|117|, |−124|) = 124 kb/d."
+  as_of: 2026-07-24
+  rationale: "Level-vs-change correction for imports — the w/e 2026-07-24 registration's imports band [5.7, 5.8] (100 kb/d wide, i.e. an effective ±50 kb/d if mistakenly read as a change band) is TOO TIGHT against the actually observed WoW swings (117, 124 kb/d) — the opposite direction of error from production/refinery, underscoring that the old level-band convention did not track true one-week volatility in either direction, it simply answered a different question. n=2 — see this block's header comment."
+  confidence: low
+  observability: estimated
+  market_priced: priced
+  observability_note: "The WoW change is directly observable ex-post from consecutive EIA WPSR prints; the forward-looking band on the next such change is estimated from only two data points."
+
+us_refinery_crude_inputs_wow_volatility_mbd:
+  value: 0.0
+  unit: mb/d (week-over-week change)
+  band: [-0.271, 0.271]
+  source: "Two observed WoW changes: week ending 2026-07-10 -> 2026-07-17, -58 kb/d (us_refinery_crude_inputs's own source field); week ending 2026-07-17 -> 2026-07-24, +271 kb/d (us_refinery_crude_inputs_week_jul24_mbd's own source field: '17,336 kb/d, +271 kb/d WoW'; utilization rose 96.1% -> 97.2% over the same week, corroborating the increase). Half-width = max(|−58|, |271|) = 271 kb/d."
+  as_of: 2026-07-24
+  rationale: "Level-vs-change correction for refinery inputs — the w/e 2026-07-24 registration's refinery band [17.0, 17.2] (200 kb/d wide, effective ±100 kb/d as a change band) is TOO TIGHT against the actually observed 271 kb/d WoW jump — refinery inputs moved MORE than double the old band's implied change-tolerance in a single week. n=2 — see this block's header comment."
+  confidence: low
+  observability: estimated
+  market_priced: priced
+  observability_note: "The WoW change is directly observable ex-post from consecutive EIA WPSR prints; the forward-looking band on the next such change is estimated from only two data points."
+
+us_crude_transfers_wow_volatility_mbd:
+  value: 0.0
+  unit: mb/d (week-over-week change)
+  band: [-0.002, 0.002]
+  source: "ONE observed WoW change only: week ending 2026-07-17 -> 2026-07-24, 228 -> 226 kb/d = -2 kb/d (us_crude_transfers_to_supply_weekly vs _prior). No week ending 2026-07-10 figure exists — the Jul-10 transfers/adjustment split is an open data request (docs/event_ledger.yaml watch condition on wpsr_commercial_crude_prior_mbbl, registered 2026-07-30), so only ONE WoW delta is available for this term, not two."
+  as_of: 2026-07-24
+  rationale: "Level-vs-change correction for transfers, but with the THINNEST evidence base of any term in this registration: n=1, not n=2 — a single data point cannot bound a range, only report what happened once. The resulting ±2 kb/d band is mechanically the output of this registration's own stated method (max observed |WoW change| as half-width), but should be read as a placeholder pending the Jul-10 data request's resolution, not as a calibrated estimate of transfers' true week-to-week volatility. Flagged explicitly in the registration prose as this week's weakest band, not silently presented alongside the n=2 bands above as though equally supported."
+  confidence: low
+  observability: estimated
+  market_priced: ignored
+  observability_note: "The single available WoW change is directly observable ex-post; with only one data point, the forward-looking band is barely more than a restatement of that one observation, not an estimate in any real sense."
+
+eia_adjustment_4wk_avg_mbd:
+  value: 0.008
+  unit: mb/d
+  band: [-0.468, 0.150]
+  source: "EIA WPSR Table 1, 4-week-average column, week ending 2026-07-24 release: adjustment 4-week average +8 kb/d. Band spans the two individual weekly observations on record (+150 kb/d w/e Jul 17, -468 kb/d w/e Jul 24) — the full observed range, not a derived statistical interval."
+  as_of: 2026-07-24
+  rationale: "MEAN-REVERSION-INFORMED FORECAST for the w/e 2026-07-31 adjustment line, distinct from eia_adjustment_term (which persists the single most recent observation, -0.468, and remains unchanged/live for the model pipeline's own use — src/model.py's run_module1_pipeline, main()). This param exists specifically because persistence-at-last-observation is a poor forecast for a balancing item that (per specs/06 §7's mean-reversion analysis, added during the w/e 2026-07-24 grade-addendum-3 pass) swings by hundreds of kb/d weekly but averages only 8 kb/d over 4 weeks and 18 kb/d cumulatively — and because the -468 kb/d reading specifically reflects a scheduled PSM benchmarking rebase (EIA's own release note) that does not recur the following week. Used ONLY by the w/e 2026-07-31 registration's separately-graded adjustment line (predictions/2026-08-03-wpsr-registration.md) — a genuinely wide, low-confidence band is used deliberately: two clean observations spanning a benchmark week cannot support a tight one, and this param does not pretend otherwise."
+  confidence: low
+  observability: observable
+  market_priced: ignored
+  observability_note: "The 4-week average itself is EIA's own published statistic (observable); whether it is a BETTER forecast anchor than the most recent single observation is a judgment call this registration makes explicitly, not an EIA-endorsed forecasting method."
+
 us_refinery_crude_inputs:
   value: 17.065
   unit: mb/d

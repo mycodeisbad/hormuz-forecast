@@ -488,6 +488,26 @@ events:
     commit: null
     market_reaction_observed: null
 
+  - id: EV-2026-08-03-01
+    date_occurred: 2026-08-03
+    date_logged: 2026-08-03
+    backfilled: false
+    headline: "WPSR registration committed for week ending 2026-07-31 (EIA release 2026-08-05, predictions/2026-08-03-wpsr-registration.md) — first registration under the flow-balance-ex-adjustment primary-metric structure (adjustment graded as its own separate line, per the w/e 2026-07-24 grade-addendum-3 cadence recommendation) and the first to use WoW-change volatility bands for production/imports/refinery/transfers (level-vs-change correction extended from exports-only, 2026-07-26 amendment, to all five flow terms)."
+    source: "predictions/2026-08-03-wpsr-registration.md (this repo's own committed registration; not an external event)."
+    source_tier: primary
+    affects: [
+      "us_crude_production_week_jul24_mbd", "us_crude_production_wow_volatility_mbd",
+      "us_crude_imports_week_jul24_mbd", "us_crude_imports_wow_volatility_mbd",
+      "us_crude_exports_week_jul24_mbd", "us_crude_exports_wow_volatility_mbd",
+      "us_refinery_crude_inputs_week_jul24_mbd", "us_refinery_crude_inputs_wow_volatility_mbd",
+      "us_crude_transfers_to_supply_weekly", "us_crude_transfers_wow_volatility_mbd",
+      "eia_adjustment_4wk_avg_mbd", "spr_current_pace", "spr_draw_week_jul03_mbbl",
+    ]
+    adjudication: NO-CHANGE
+    adjudication_rationale: "Registering a forecast reads params, it does not change them — logged per the standing 'NO-CHANGE entries are required, not optional' discipline (specs/06 event-ledger rule 3) so the registration's own input-param set is on record alongside every other params-affecting event, not silently absent from the ledger just because nothing was edited. The five NEW params this registration introduces (four WoW-volatility bands, one adjustment 4-week-average forecast) were added in the preceding commit as a params/build change, not by this event — this entry documents that the registration CONSUMED them, not that it created them."
+    commit: null
+    market_reaction_observed: null
+
 watch_conditions:
   - param: T_now_crisis2
     trigger: "A new VesselTracker/Kpler/Lloyd's List Hormuz volume or transit-count estimate is published (WPSR-adjacent weekly cadence, per this param's own re-source flag). Re-sourced 2026-07-27 (EV-2026-07-27-02) using VOLUME evidence (VesselTracker Gulf export data, decomposed against Yanbu flows) in place of the prior vessel-COUNT read — future re-sources should prefer volume data over transit counts where both are available."

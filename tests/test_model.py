@@ -1057,6 +1057,21 @@ def test_run_module1_pipeline_deterministic(module1_params: dict[str, float]) ->
 # test_wpsr_registration_rows_are_deterministic below for what remains load-bearing
 # (shape/determinism, not frozen historical values) about this function.
 
+# UPDATE (2026-07-30, identity-versioning fix): this test's underlying guarantee --
+# that the two registered files stay reproducible by code, not just describable in
+# prose -- is RESTORED, not abandoned, by src/us_balance.py's identity versioning
+# (weekly_balance_identity_residual_v1/_v2, IDENTITY_VERSION_CURRENT) plus
+# tests/test_us_balance.py::test_v1_identity_reproduces_registered_figures. The
+# retired test's mistake was pinning the CURRENT generator (always the latest
+# identity version, reading LIVE params.yaml) against a PAST registration's frozen
+# figures -- two things that were never guaranteed to stay in sync once params could
+# legitimately move. The replacement test pins the EXPLICIT v1 code path against the
+# registration's own frozen INPUT VALUES (literal constants copied from the .md
+# files, not live params.yaml) -- a code-path stability test, which the old test
+# never actually was, despite reading as one. See predictions/2026-07-30-identity-
+# version-amendment.md for the full restoration writeup and the backfilled
+# identity_version: v1 declaration for f19a91c/b2087a4.
+
 
 def test_wpsr_registration_rows_are_deterministic(
     module1_params: dict[str, float], raw_params: dict,

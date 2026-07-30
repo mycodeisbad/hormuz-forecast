@@ -1643,11 +1643,55 @@ spr_draw_week_jul17_mbbl:
   band: [5.1, 5.1]
   source: "EIA WPSR (WCSSTUS1), as_of the 2026-07-22 release: SPR level week ending 2026-07-10 = 316.5 Mbbl, week ending 2026-07-17 = 311.4 Mbbl — a 5.1 Mbbl draw over the week. This PRIMARY EIA print CONFIRMS the 311.4 Mbbl figure that specs/06 §6 had earlier flagged as a non-citable third-party tracker relay (dated Jul 22, ahead of the primary release) — now superseded by this dated primary release, safe to cite as a point value."
   as_of: 2026-07-17
-  rationale: "SPR draw for the Jul-17 M1b calibration-gate anchor week — feeds the identity's delta_SPR term (delta_SPR = -5.1 Mbbl). Also the third data point behind spr_current_pace's disclosed 3-week-average tension note above (6.2, 3.0, 5.1 Mbbl/week)."
+  rationale: "SPR draw for the Jul-17 M1b calibration-gate anchor week — feeds the identity's delta_SPR term (delta_SPR = -5.1 Mbbl). Also the third data point behind spr_current_pace's disclosed 3-week-average tension note above (6.2, 3.0, 5.1 Mbbl/week). SUPERSEDED FOR IDENTITY-GATE USE by us_spr_stock_change_week_jul17_mbd (below) — this level-difference-derived figure (316.5-311.4=5.1, already rounded to 0.1 Mbbl precision on both ends) is retained for spr_current_pace's own weekly-draw-series history and the registration's persistence-path assumption, but the calibration gate itself now uses EIA's own directly-published Table 1 line-14 stock-change rate instead."
   confidence: high
   observability: observable
   market_priced: hidden
   observability_note: "EIA weekly petroleum status report — directly observable SPR level series."
+
+# --- STOCK-CHANGE RATES, EIA TABLE 1 LINES 13/14/15 (ADDED 2026-07-30) ---
+# Table 1 publishes the weekly commercial/SPR/total stock CHANGE directly as a
+# kb/d rate (lines 13/14/15) — a more precise source for the calibration-gate
+# identity than differencing two already-rounded 0.1-Mbbl level snapshots
+# (wpsr_commercial_crude_*_mbbl, spr_draw_week_*_mbbl). SUPERSEDES the
+# level-difference derivation for identity-gate use specifically; the level
+# params themselves are unchanged and still correct for their own purposes
+# (headline stock levels, spr_current_pace's weekly-draw history).
+us_commercial_stock_change_week_jul17_mbd:
+  value: 0.287
+  unit: mb/d
+  band: [0.287, 0.287]
+  source: "EIA WPSR Table 1, line 13, week ending 2026-07-17 (restated at full kb/d precision alongside the week-ending-2026-07-24 release, 2026-07-29/30 ingest): commercial crude stock change +287 kb/d (weekly rate)."
+  as_of: 2026-07-17
+  rationale: "Directly-published stock-change RATE, superseding the level-difference derivation (wpsr_commercial_crude_mbbl - wpsr_commercial_crude_prior_mbbl = 411.7-409.7 = 2.0 Mbbl, i.e. 0.286 mb/d before rounding) for the Jul-17 calibration-gate identity check specifically — closes the residual gap against the published +150 kb/d adjustment to ~1 kb/d, down from 29 kb/d at rounded mb/d precision (see specs/06 §7)."
+  confidence: high
+  observability: observable
+  market_priced: ignored
+  observability_note: "EIA weekly petroleum status report, Table 1 — directly published, not derived from level snapshots."
+
+us_spr_stock_change_week_jul17_mbd:
+  value: -0.722
+  unit: mb/d
+  band: [-0.722, -0.722]
+  source: "EIA WPSR Table 1, line 14, week ending 2026-07-17 (restated at full kb/d precision alongside the week-ending-2026-07-24 release, 2026-07-29/30 ingest): SPR stock change -722 kb/d (weekly rate)."
+  as_of: 2026-07-17
+  rationale: "Directly-published stock-change RATE, superseding the level-difference derivation (spr_draw_week_jul17_mbbl = 5.1 Mbbl draw, i.e. -0.729 mb/d before rounding) for the Jul-17 calibration-gate identity check specifically. Cross-check: this value plus us_commercial_stock_change_week_jul17_mbd (0.287 + (-0.722) = -0.435) matches us_total_stock_change_week_jul17_mbd exactly — see that param."
+  confidence: high
+  observability: observable
+  market_priced: hidden
+  observability_note: "EIA weekly petroleum status report, Table 1 — directly published, not derived from level snapshots."
+
+us_total_stock_change_week_jul17_mbd:
+  value: -0.435
+  unit: mb/d
+  band: [-0.435, -0.435]
+  source: "EIA WPSR Table 1, line 15, week ending 2026-07-17 (restated at full kb/d precision alongside the week-ending-2026-07-24 release, 2026-07-29/30 ingest): total crude stock change -435 kb/d (weekly rate). CROSS-CHECK: commercial (+287) + SPR (-722) = -435, matches exactly."
+  as_of: 2026-07-17
+  rationale: "Cross-check only — not consumed by the identity-gate computation directly (which uses the commercial and SPR components separately, matching the six-term identity's own delta_C + delta_spr split), but confirms us_commercial_stock_change_week_jul17_mbd and us_spr_stock_change_week_jul17_mbd sum to EIA's own independently published total-stock-change line, with zero discrepancy."
+  confidence: high
+  observability: observable
+  market_priced: ignored
+  observability_note: "EIA weekly petroleum status report, Table 1 — directly published."
 
 eia_adjustment_derived_jul10_mbd:
   value: 0.6416
@@ -1778,6 +1822,42 @@ spr_draw_week_jul24_mbbl:
   observability: observable
   market_priced: hidden
   observability_note: "EIA weekly petroleum status report, Table 1 — primary, no relay dependency remains."
+
+us_commercial_stock_change_week_jul24_mbd:
+  value: -1.024
+  unit: mb/d
+  band: [-1.024, -1.024]
+  source: "EIA WPSR Table 1, line 13, week ending 2026-07-24: commercial crude stock change -1,024 kb/d (weekly rate). Same underlying print as wpsr_commercial_crude_change_jul24_mbbl's own source (-1,024 kb/d x 7 = -7.168 Mbbl, rounded -7.2 in EIA's highlights) — this param is the un-rounded RATE, that param is EIA's own rounded weekly-total highlight; both are correct, at different precisions."
+  as_of: 2026-07-24
+  rationale: "Directly-published stock-change RATE for the Jul-24 calibration-gate identity check, run alongside the Jul-17 gate re-derivation (specs/06 §7) — using the exact -1.024 mb/d rate (rather than the rounded -7.2 Mbbl weekly total) closes the identity to a 0 kb/d residual against the published -468 kb/d adjustment, versus a 5 kb/d residual at rounded-Mbbl precision (predictions/2026-07-29-wpsr-grade-addendum-2.md §2's -0.473 vs -0.468)."
+  confidence: high
+  observability: observable
+  market_priced: priced
+  observability_note: "EIA weekly petroleum status report, Table 1 — directly published."
+
+us_spr_stock_change_week_jul24_mbd:
+  value: -0.542
+  unit: mb/d
+  band: [-0.542, -0.542]
+  source: "EIA WPSR Table 1, line 14, week ending 2026-07-24: SPR stock change -542 kb/d (weekly rate). Same underlying print as spr_draw_week_jul24_mbbl's own source (-542 kb/d x 7 = -3.794 Mbbl, rounded 3.8) — this param is the un-rounded RATE, that param is EIA's own rounded weekly-total figure; both are correct, at different precisions."
+  as_of: 2026-07-24
+  rationale: "Directly-published stock-change RATE for the Jul-24 calibration-gate identity check — see us_commercial_stock_change_week_jul24_mbd's rationale for the combined effect on the gate residual."
+  confidence: high
+  observability: observable
+  market_priced: hidden
+  observability_note: "EIA weekly petroleum status report, Table 1 — directly published."
+
+us_total_stock_change_week_jul24_mbd:
+  value: -1.566
+  unit: mb/d
+  band: [-1.566, -1.566]
+  source: "EIA WPSR Table 1, line 15, week ending 2026-07-24: total crude stock change -1,566 kb/d (weekly rate). CROSS-CHECK: commercial (-1,024) + SPR (-542) = -1,566, matches exactly."
+  as_of: 2026-07-24
+  rationale: "Cross-check only — confirms us_commercial_stock_change_week_jul24_mbd and us_spr_stock_change_week_jul24_mbd sum to EIA's own independently published total-stock-change line, with zero discrepancy. -1.566 mb/d x 7 = -10.962 Mbbl, matching wpsr_total_crude_change_jul24_mbbl's own flow-side cross-check exactly."
+  confidence: high
+  observability: observable
+  market_priced: ignored
+  observability_note: "EIA weekly petroleum status report, Table 1 — directly published."
 
 wpsr_total_crude_change_jul24_mbbl:
   value: -11.0

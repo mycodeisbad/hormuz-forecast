@@ -48,6 +48,8 @@ from src.us_balance import (
     global_signal_from_steps,
     run_us_balance,
     weekly_balance_identity_residual,
+    weekly_balance_identity_residual_v1,
+    weekly_balance_identity_residual_v2,
     weekly_registration_rows,
     wpsr_week_ending,
 )
@@ -79,6 +81,10 @@ BALANCE_PARAMS = {
     "us_crude_imports_week_jul24_mbd",
     "us_crude_exports_week_jul24_mbd",
     "us_refinery_crude_inputs_week_jul24_mbd",
+    "us_commercial_stock_change_week_jul17_mbd",
+    "us_spr_stock_change_week_jul17_mbd",
+    "us_commercial_stock_change_week_jul24_mbd",
+    "us_spr_stock_change_week_jul24_mbd",
 }
 
 
@@ -132,9 +138,15 @@ def test_calibration_gate_within_band_week_ending_jul17(
     for this week) — still checked against the band for consistency with
     the Jul-10 test, but see test_six_term_identity_verifies_published_
     adjustment_week_ending_jul17 below for the much tighter, non-tautological
-    check this week's data now supports."""
-    delta_C = params["wpsr_commercial_crude_mbbl"] - params["wpsr_commercial_crude_prior_mbbl"]
-    delta_spr = -params["spr_draw_week_jul17_mbbl"]
+    check this week's data now supports.
+
+    delta_C/delta_spr come from EIA Table 1's OWN directly-published
+    stock-change RATES (lines 13/14, 2026-07-30 precision upgrade), not the
+    0.1-Mbbl level-difference derivation — the rate x days=7.0 conversion
+    matches this function's own documented delta_C_mbbl/delta_spr_mbbl
+    convention (a level change over the week)."""
+    delta_C = params["us_commercial_stock_change_week_jul17_mbd"] * 7.0
+    delta_spr = params["us_spr_stock_change_week_jul17_mbd"] * 7.0
 
     residual = weekly_balance_identity_residual(
         production_mbd=params["us_crude_production_weekly"],
@@ -175,15 +187,20 @@ def test_calibration_gate_regression_pin_week_ending_jul10(params: dict[str, flo
 def test_six_term_identity_verifies_published_adjustment_week_ending_jul17(
     params: dict[str, float],
 ) -> None:
-    """VERIFICATION, not a solve (2026-07-29 fix): week ending 2026-07-17 now
-    has an independently-sourced transfers figure, so feeding it into the
-    6-term identity and comparing the result to EIA's own independently-
-    published Adjustment line (Table 1, line 16 — NOT this same figure
-    re-derived) is a genuine, falsifiable check, unlike the old 5-term
-    blended-residual pin this test replaces (formerly pinned against the
-    now-tombstoned eia_adjustment_derived_jul17_mbd)."""
-    delta_C = params["wpsr_commercial_crude_mbbl"] - params["wpsr_commercial_crude_prior_mbbl"]
-    delta_spr = -params["spr_draw_week_jul17_mbbl"]
+    """VERIFICATION, not a solve (2026-07-29 fix, tightened 2026-07-30 with
+    kb/d-precision stock changes): week ending 2026-07-17 now has an
+    independently-sourced transfers figure AND EIA's own directly-published
+    stock-change RATES (Table 1 lines 13/14, superseding the 0.1-Mbbl
+    level-difference derivation), so feeding both into the 6-term identity
+    and comparing the result to EIA's own independently-published Adjustment
+    line (Table 1, line 16 — NOT this same figure re-derived) is a genuine,
+    falsifiable, TIGHT check, unlike the old 5-term blended-residual pin
+    this test replaces (formerly pinned against the now-tombstoned
+    eia_adjustment_derived_jul17_mbd). At kb/d precision the residual closes
+    to ~1 kb/d against the published +150 kb/d, down from a ~29 kb/d gap at
+    rounded mb/d / 0.1-Mbbl-level precision (specs/06 §7)."""
+    delta_C = params["us_commercial_stock_change_week_jul17_mbd"] * 7.0
+    delta_spr = params["us_spr_stock_change_week_jul17_mbd"] * 7.0
     residual = weekly_balance_identity_residual(
         production_mbd=params["us_crude_production_weekly"],
         imports_mbd=params["us_crude_imports_weekly"],
@@ -194,26 +211,28 @@ def test_six_term_identity_verifies_published_adjustment_week_ending_jul17(
         transfers_mbd=params["us_crude_transfers_to_supply_weekly_prior"],
     )
     published_adjustment_jul17_mbd = 0.15  # EIA Table 1, +150 kb/d, week ending 2026-07-17
-    assert residual == pytest.approx(published_adjustment_jul17_mbd, abs=0.05), (
-        "the 6-term identity, fed the sourced transfers figure, should verify (not just "
-        "approximately bound) EIA's own published week-ending-2026-07-17 Adjustment line — "
-        "a mismatch here means one of the sourced inputs (production/imports/exports/"
-        "refinery/transfers) for this week has drifted, not that the published adjustment "
-        "figure is wrong"
+    assert residual == pytest.approx(published_adjustment_jul17_mbd, abs=0.005), (
+        "the 6-term identity, fed kb/d-precision stock changes and the sourced transfers "
+        "figure, should verify (to within ~1 kb/d, not just approximately bound) EIA's own "
+        "published week-ending-2026-07-17 Adjustment line — a mismatch here means one of "
+        "the sourced inputs (production/imports/exports/refinery/transfers/stock-changes) "
+        "for this week has drifted, not that the published adjustment figure is wrong"
     )
 
 
 def test_six_term_identity_closes_week_ending_jul24(params: dict[str, float]) -> None:
-    """VERIFICATION (2026-07-29): week ending 2026-07-24 has every term of
-    the 6-term identity independently sourced from EIA WPSR Table 1 —
-    production, transfers, imports, exports, adjustment, and refinery
-    inputs are ALL directly published, not solved-for. The identity should
-    therefore close almost exactly against the observed total stock
-    change (commercial + SPR) with essentially zero leftover residual —
-    a strong, non-tautological confirmation that the transfers-term fix is
-    correct, not merely plausible."""
-    delta_C = params["wpsr_commercial_crude_change_jul24_mbbl"]
-    delta_spr = -params["spr_draw_week_jul24_mbbl"]
+    """VERIFICATION (2026-07-29, tightened 2026-07-30 with kb/d-precision
+    stock changes): week ending 2026-07-24 has every term of the 6-term
+    identity independently sourced from EIA WPSR Table 1 — production,
+    transfers, imports, exports, adjustment, refinery inputs, AND now the
+    commercial/SPR stock-change RATES (lines 13/14, superseding the rounded
+    -7.2 Mbbl / 3.8 Mbbl weekly-total figures) are ALL directly published,
+    not solved-for or level-difference-derived. The identity should
+    therefore close almost EXACTLY (0 kb/d residual) against the observed
+    total stock change — a strong, non-tautological confirmation that the
+    transfers-term fix is correct, not merely plausible."""
+    delta_C = params["us_commercial_stock_change_week_jul24_mbd"] * 7.0
+    delta_spr = params["us_spr_stock_change_week_jul24_mbd"] * 7.0
     implied_adjustment = weekly_balance_identity_residual(
         production_mbd=params["us_crude_production_week_jul24_mbd"],
         imports_mbd=params["us_crude_imports_week_jul24_mbd"],
@@ -223,12 +242,109 @@ def test_six_term_identity_closes_week_ending_jul24(params: dict[str, float]) ->
         delta_spr_mbbl=delta_spr,
         transfers_mbd=params["us_crude_transfers_to_supply_weekly"],
     )
-    assert implied_adjustment == pytest.approx(params["eia_adjustment_term"], abs=0.05), (
-        "with every term independently sourced for week ending 2026-07-24, the identity "
-        "should close almost exactly against EIA's own published Adjustment line — a "
+    assert implied_adjustment == pytest.approx(params["eia_adjustment_term"], abs=0.001), (
+        "with every term independently sourced at kb/d precision for week ending "
+        "2026-07-24, the identity should close almost exactly against EIA's own "
+        "published Adjustment line — a "
         "material mismatch here would mean a sourced input for this week is wrong, since "
         "there is no unsourced residual left to absorb the difference"
     )
+
+
+# --- Identity versioning (2026-07-30): code-path stability, not frozen params ---
+
+
+def test_v1_alias_matches_v2_with_zero_transfers() -> None:
+    """weekly_balance_identity_residual_v1 must be exactly equivalent to v2
+    with transfers_mbd=0.0 — v1 is preserved as a callable alias of v2's
+    ORIGINAL (pre-transfers) behavior, not a second, independently
+    maintained implementation that could drift from it."""
+    kwargs = dict(
+        production_mbd=13.8, imports_mbd=5.8, exports_mbd=3.35,
+        refinery_inputs_mbd=17.1, delta_C_mbbl=2.0, delta_spr_mbbl=-5.1,
+    )
+    assert weekly_balance_identity_residual_v1(**kwargs) == pytest.approx(
+        weekly_balance_identity_residual_v2(**kwargs, transfers_mbd=0.0)
+    )
+    # The generic alias (used by every ordinary call site) means the CURRENT
+    # version, v2 — not v1.
+    assert weekly_balance_identity_residual is weekly_balance_identity_residual_v2
+
+
+def test_v1_identity_reproduces_registered_figures() -> None:
+    """CODE-PATH STABILITY test (2026-07-30, identity-versioning fix) —
+    replaces tests/test_model.py::test_wpsr_registration_reproduces_
+    registered_figures (retired 2026-07-29, commit 2252a7d, tombstoned as
+    superseded-by-design, see predictions/2026-07-30-identity-version-
+    amendment.md).
+
+    That retired test read LIVE params.yaml and asserted the CURRENT
+    generator reproduced predictions/2026-07-28-wpsr-registration.md
+    (commit f19a91c) / its amendment (commit b2087a4) — a guarantee that
+    necessarily breaks the moment any input param is legitimately re-sourced
+    (exactly what happened 2026-07-29, when eia_adjustment_term and
+    transfers were sourced), because it conflated "the code still computes
+    v1 correctly" with "params haven't moved since registration."
+
+    This test separates those two questions: it feeds
+    weekly_balance_identity_residual_v1 (via weekly_registration_rows) the
+    EXACT input values f19a91c/b2087a4 recorded in their own Step 1 / Step
+    2b tables — literal constants, not live params.yaml reads — and checks
+    the CURRENT code still reproduces the CURRENT registered figures
+    exactly. If this ever fails, the v1 arithmetic itself has drifted
+    (a real bug); it is never fixed by re-reading params.yaml, because no
+    params.yaml is read here at all."""
+    week_ending = datetime.date(2026, 7, 24)
+
+    # Frozen inputs, copied from predictions/2026-07-28-wpsr-registration.md
+    # Step 1 (production/imports/refinery, adjustment central+prior band)
+    # and predictions/2026-07-26-wpsr-registration-amendment.md Step 2/3
+    # (exports' amended WoW-volatility band, adjustment's operational band).
+    production = (13.8, 13.5, 14.0)
+    imports = (5.8, 5.7, 5.8)
+    exports = (3.35, 3.35 - 0.75, 3.35 + 0.75)  # amended band, commit b2087a4
+    refinery_inputs = (17.1, 17.0, 17.2)
+    adjustment = (0.524, 0.4071, 0.6416)  # operational band, commit f19a91c Step 2b
+
+    spr_draw_by_path = {
+        "spr_halt": 0.0,
+        "spr_persistence_recent_pace": (3.0 + 5.1) / 2.0,
+        "spr_accelerated": 6.2,
+    }
+    expected_commercial_central = {
+        "spr_halt": -2.282,
+        "spr_persistence_recent_pace": 1.768,
+        "spr_accelerated": 3.918,
+    }
+
+    total_row_by_path = {}
+    for path, spr_draw in spr_draw_by_path.items():
+        rows = weekly_registration_rows(
+            week_ending,
+            production=production, imports=imports, exports=exports,
+            refinery_inputs=refinery_inputs, adjustment=adjustment,
+            spr_draw_central_mbbl=spr_draw, spr_scenario=path,
+            # transfers deliberately omitted (defaults to (0.0, 0.0, 0.0)) —
+            # this IS what makes this call v1: no transfers term at all.
+        )
+        by_metric = {r.metric: r for r in rows}
+        total_row_by_path[path] = by_metric["total_us_crude_delta_mbbl"]
+        commercial = by_metric["commercial_crude_delta_mbbl"]
+        assert commercial.central == pytest.approx(expected_commercial_central[path], abs=5e-4), (
+            f"{path}: expected registered commercial Δ {expected_commercial_central[path]}, "
+            f"got {commercial.central}"
+        )
+
+    # total_us_crude_delta_mbbl is SPR-policy-independent by construction —
+    # identical across all three paths, matching the registration's own claim.
+    totals = list(total_row_by_path.values())
+    for t in totals[1:]:
+        assert t.central == pytest.approx(totals[0].central, abs=1e-9)
+        assert t.band == pytest.approx(totals[0].band, abs=1e-9)
+
+    assert totals[0].central == pytest.approx(-2.282, abs=5e-4)
+    assert totals[0].band[0] == pytest.approx(-11.850, abs=5e-4)
+    assert totals[0].band[1] == pytest.approx(5.891, abs=5e-4)
 
 
 # --- Daily ledger: no negative stocks, ledger conservation ---

@@ -163,7 +163,30 @@ def run_us_balance(
     return steps
 
 
-def weekly_balance_identity_residual(
+# --- Identity versioning (2026-07-30) ---
+#
+# The crude-balance identity has been used in two forms. Both are kept
+# CALLABLE under explicit version names so a registration generated under
+# either form stays reproducible by version, not just by param — params
+# move (that's expected, specs/06 §6); the ARITHMETIC a given registration
+# used must not silently move out from under it.
+#
+# v1 (SUPERSEDED-BUT-PRESERVED, 2026-07-24 adjudication): five-term identity,
+#   production + imports - exports + adjustment = refinery_inputs + delta_C + delta_spr
+#   No transfers term. This is the EXACT form that generated
+#   predictions/2026-07-28-wpsr-registration.md (commit f19a91c) and its
+#   amendment predictions/2026-07-26-wpsr-registration-amendment.md (commit
+#   b2087a4), both for week ending 2026-07-24.
+#
+# v2 (CURRENT, 2026-07-29 WPSR grade-addendum-2 fix): six-term identity,
+#   adding `transfers` (transfers to crude oil supply, EIA WPSR Table 1) as
+#   its own additive term — see module docstring for why (v1 silently
+#   blended transfers into the "adjustment" residual). Every registration
+#   from week ending 2026-07-24's grading onward uses v2.
+IDENTITY_VERSION_CURRENT = "v2"
+
+
+def weekly_balance_identity_residual_v2(
     production_mbd: float,
     imports_mbd: float,
     exports_mbd: float,
@@ -173,8 +196,8 @@ def weekly_balance_identity_residual(
     days: float = 7.0,
     transfers_mbd: float = 0.0,
 ) -> float:
-    """Solve the weekly crude-balance identity for the residual term that
-    closes it:
+    """CURRENT identity version (v2). Solve the weekly crude-balance
+    identity for the residual term that closes it:
 
         production + transfers + imports - exports + residual
             = refinery_inputs + delta_C/days + delta_spr/days   (as mb/d rates)
@@ -183,13 +206,14 @@ def weekly_balance_identity_residual(
     (new level - old level; `delta_spr_mbbl` is negative during an SPR
     draw) — the same convention src/spr.py uses for its own level state.
 
-    `transfers_mbd` defaults to 0.0 (the ORIGINAL, pre-2026-07-29 behavior):
-    when the transfers line isn't independently known, the returned residual
-    is a BLENDED figure — EIA's own published "Adjustment" line PLUS
-    transfers, not adjustment alone (this is exactly what went unnoticed for
-    the week-ending-2026-07-10 calibration anchor, still undecomposed as of
-    this fix — see params.yaml eia_adjustment_derived_jul10_mbd). When a
-    real `transfers_mbd` figure IS supplied (weeks ending 2026-07-17 and
+    `transfers_mbd` defaults to 0.0 (the v1 behavior — see
+    `weekly_balance_identity_residual_v1`): when the transfers line isn't
+    independently known, the returned residual is a BLENDED figure — EIA's
+    own published "Adjustment" line PLUS transfers, not adjustment alone
+    (this is exactly what went unnoticed for the week-ending-2026-07-10
+    calibration anchor, still undecomposed as of this fix — see
+    params.yaml eia_adjustment_derived_jul10_mbd). When a real
+    `transfers_mbd` figure IS supplied (weeks ending 2026-07-17 and
     2026-07-24), this function returns the TRUE adjustment residual net of
     the known transfers flow — which should now equal EIA's own published
     Adjustment line almost exactly, since that line is independently
@@ -199,6 +223,43 @@ def weekly_balance_identity_residual(
     net_flow_mbbl = (production_mbd + transfers_mbd + imports_mbd - exports_mbd - refinery_inputs_mbd) * days
     adjustment_mbbl = delta_C_mbbl + delta_spr_mbbl - net_flow_mbbl
     return adjustment_mbbl / days
+
+
+def weekly_balance_identity_residual_v1(
+    production_mbd: float,
+    imports_mbd: float,
+    exports_mbd: float,
+    refinery_inputs_mbd: float,
+    delta_C_mbbl: float,
+    delta_spr_mbbl: float,
+    days: float = 7.0,
+) -> float:
+    """SUPERSEDED-BUT-PRESERVED (2026-07-29, WPSR grade-addendum-2 pass).
+    The ORIGINAL five-term identity — no transfers term at all — that
+    generated predictions/2026-07-28-wpsr-registration.md (commit
+    `f19a91c`, registered 2026-07-25) and its amendment
+    predictions/2026-07-26-wpsr-registration-amendment.md (commit
+    `b2087a4`, registered 2026-07-26), both for week ending 2026-07-24.
+
+    Kept callable, not deleted: a registration that declares
+    `identity_version: v1` in its machine-readable header (specs/06 §5)
+    must stay reproducible by the code, not just describable in prose. Do
+    NOT use this for any new registration — see `IDENTITY_VERSION_CURRENT`
+    and `weekly_balance_identity_residual_v2` for the current form.
+    """
+    return weekly_balance_identity_residual_v2(
+        production_mbd, imports_mbd, exports_mbd, refinery_inputs_mbd,
+        delta_C_mbbl, delta_spr_mbbl, days=days, transfers_mbd=0.0,
+    )
+
+
+# Backward-compatible name: every existing call site (src/model.py,
+# tests/test_us_balance.py) uses this name to mean "the current version" —
+# kept as a plain alias rather than rewriting every call site to spell out
+# `_v2`, since spelling out the version only matters where a registration's
+# DECLARED version must be pinned (weekly_registration_rows below, and the
+# reproduction test), not at every ordinary call site.
+weekly_balance_identity_residual = weekly_balance_identity_residual_v2
 
 
 def wpsr_week_ending(d: datetime.date) -> datetime.date:

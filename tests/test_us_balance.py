@@ -347,6 +347,134 @@ def test_v1_identity_reproduces_registered_figures() -> None:
     assert totals[0].band[1] == pytest.approx(5.891, abs=5e-4)
 
 
+def test_v2_identity_reproduces_registered_figures() -> None:
+    """CODE-PATH STABILITY test (2026-08-03, amendment to predictions/2026-
+    08-03-wpsr-registration.md, registered commit 4f8745c) — mirrors
+    test_v1_identity_reproduces_registered_figures's pattern exactly, for
+    the v2 (six-term, with transfers) identity and the NEW flow-balance-
+    ex-adjustment registration structure that registration introduced.
+
+    Feeds weekly_registration_rows the EXACT frozen input values 4f8745c's
+    own Step 1/2 tables recorded — literal constants, not live params.yaml
+    reads, so this test stays a fixed point even as params.yaml legitimately
+    moves (e.g. the SAME commit's own amendment widens
+    us_crude_transfers_wow_volatility_mbd from ±2 to ±42 kb/d for FUTURE
+    registrations — that widening must not change what this test asserts
+    4f8745c itself already said). `adjustment=(0.0, 0.0, 0.0)` is what makes
+    the `total_us_crude_delta_mbbl` row the ex-adjustment PRIMARY metric
+    (not a solved residual) — the defining feature of the v2 registration
+    structure, distinct from v1's total-including-adjustment metric."""
+    week_ending = datetime.date(2026, 7, 31)
+
+    # Frozen inputs, copied from predictions/2026-08-03-wpsr-registration.md
+    # Step 1 (centrals) and Step 2 (WoW-change half-widths, AS REGISTERED —
+    # transfers ±0.002, the pre-amendment value 4f8745c actually used).
+    production = (13.796, 13.796 - 0.063, 13.796 + 0.063)
+    transfers = (0.226, 0.226 - 0.002, 0.226 + 0.002)
+    imports = (5.683, 5.683 - 0.124, 5.683 + 0.124)
+    exports = (3.467, 3.467 - 0.75, 3.467 + 0.75)
+    refinery_inputs = (17.336, 17.336 - 0.271, 17.336 + 0.271)
+
+    rows = weekly_registration_rows(
+        week_ending,
+        production=production, imports=imports, exports=exports,
+        refinery_inputs=refinery_inputs, adjustment=(0.0, 0.0, 0.0),
+        transfers=transfers,
+        spr_draw_central_mbbl=0.0, spr_scenario="spr_halt",  # unused by the SPR-independent `total` row
+    )
+    primary = next(r for r in rows if r.metric == "total_us_crude_delta_mbbl")
+    assert primary.central == pytest.approx(-7.686, abs=5e-4)
+    assert primary.band[0] == pytest.approx(-16.156, abs=5e-4)
+    assert primary.band[1] == pytest.approx(0.784, abs=5e-4)
+
+    # Adjustment line: forecast = 4-week average (0.008 mb/d), band spans
+    # the two observed weekly extremes (-0.468, +0.150 mb/d), both x7 days.
+    adjustment_central = 0.008 * 7.0
+    adjustment_band = (-0.468 * 7.0, 0.150 * 7.0)
+    assert adjustment_central == pytest.approx(0.056, abs=5e-4)
+    assert adjustment_band[0] == pytest.approx(-3.276, abs=5e-4)
+    assert adjustment_band[1] == pytest.approx(1.050, abs=5e-4)
+
+    # Total (derived composite) and the three SPR conditionals.
+    total_central = primary.central + adjustment_central
+    assert total_central == pytest.approx(-7.630, abs=5e-4)
+
+    spr_current_pace = 0.646429  # mb/d, re-derived 2026-07-29/30
+    spr_draw_by_path = {
+        "spr_halt": 0.0,
+        "spr_persistence_recent_pace": spr_current_pace * 7.0,
+        "spr_accelerated": 6.2,
+    }
+    expected_commercial_central = {
+        "spr_halt": -7.630,
+        "spr_persistence_recent_pace": -3.105,
+        "spr_accelerated": -1.430,
+    }
+    for path, draw in spr_draw_by_path.items():
+        commercial_central = total_central + draw
+        assert commercial_central == pytest.approx(expected_commercial_central[path], abs=5e-4), (
+            f"{path}: expected registered commercial Δ {expected_commercial_central[path]}, "
+            f"got {commercial_central}"
+        )
+
+
+# --- Standing test: every predictions/*.md with an identity_version header ---
+# --- has a matching reproduction test (2026-08-03 amendment) ------------------
+
+# Maps a predictions/*.md filename (relative to ROOT) to the name of the test
+# function IN THIS MODULE that reproduces its registered figures — the
+# registry a new registration's author must extend when they add a new
+# `identity_version:` header, per the amendment's own instruction that this
+# check should catch a registration that never got a reproduction test.
+IDENTITY_VERSION_REPRODUCTION_TESTS: dict[str, str] = {
+    "predictions/2026-08-03-wpsr-registration.md": "test_v2_identity_reproduces_registered_figures",
+}
+
+
+def _frontmatter(path) -> dict | None:
+    """Parse a predictions/*.md file's YAML frontmatter (the block between
+    the FIRST and SECOND lines that are exactly '---'), or None if the file
+    has no such block. Older prediction files without a real machine-
+    readable header (pre-specs/06-§5 convention) often contain '---' as
+    markdown horizontal rules or Table separators in the BODY, which is
+    exactly why this only looks at the first fenced block, not any '---'
+    occurrence anywhere in the file."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if not lines or lines[0].strip() != "---":
+        return None
+    for i in range(1, len(lines)):
+        if lines[i].strip() == "---":
+            import yaml as _yaml
+            return _yaml.safe_load("\n".join(lines[1:i])) or {}
+    return None
+
+
+def test_every_predictions_file_with_identity_version_has_reproduction_test() -> None:
+    """STANDING TEST (2026-08-03 amendment): any predictions/*.md whose
+    machine-readable header declares `identity_version` must have a
+    corresponding, actually-defined reproduction test registered in
+    IDENTITY_VERSION_REPRODUCTION_TESTS above — catches a future
+    registration that adds the header but never gets the code-path-
+    stability test that header is supposed to promise."""
+    import tests.test_us_balance as this_module
+
+    predictions_dir = ROOT / "predictions"
+    failures: list[str] = []
+    for path in sorted(predictions_dir.glob("*.md")):
+        fm = _frontmatter(path)
+        if not fm or "identity_version" not in fm:
+            continue
+        rel = f"predictions/{path.name}"
+        test_name = IDENTITY_VERSION_REPRODUCTION_TESTS.get(rel)
+        if test_name is None:
+            failures.append(f"{rel} (identity_version={fm['identity_version']!r}): no entry in registry")
+            continue
+        if not callable(getattr(this_module, test_name, None)):
+            failures.append(f"{rel}: registry points at {test_name!r}, which is not a defined test function")
+
+    assert not failures, "registration(s) missing a reproduction test:\n" + "\n".join(failures)
+
+
 # --- Daily ledger: no negative stocks, ledger conservation ---
 
 

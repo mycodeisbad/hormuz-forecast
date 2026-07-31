@@ -1659,17 +1659,29 @@ us_refinery_crude_inputs_wow_volatility_mbd:
   market_priced: priced
   observability_note: "The WoW change is directly observable ex-post from consecutive EIA WPSR prints; the forward-looking band on the next such change is estimated from only two data points."
 
+us_crude_transfers_4wk_avg_mbd:
+  value: 0.268
+  unit: mb/d
+  band: [0.268, 0.268]
+  source: "EIA WPSR Table 1, 4-week-average column, week ending 2026-07-24 release: transfers to crude oil supply 4-week average 268 kb/d — versus the current (most recent) week's 226 kb/d (us_crude_transfers_to_supply_weekly)."
+  as_of: 2026-07-24
+  rationale: "Cross-check anchor added 2026-08-03 (amendment to predictions/2026-08-03-wpsr-registration.md, registered 4f8745c): the single WoW delta (228->226 kb/d = 2 kb/d) that us_crude_transfers_wow_volatility_mbd's ORIGINAL band was built from is CONTRADICTED by this 4-week-average figure — a 42 kb/d gap between the current week (226) and the 4-week average (268) implies real intra-window variation well beyond what the single observed WoW delta suggested, meaning at least one OTHER week inside that 4-week window moved by considerably more than 2 kb/d. Used to widen us_crude_transfers_wow_volatility_mbd's band — see that param's own updated rationale."
+  confidence: medium
+  observability: observable
+  market_priced: ignored
+  observability_note: "EIA weekly petroleum status report, Table 1 — directly published 4-week-average statistic."
+
 us_crude_transfers_wow_volatility_mbd:
   value: 0.0
   unit: mb/d (week-over-week change)
-  band: [-0.002, 0.002]
-  source: "ONE observed WoW change only: week ending 2026-07-17 -> 2026-07-24, 228 -> 226 kb/d = -2 kb/d (us_crude_transfers_to_supply_weekly vs _prior). No week ending 2026-07-10 figure exists — the Jul-10 transfers/adjustment split is an open data request (docs/event_ledger.yaml watch condition on wpsr_commercial_crude_prior_mbbl, registered 2026-07-30), so only ONE WoW delta is available for this term, not two."
-  as_of: 2026-07-24
-  rationale: "Level-vs-change correction for transfers, but with the THINNEST evidence base of any term in this registration: n=1, not n=2 — a single data point cannot bound a range, only report what happened once. The resulting ±2 kb/d band is mechanically the output of this registration's own stated method (max observed |WoW change| as half-width), but should be read as a placeholder pending the Jul-10 data request's resolution, not as a calibrated estimate of transfers' true week-to-week volatility. Flagged explicitly in the registration prose as this week's weakest band, not silently presented alongside the n=2 bands above as though equally supported."
+  band: [-0.042, 0.042]
+  source: "WIDENED 2026-08-03 (amendment to predictions/2026-08-03-wpsr-registration.md, registered 4f8745c): the original ±2 kb/d band (from the single observed WoW delta, week ending 2026-07-17 -> 2026-07-24, 228 -> 226 kb/d) is CONTRADICTED by EIA Table 1's own 4-week-average column — 268 kb/d average vs. 226 kb/d current week, a 42 kb/d gap (us_crude_transfers_4wk_avg_mbd). A 4-week average sitting 42 kb/d above the current week, when the only observed WEEK-TO-WEEK delta was just 2 kb/d, is only possible if some OTHER week inside that window moved by considerably more than 2 kb/d — direct evidence that the true one-week volatility this band is meant to capture is understated by relying on a single observed WoW delta alone. Half-width raised to 42 kb/d (the current-vs-4-week-average gap), the minimum defensible correction — even this may still understate true volatility, since it is a floor derived from an AVERAGE-vs-POINT comparison, not a second directly observed WoW delta (see rationale below)."
+  as_of: 2026-08-03
+  rationale: "Level-vs-change correction for transfers, STILL the thinnest-evidence term in this registration even after widening: the true limitation was never just n=1 (one observed WoW delta) — it is that NO independent second delta exists at all, so this correction infers volatility indirectly (from a 4-week-average-vs-current-week gap) rather than directly (from a second observed week-to-week change). The Jul-10 transfers/adjustment split remains an open data request (docs/event_ledger.yaml watch condition on wpsr_commercial_crude_prior_mbbl, registered 2026-07-30) that would supply a genuine second data point — resolving it is the correct fix, not a further mechanical widening of this inferred floor. 42 kb/d is stated as AT LEAST the right half-width (per the amendment's own instruction: 'widen to at least 42 kb/d'), not a calibrated estimate — treat it as a floor, not a ceiling, on transfers' true one-week volatility."
   confidence: low
   observability: estimated
   market_priced: ignored
-  observability_note: "The single available WoW change is directly observable ex-post; with only one data point, the forward-looking band is barely more than a restatement of that one observation, not an estimate in any real sense."
+  observability_note: "The 4-week-average cross-check is directly observable (EIA Table 1); the INFERENCE from it to a one-week volatility floor is this registration's own reasoning, not an EIA-published change statistic — genuinely weaker evidence than a second directly observed WoW delta would be."
 
 eia_adjustment_4wk_avg_mbd:
   value: 0.008

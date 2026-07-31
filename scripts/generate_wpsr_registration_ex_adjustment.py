@@ -53,6 +53,26 @@ def _generating_commit() -> str | None:
         return None
 
 
+def _generating_commit_date(commit: str | None) -> str | None:
+    """The actual commit date of `commit` (YYYY-MM-DD, local to the commit's
+    own author date) — added 2026-08-03 (amendment to predictions/2026-08-03-
+    wpsr-registration.md) after that registration's hand-assembled `registered:`
+    frontmatter field (2026-08-03) didn't match its generating commit's real
+    date (4f8745c landed 2026-07-30) — the second such date-label mismatch.
+    Whoever hand-assembles the .md registration from this script's output
+    should copy THIS field into `registered:`, not a supplied/guessed date."""
+    if commit is None:
+        return None
+    try:
+        out = subprocess.run(
+            ["git", "log", "-1", "--format=%ad", "--date=short", commit],
+            cwd=ROOT, capture_output=True, text=True, check=True,
+        )
+        return out.stdout.strip()
+    except Exception:
+        return None
+
+
 def _band(params: dict, raw: dict, central_key: str, vol_key: str) -> tuple[float, float, float]:
     """(central, lo, hi) for a term whose CENTRAL is a persistence value and
     whose BAND is a WoW-change-volatility param (central 0.0, symmetric)."""
@@ -102,10 +122,15 @@ def build_registration() -> dict:
         for path, draw in spr_draw_by_path.items()
     }
 
+    generating_commit = _generating_commit()
     return {
         "week_ending": WEEK_ENDING.isoformat(),
         "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "generating_commit": _generating_commit(),
+        "generating_commit": generating_commit,
+        # The commit's ACTUAL date — copy this into the .md's `registered:`
+        # frontmatter field, not a separately supplied/guessed date. See
+        # _generating_commit_date's docstring for why this field exists.
+        "registered_date": _generating_commit_date(generating_commit),
         "primary_metric": {
             "name": "flow_balance_ex_adjustment_mbbl",
             "central": primary.central,
@@ -132,7 +157,7 @@ def main() -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(reg, indent=2) + "\n", encoding="utf-8")
     print(f"Generated w/e {reg['week_ending']} ex-adjustment registration -> {out_path}")
-    print(f"  generating_commit: {reg['generating_commit']}")
+    print(f"  generating_commit: {reg['generating_commit']} (dated {reg['registered_date']})")
     print(f"  primary (ex-adjustment): central={reg['primary_metric']['central']:.3f} "
           f"band={[round(x, 3) for x in reg['primary_metric']['band']]}")
     print(f"  adjustment line: central={reg['adjustment_line']['central']:.3f} "

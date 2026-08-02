@@ -783,27 +783,38 @@ def test_scenario_branches_pass_config_guard(params: dict[str, float]) -> None:
 
 
 def test_futures_anchors_from_params_are_crisis2_clock(params: dict[str, float]) -> None:
-    """The live params.yaml anchors must be the five re-sourced crisis-2.0-clock
-    points (day 6/8/14/15/18), sorted ascending, not the old benign-clock set."""
+    """The live params.yaml anchors must be the seven re-sourced crisis-2.0-clock
+    points (day 0/1/6/8/14/15/18), sorted ascending, not the old benign-clock set.
+    Day 0/1 (indices 5/6, added 2026-08-02) are PRIMARY EIA SPOT anchors,
+    superseding the flat backfill from day 6 that used to run days 0-5 at
+    the day-6 FUTURES-settlement price — see futures_anchor_price_5's own
+    params.yaml rationale for the instrument-mismatch disclosure."""
     from src.model import futures_implied_anchors_from_params
 
     anchors = futures_implied_anchors_from_params(params)
     days = [a[0] for a in anchors]
     assert days == sorted(days)
-    assert days == [6.0, 8.0, 14.0, 15.0, 18.0]
-    assert anchors[0][1] == pytest.approx(84.95)
+    assert days == [0.0, 1.0, 6.0, 8.0, 14.0, 15.0, 18.0]
+    assert anchors[0][1] == pytest.approx(74.46)
     assert anchors[-1][1] == pytest.approx(90.83)
 
 
 def test_futures_anchors_flat_backfill_before_first_anchor(params: dict[str, float]) -> None:
-    """Before day 6, the interpolator flat-backfills from the first anchor's
-    price (documented clamp behavior of src.price._piecewise_linear_price_path)."""
+    """Before day 0 (the crisis-2.0 init epoch itself, and now the FIRST real
+    anchor — 2026-08-02 fix), the interpolator flat-backfills from that
+    anchor's price (documented clamp behavior of
+    src.price._piecewise_linear_price_path). t=0 IS the first anchor now, so
+    this only tests the clamp trivially at the boundary; the meaningful
+    former gap (days 0-5 flat-backfilling from day 6's $84.95) no longer
+    exists — see test_futures_anchors_from_params_are_crisis2_clock."""
     from src.model import futures_implied_anchors_from_params
     from src.price import compute_p_mkt
 
     anchors = futures_implied_anchors_from_params(params)
     p_mkt_day0 = compute_p_mkt("futures_implied", 0, params["P0"], 0.0, params["P0"], 0.0, futures_anchors=anchors)
-    assert p_mkt_day0 == pytest.approx(84.95)
+    assert p_mkt_day0 == pytest.approx(74.46)
+    p_mkt_before_day0 = compute_p_mkt("futures_implied", -5, params["P0"], 0.0, params["P0"], 0.0, futures_anchors=anchors)
+    assert p_mkt_before_day0 == pytest.approx(74.46)
 
 
 def test_futures_anchors_flat_hold_beyond_last_anchor(params: dict[str, float]) -> None:

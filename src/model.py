@@ -474,22 +474,24 @@ def futures_implied_anchors_from_params(params: dict[str, float]) -> list[tuple[
     """Build the (day, price) anchor list for the 'futures_implied' P_mkt mode
     from params.yaml's futures_anchor_day_*/futures_anchor_price_*.
 
-    These anchor the OBSERVED EIA weekly Brent spot price path during the crisis
-    (all prices sourced from EIA weekly Brent Spot Price FOB series, retrieved
-    2026-07-06):
-      day 0  ($72.00, P0 pre-war) → day 44 ($124.61, Apr 10 primary peak) →
-      day 65 ($119.63, May 1 secondary peak) → day 107 ($93.76, Jun 12) →
-      day 113 ($81.00, Jun 19) → day 121 ($73.63, Jun 26, near-P0) →
-      day 265 ($70, Dec implied, estimated) → day 365 ($68, end-2026, estimated).
-
-    The curve priced near-P0 by Jun 26 (day 121) — FIVE DAYS before Q3 started
-    (day 126) and ~12 days before China reserve exhaustion (~day 133). The
-    'futures_implied' run makes that timing tension explicit: P_star (rationing-
-    avoidance price from the physical balance) is compared against the market's
-    own realized price path rather than the EIA forecast path.
+    STALE DOCSTRING FIXED 2026-08-02 — this previously described the
+    benign-clock/v1.0 anchor set (day 0 = 2026-02-25, tombstoned at git tag
+    v1.0-benign-wrap), not the crisis-2.0 anchors actually loaded since the
+    2026-07-24 re-source. The CURRENT crisis-2.0-clock (day 0 = 2026-07-09)
+    anchor set, params.yaml futures_anchor_day_0..6:
+      day 0  ($74.46, EIA spot, added 2026-08-02) → day 1 ($74.34, EIA spot)
+      → day 6 ($84.95, Sep-futures settlement, relayed) → day 8 ($88.10)
+      → day 14 ($99.17) → day 15 ($97.00) → day 18 ($90.83).
+    Days 0/1 are EIA SPOT price (Table 11); days 6+ are Sep-2026 FUTURES
+    settlement (relayed sources) — an instrument mismatch disclosed, not
+    reconciled, in futures_anchor_price_5's own params.yaml rationale.
+    Re-source weekly alongside the EIA WPSR release cadence; this is a dated
+    snapshot, not a standing feed (params.yaml futures_anchor_vintage).
 
     Anchors are sorted by day value before return so that non-sequential index
-    numbers (e.g. futures_anchor_day_6/7 added later) work correctly.
+    numbers (e.g. futures_anchor_day_5/6, added 2026-08-02 for day 0/1
+    despite their higher index, or any future futures_anchor_day_7+) work
+    correctly — index order is add-order, not day order.
     """
     indices = sorted(
         int(k.removeprefix("futures_anchor_day_"))

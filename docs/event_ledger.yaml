@@ -508,6 +508,64 @@ events:
     commit: null
     market_reaction_observed: null
 
+  - id: EV-2026-08-02-01
+    date_occurred: 2026-08-02
+    date_logged: 2026-08-02
+    backfilled: false
+    headline: "EIA WPSR issue released 2026-07-15 (Table 1, week ending 2026-07-10, plus its own week-ago column for week ending 2026-07-03) ingested — RESOLVES the week-ending-2026-07-10 transfers/adjustment-split open data request (watch condition on wpsr_commercial_crude_prior_mbbl, registered 2026-07-30, REMOVED by this entry). Published Jul-10: production 13,861; transfers 225; imports 5,689; exports 3,721; refinery 17,123; adjustment +400 kb/d — six-term identity closes to -669 kb/d vs. published total -668 (1 kb/d gap). Published Jul-3: production 13,860; transfers 393; imports 5,629; exports 3,262; refinery 17,024; adjustment -49 kb/d — six-term identity closes EXACTLY to -453 kb/d, matching the published total with zero residual."
+    source: "EIA Weekly Petroleum Status Report, Table 1, issue released 2026-07-15, week ending 2026-07-10 (data), with week-ago column for week ending 2026-07-03. User-supplied PDF."
+    source_tier: primary
+    affects: [
+      "us_crude_production_weekly_prior", "us_crude_imports_weekly_prior",
+      "us_crude_exports_weekly_prior", "us_refinery_crude_inputs_prior",
+      "us_crude_transfers_to_supply_week_jul10_mbd", "eia_adjustment_week_jul10_mbd",
+      "us_commercial_stock_change_week_jul10_mbd", "us_spr_stock_change_week_jul10_mbd",
+      "us_total_stock_change_week_jul10_mbd", "us_crude_production_week_jul03_mbd",
+      "us_crude_transfers_to_supply_week_jul03_mbd", "us_crude_imports_week_jul03_mbd",
+      "us_crude_exports_week_jul03_mbd", "us_refinery_crude_inputs_week_jul03_mbd",
+      "eia_adjustment_week_jul03_mbd", "us_commercial_stock_change_week_jul03_mbd",
+      "us_spr_stock_change_week_jul03_mbd", "us_total_stock_change_week_jul03_mbd",
+      "eia_adjustment_derived_jul10_mbd", "us_crude_exports_wow_volatility_mbd",
+      "us_crude_transfers_wow_volatility_mbd", "eia_adjustment_4wk_avg_mbd",
+      "spr_current_pace",
+    ]
+    adjudication: UPDATED
+    adjudication_rationale: "STRUCTURAL RESOLUTION, not a refinement: the four WoW-reconstructed Jul-10 estimates (production/imports/exports/refinery _prior params) are superseded by primary published values (corrections of 2, 11, 3, and 35 kb/d respectively — refinery's WoW reconstruction carried the largest, previously-undetected error). eia_adjustment_derived_jul10_mbd (the last remaining blended adjustment+transfers residual, 0.6416 mb/d) is TOMBSTONED — the real split (adjustment 0.400, transfers 0.225, sum 0.625) confirms the blend was reasonably close but not exact, same pattern as the week-ending-2026-07-17 resolution. With a THIRD WoW observation now available for production/imports/refinery/exports and transfers gaining its first-ever second and third observations, all five WoW-volatility bands are RE-DERIVED (see predictions/2026-08-02-wpsr-registration-amendment-2.md for the full band table) — transfers widens sharply from 42 to 168 kb/d (a directly observed delta now exists, superseding the inferred 4-week-average floor); production/imports/refinery unchanged (existing max-observed-WoW-change already dominated by the Jul10-17/Jul17-24 pair); exports' mechanical baseline rises from 368 to 459 kb/d but stays under the retained 750 kb/d discretionary widening. eia_adjustment_4wk_avg_mbd and spr_current_pace are both re-derived off the now-four-observation series — see that amendment for the full before/after."
+    commit: null
+    market_reaction_observed: null
+
+  - id: EV-2026-08-02-02
+    date_occurred: 2026-08-02
+    date_logged: 2026-08-02
+    backfilled: false
+    headline: "Gulf import zeroing timeline dated across three releases: Saudi Arabia/Iraq weekly crude imports were ALREADY 0 kb/d by week ending 2026-07-03; the Jul-10 release's own 4-week-average column still showed 14 and 18 kb/d for the two sources (an unordered pair — country attribution not confirmed in the source data supplied); by week ending 2026-07-24, even the 4-week average reached 0/0 (EV-2026-07-29-04). Over the same window, Venezuela's 4-week-average import level rose to 587 kb/d (Jul 10) and 630 kb/d (Jul 24), ~14.7x the year-ago figure (40 kb/d, Jul-10 release's own year-ago comparison column)."
+    source: "EIA WPSR Table 1 country-of-origin import detail, issue released 2026-07-15 (week ending 2026-07-10, with week-ago column for week ending 2026-07-03); corroborating EV-2026-07-29-04 (week ending 2026-07-24 release)."
+    source_tier: primary
+    affects: [
+      "us_crude_imports_saudi_arabia_week_jul03_mbd", "us_crude_imports_iraq_week_jul03_mbd",
+      "us_crude_imports_gulf_4wk_avg_jul10_low_mbd", "us_crude_imports_gulf_4wk_avg_jul10_high_mbd",
+      "us_crude_imports_venezuela_jul10_4wk_avg_mbd", "us_crude_imports_venezuela_year_ago_mbd",
+      "us_crude_imports_saudi_arabia_jul24_mbd", "us_crude_imports_iraq_jul24_mbd",
+      "us_crude_imports_venezuela_jul24_mbd",
+    ]
+    adjudication: WATCH
+    adjudication_rationale: "DATES the transition (weekly print zero by Jul 3, 4-week average zero by Jul 24) without asserting it was abrupt — the Jul-10 4-week averages (14, 18 kb/d) show the rolling window still blending in earlier nonzero weeks, consistent with a gradual runoff rather than a single-week cliff. Venezuela's concurrent rise (40 -> 587 -> 630 kb/d) is recorded as the SUBSTITUTION SOURCE finding, but per specs/06 §6's 'hypothesis is a cross-check, not a finding' discipline (added this same pass), this is a TIMING CORRELATION, not a proven causal substitution — no claim that specific Venezuelan cargoes replaced specific lost Gulf cargoes. No param VALUE is adjusted by this entry beyond what EV-2026-08-02-01 already ingested; this event's own purpose is to place the already-sourced figures into a dated timeline, and to log the Venezuela correlation as a watched, not confirmed, hypothesis."
+    commit: null
+    market_reaction_observed: null
+
+  - id: EV-2026-08-02-03
+    date_occurred: 2026-08-02
+    date_logged: 2026-08-02
+    backfilled: false
+    headline: "MOU-collapse spot-price move, Jul 7-8 (crisis-2.0 clock days -2/-1, pre-model-horizon): EIA spot Brent moved $71.78 (Jul 7) -> $76.50 (Jul 8) -> $74.46 (Jul 9, crisis-2.0 day 0) — a ~$4.72 one-day spike that had faded to within ~$3 of the pre-move level within 24 hours."
+    source: "EIA Table 11 (spot Brent, EIA-calculated from daily prints), 2026-07-06 through 2026-07-10."
+    source_tier: primary
+    affects: ["brent_spot_daily_jul06_2026_usd", "brent_spot_daily_jul07_2026_usd", "brent_spot_daily_jul08_2026_usd", "futures_anchor_price_5", "futures_anchor_price_6"]
+    adjudication: WATCH
+    adjudication_rationale: "Logged as an OBSERVATION, explicitly NOT a finding — one data point on how quickly a spot-price move can fade (faded within a single day here), which is not enough to characterize this crisis's general price-response-to-news dynamics, still less to forecast how any FUTURE news-driven move will behave (specs/06 §6: 'No P_mkt forecasts anywhere'). Recorded because it falls inside the newly-added day-0/1 primary spot-anchor window (futures_anchor_price_5/6, EV-2026-08-02-01's futures-anchor fix) and a reader tracing that window's own context should find this move on the record, not have to re-derive it from the raw EIA series."
+    commit: null
+    market_reaction_observed: null
+
 watch_conditions:
   - param: T_now_crisis2
     trigger: "A new VesselTracker/Kpler/Lloyd's List Hormuz volume or transit-count estimate is published (WPSR-adjacent weekly cadence, per this param's own re-source flag). Re-sourced 2026-07-27 (EV-2026-07-27-02) using VOLUME evidence (VesselTracker Gulf export data, decomposed against Yanbu flows) in place of the prior vessel-COUNT read — future re-sources should prefer volume data over transit counts where both are available."
@@ -621,9 +679,3 @@ watch_conditions:
     next_review: 2026-08-12
     resource_action: "Re-run the channel-decomposed back-out (mandated/physical/price-elastic three-way split) against the freshest EIA STEO/OMR demand-swing figure; re-verify eps_h's band against any newly published 2026-episode-specific elasticity estimate before re-centering."
 
-  - param: wpsr_commercial_crude_prior_mbbl
-    trigger: "OPEN DATA REQUEST (2026-07-30, kb/d-precision gate-closing pass) — the transfers/adjustment split for week ending 2026-07-10 (this param's own week) is already published, not awaiting a future release: it sits in the WEEK-AGO column of the EIA WPSR released 2026-07-22 (data week ending 2026-07-17), Table 1 lines 1 (production), 4 (imports), 9 (exports), 12 (refinery inputs), 16 (adjustment), 17 (transfers to crude oil supply), and 13/14/15 (commercial/SPR/total stock-change rates). This repo has not yet retrieved that specific column — the Jul-17/Jul-24 gates were closed to kb/d precision (2026-07-30) using each week's OWN release, but the week-ago column of an ALREADY-RETRIEVED release (the Jul-22 WPSR) was not re-read for its Jul-10 data. Flagged, not fabricated: do not estimate or back-solve a Jul-10 adjustment/transfers split from any other week's ratio or average. (Attached to this param rather than eia_adjustment_derived_jul10_mbd, which is EXEMPT_PARAMS-listed as a computed residual, not independently watchable — this watch is about retrieving the RAW Table 1 lines the residual would be decomposed from, not about watching the residual itself.)"
-    expected_direction: "Retrieving this column would let eia_adjustment_derived_jul10_mbd (currently a BLENDED published-adjustment-plus-transfers figure, 0.6416 mb/d) be decomposed into its two published components, matching the treatment already applied to weeks ending 2026-07-17 and 2026-07-24 (eia_adjustment_term / us_crude_transfers_to_supply_weekly_prior). No directional expectation on the split itself — this is a data-retrieval gap, not an uncertain estimate with a plausible direction."
-    cadence: event_driven
-    next_review: 2026-08-06
-    resource_action: "Retrieve the week-ago column (week ending 2026-07-10) from the EIA WPSR released 2026-07-22, Table 1 lines 1/4/9/12/16/17 and 13/14/15; add us_crude_production_weekly_prior/us_crude_imports_weekly_prior/us_crude_exports_weekly_prior/us_refinery_crude_inputs_prior kb/d-precision companions plus a us_crude_transfers_to_supply_week_jul10_mbd and a directly-sourced eia_adjustment_term observation for week ending 2026-07-10, exactly matching the Jul-17/Jul-24 param pattern; then decompose eia_adjustment_derived_jul10_mbd and tombstone it in favor of the sourced figures, per the transfers-fix precedent (specs/06 §6)."

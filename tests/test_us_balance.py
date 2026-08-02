@@ -428,6 +428,10 @@ def test_v2_identity_reproduces_registered_figures() -> None:
 # check should catch a registration that never got a reproduction test.
 IDENTITY_VERSION_REPRODUCTION_TESTS: dict[str, str] = {
     "predictions/2026-08-03-wpsr-registration.md": "test_v2_identity_reproduces_registered_figures",
+    # The 2026-07-30 amendment carries the same identity_version (v2,
+    # unchanged) in its own header because it amends this same registration's
+    # band, not its identity form — same test covers both.
+    "predictions/2026-07-30-wpsr-registration-amendment.md": "test_v2_identity_reproduces_registered_figures",
 }
 
 

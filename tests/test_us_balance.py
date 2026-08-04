@@ -481,6 +481,9 @@ IDENTITY_VERSION_REPRODUCTION_TESTS: dict[str, str] = {
     # unchanged) in its own header because it amends this same registration's
     # band, not its identity form — same test covers both.
     "predictions/2026-07-30-wpsr-registration-amendment.md": "test_v2_identity_reproduces_registered_figures",
+    # Same reasoning as the 2026-07-30 amendment above — amends the band
+    # (WoW-volatility half-widths, adjustment forecast), not the identity form.
+    "predictions/2026-08-02-wpsr-registration-amendment-2.md": "test_v2_identity_reproduces_registered_figures",
 }
 
 

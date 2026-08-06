@@ -566,6 +566,19 @@ events:
     commit: null
     market_reaction_observed: null
 
+  - id: EV-2026-08-06-01
+    date_occurred: 2026-08-06
+    date_logged: 2026-08-06
+    backfilled: false
+    headline: "Corridor-coupling diagnostic (docs/analysis/corridor_coupling_diagnostic.md): tested whether observed Gulf shut-ins are offtake-constrained (P_gulf ~= T + BP) against sourced day-0 values. Identity FAILS by 4.34 mb/d (T+BP=9.8 vs P_gulf_init=5.459) — bypass capacity alone (8.8) already exceeds observed production, so egress capacity is not currently the binding constraint. Backed-out BP_effective (holding T at its sourced value) = 4.459 mb/d, implying ~38% Yanbu-leg survival — above BP_yanbu_residual_blockade's own band ceiling (2.0 mb/d, ~29%). Three candidate explanations (BP overstated / T overstated / shut-ins damage-driven, perm_loss understated) reported, not adjudicated. May point: no dated T or BP estimate exists, flagged as a data gap, not interpolated. June point: approximate only (non-contemporaneous BP, scope-unconfirmed shut-in-to-production conversion), same qualitative direction but not cleanly comparable; also surfaces an unresolved ~3 mb/d IEA-vs-EIA disagreement about the same June shut-in figure, independent of this diagnostic's own question."
+    source: "docs/analysis/corridor_coupling_diagnostic.md (this repo's own read-only analysis, not an external event)."
+    source_tier: primary
+    affects: []
+    adjudication: NO-CHANGE
+    adjudication_rationale: "READ-ONLY diagnostic, no mechanism/param/src change per the task's own scope — logged per the standing 'NO-CHANGE entries are required, not optional' discipline (specs/06 event-ledger rule 3) so the analysis and its inputs are on record. Does not resolve, and does not attempt to resolve, whether BP_now, T_now_crisis2, or perm_loss should move — see the diagnostic's own §5 for what data would be needed to adjudicate between its three candidate explanations. affects is empty because no params.yaml entry was read as a NEW input beyond what BP_now/BP_adcop_leg/BP_yanbu_leg/BP_yanbu_residual_blockade/T_now_crisis2/T_prewar/P_gulf_init/P_gulf_prewar already individually disclose in their own sourcing."
+    commit: null
+    market_reaction_observed: null
+
 watch_conditions:
   - param: T_now_crisis2
     trigger: "A new VesselTracker/Kpler/Lloyd's List Hormuz volume or transit-count estimate is published (WPSR-adjacent weekly cadence, per this param's own re-source flag). Re-sourced 2026-07-27 (EV-2026-07-27-02) using VOLUME evidence (VesselTracker Gulf export data, decomposed against Yanbu flows) in place of the prior vessel-COUNT read — future re-sources should prefer volume data over transit counts where both are available."

@@ -579,6 +579,97 @@ events:
     commit: null
     market_reaction_observed: null
 
+  - id: EV-2026-06-03-01
+    date_occurred: 2026-06-03
+    date_logged: 2026-08-09
+    backfilled: true
+    headline: "KPC (Shaikh Khaled Ahmad Al-Sabah, MD international marketing) stated Kuwaiti production would return to ~70% of normal in 6-8 weeks, remaining 30% ~a further month; refineries to normal in 2-3 weeks. July outturn (Reuters, source-based): 1.971 mb/d = 77% of the Feb-26 EIA baseline (2,560 kb/d), reached ~6 weeks after the 2026-06-18 MOU — broadly on schedule, slightly ahead."
+    source: "Shaikh Khaled Ahmad Al-Sabah, KPC MD international marketing, S&P Global Energy ME conference, 2026-06-03 (PR: Reuters via BOE Report, Zawya); July outturn PR: Reuters, source-based. docs/research/2026-08-06-gulf-production-response-hormuz-reopening.md §4.2, §9."
+    source_tier: press
+    affects: []
+    adjudication: NO-CHANGE
+    adjudication_rationale: "Recorded as the first observed restart-speed calibration point for the corridor-coupling build (docs/analysis/corridor_coupling_diagnostic.md) — KPC's stated schedule is testable against outturn and was broadly met. No params.yaml param is re-sourced from this: P_fast/tau_fast/recovery_onset_day are calibrated to the EIA STEO restoration language (specs/06 §4 cut list), not to this single-producer operator statement; a KPC-specific production-restart param does not exist in this model. affects left empty accordingly — see specs/06 §7 for where a future country-level restart-speed calibration would land."
+    commit: null
+    market_reaction_observed: null
+
+  - id: EV-2026-07-03-01
+    date_occurred: 2026-07-03
+    date_logged: 2026-08-09
+    backfilled: true
+    headline: "Kpler: Gulf floating storage awaiting Hormuz transit fell from a 96 mb peak (late April 2026) to ~23 mb (early July 2026) — financed roughly 3.0 mb/d of June's 6.5 mb/d Gulf export surge (IEA July OMR: exports +6.5 mb/d, production +3.5 mb/d), an export-vs-production wedge of ~1.86x driven by destocking rather than new output."
+    source: "Kpler via Reuters/CNBC (V), as_of 2026-07-03; IEA July OMR (P), published 2026-07-10, for the +6.5/+3.5 export/production decomposition. docs/research/2026-08-06-gulf-production-response-hormuz-reopening.md §4.1(3), §9, §10."
+    source_tier: relay
+    affects: []
+    adjudication: WATCH
+    adjudication_rationale: "STRUCTURAL GAP, not a param re-source: the model has no floating-storage state variable, so there is no params.yaml entry to update. Consequence flagged in specs/06 §7 (new 'Floating-storage state — structural gap' entry): any corridor-coupling calibration keyed off EXPORT data (rather than production data) overstates the production response by ~2x while the storage buffer lasts; ~23 mb remained at crisis-2.0 day 0 (2026-07-08/09), close to exhaustion. affects left empty because no live param carries this state — the gap itself is the finding. Scoped as part of the corridor-coupling build, not resolved in this ingest."
+    commit: null
+    market_reaction_observed: null
+
+  - id: EV-2026-07-09-01
+    date_occurred: 2026-07-09
+    date_logged: 2026-08-09
+    backfilled: true
+    headline: "Al Jazeera: vessels recovering June Hormuz throughput (to ~28 transits/day, IMF PortWatch) sailed via two corridors — Iranian waters and Omani waters under US oversight — while 'the central section of the strait, where the seabed is believed to be most mined, remains largely unused.' June's corridor and export recovery (Gulf exports to 16.1 mb/d, IEA July OMR) was therefore achieved via route substitution AROUND the minefield, with the mines still in place, not by clearing them."
+    source: "Al Jazeera (PR), 2026-07-09, reporting IMF PortWatch Hormuz transit-count data (P); IEA July OMR (P), published 2026-07-10, for the 16.1 mb/d export figure. docs/research/2026-08-06-gulf-production-response-hormuz-reopening.md §2.4, §4.2, §9."
+    source_tier: press
+    affects: ["demining_days", "escape_date_band_central_day", "cumulative_rationing_band_central_mbbl"]
+    adjudication: UPDATED
+    adjudication_rationale: "demining_days as a HARD GATE on ANY corridor recovery is FALSIFIED for partial recovery — June's throughput and export recovery occurred with the central minefield untouched, via route substitution, not demining. Whether a hard demining gate binds for FULL corridor recovery (return to the ~20 mb/d pre-war ceiling) remains untested by this evidence — the substituted routes have their own capacity limits distinct from the mined central channel's. demining_days' own params.yaml rationale is flagged with this falsification note (metadata only, value unchanged — the param still gates full-recovery mechanisms not exercised by June's partial-recovery evidence). This ALSO flags escape_date_band_central_day and cumulative_rationing_band_central_mbbl (both model-derived from a sweep that currently treats demining_days as gating recovery onset structurally, specs/06 §7) as REVISION-PENDING: if the demining gate is restructured to ungate partial recovery, the expected direction is the escape date moving EARLIER — not yet re-run, not yet re-sourced, the current 240-day central value must not be cited without this flag until the gate mechanism is rebuilt. See specs/06 §7 for the full revision-flag text."
+    commit: null
+    market_reaction_observed: null
+
+  - id: EV-2026-07-27-03
+    date_occurred: 2026-07-27
+    date_logged: 2026-08-09
+    backfilled: true
+    headline: "Planet Labs satellite imagery (via AP, in BNN Bloomberg) shows smoke rising from the Aramco Abqaiq crude-processing facility, 2026-07-27 — the third perm_loss-trigger-qualifying strike event post-dating the handoff's verification commit (eaa14f7, 2026-07-25): Jizan refinery fire (2026-07-25, EV-2026-07-25-02), Yanbu missile-intercept attempt (2026-07-25, EV-2026-07-25-03), and now Abqaiq (2026-07-27)."
+    source: "Planet Labs imagery via AP, in BNN Bloomberg (PR), 2026-07-27. docs/research/2026-08-06-gulf-production-response-hormuz-reopening.md §5.3, §9."
+    source_tier: press
+    affects: ["perm_loss"]
+    adjudication: WATCH
+    adjudication_rationale: "perm_loss's own event-driven re-sourcing trigger has now FIRED a third time — Abqaiq is the highest-consequence single node in the global crude system, and the public record contains a confirmed strike image with no damage assessment, no throughput figure, no downtime estimate in between. Per perm_loss's own re-sourcing discipline ('re-source on major strike events, not on a cadence'), this is logged as trigger-fired and AWAITING EVIDENCE — perm_loss is NOT incremented on an image alone. Counter-evidence on severity, recorded for balance, not adjudicated either way: Aramco CEO Amin Nasser (2026-08-04 Q2 earnings call, PR) said recent attacks 'had caused some production interruptions' but he was confident Aramco could restore operations quickly, that Aramco restores damaged facilities 'six times faster than the industry average' (third-party-verified claim), and that 'production, exports and domestic fuel supplies remain intact' with no SPR draw. Context: Aramco total hydrocarbon production 9.46-9.5 mboe/d in Q2 2026 vs 12.61 mboe/d in Q1 2026 (PR, company results 2026-08-04) — a real quarter-over-quarter decline, though not attributable to Abqaiq specifically from public data. perm_loss's own params.yaml rationale is annotated with this trigger-fired-3x note; value unchanged pending evidence."
+    commit: null
+    market_reaction_observed: null
+
+  - id: EV-2026-08-05-01
+    date_occurred: 2026-08-05
+    date_logged: 2026-08-09
+    backfilled: true
+    headline: "Energy Aspects (Richard Bronze), via Reuters: Yanbu loadings averaged 3.0 mb/d after the 2026-07-20 Houthi blockade declaration, against a 3.8 mb/d April-June average — independently corroborating docs/analysis/corridor_coupling_diagnostic.md's (2026-08-06) backed-out BP_effective (~4.459 mb/d: ADCOP 1.8 + observed Yanbu ~3.0 = ~4.8 mb/d total bypass, close to the diagnostic's 4.459 figure)."
+    source: "Energy Aspects (Richard Bronze) via Reuters (V), as_of 2026-08-05. docs/research/2026-08-06-gulf-production-response-hormuz-reopening.md §3.4, §5.1, §9."
+    source_tier: relay
+    affects: ["BP_yanbu_residual_blockade"]
+    adjudication: UPDATED
+    adjudication_rationale: "BP_yanbu_residual_blockade's prior band ceiling (2.0 mb/d, ~29% of the 7.0 mb/d pre-blockade baseline) sits BELOW this observed post-blockade value (3.0 mb/d, ~43%) — the band was too narrow, not merely imprecise. Re-sourced: central 3.0 mb/d (from 1.0), band widened to [0.0, 3.5] mb/d (from [0.0, 2.0]), source Energy Aspects, confidence low (V/relay-tier, single-source, no second confirming read yet). Floor retained at 0.0 (full closure remains inside the disclosed uncertainty); ceiling set at 3.5 to keep the observed 3.0 mb/d comfortably inside the band rather than pinned at its edge. This is the value edit explicitly authorized by this ingest task (BP_yanbu_residual_blockade band only) — no other param value changes in this commit."
+    commit: null
+    market_reaction_observed: null
+
+  - id: EV-2026-08-05-02
+    date_occurred: 2026-08-05
+    date_logged: 2026-08-09
+    backfilled: true
+    headline: "July Gulf crude+condensate export cross-section (Kpler/Vortexa via Reuters): Iraq and Kuwait (no Hormuz bypass option) exports UP m/m (Iraq +9 additional VLCC loadings, roughly doubling June); Saudi Arabia and UAE (bypass-capable via Yanbu/ADCOP) exports DOWN — the opposite pattern from what a pure Hormuz-corridor-collapse story predicts (the Hormuz-dependent producers should fall hardest if Hormuz is the binding constraint)."
+    source: "Kpler/Vortexa via Reuters (V), as_of 2026-08-05. docs/research/2026-08-06-gulf-production-response-hormuz-reopening.md §5.2, §9."
+    source_tier: relay
+    affects: []
+    adjudication: NO-CHANGE
+    adjudication_rationale: "Recorded as evidence that the late-July export decline is Bab al-Mandab-driven, not Hormuz-driven — the Houthi Red Sea blockade (declared 2026-07-20, EV-2026-07-20-01) hits exactly the bypass route (Yanbu) that had been substituting for Hormuz, while Hormuz-dependent flows (Iraq, Kuwait) kept clearing a backlog. Branch a (crisis2_baseline, Hormuz collapse) and branch b (bab_al_mandab_closure) are NOT cleanly separable in the July data — any parameter fitted to the July decline as a whole would be a composite of both corridors. No param re-sourced from this cross-sectional pattern alone; see specs/06 §7 for the cross-referenced disclosed-gap note."
+    commit: null
+    market_reaction_observed: null
+
+  - id: EV-2026-04-28-01
+    date_occurred: 2026-04-28
+    date_logged: 2026-08-09
+    backfilled: true
+    headline: "UAE announced its exit from OPEC and OPEC+, effective 2026-05-01. IEA's July OMR OPEC+ production table (published 2026-07-10) consequently omits the UAE entirely — the largest single contributor to the June Gulf production recovery (EIA-implied +1.10 mb/d; OPEC-relayed +1.64 mb/d) does not appear in that table at all."
+    source: "Emirates News Agency via Enerdata, CFR, Al Jazeera (PR), 2026-04-28. docs/research/2026-08-06-gulf-production-response-hormuz-reopening.md §1, §3.2."
+    source_tier: press
+    affects: []
+    adjudication: NO-CHANGE
+    adjudication_rationale: "NO-CHANGE param-wise — no params.yaml entry keys off the OPEC+ table's country membership. Recorded as a SOURCES.md warning instead: any reader reconciling Gulf June-recovery figures against IEA's own printed OPEC+ table (rather than its all-country Gulf aggregate) will understate the recovery by ~1.1-1.6 mb/d purely from this membership change, a trap distinct from any of the report's genuine data conflicts (C1-C10)."
+    commit: null
+    market_reaction_observed: null
+
 watch_conditions:
   - param: T_now_crisis2
     trigger: "A new VesselTracker/Kpler/Lloyd's List Hormuz volume or transit-count estimate is published (WPSR-adjacent weekly cadence, per this param's own re-source flag). Re-sourced 2026-07-27 (EV-2026-07-27-02) using VOLUME evidence (VesselTracker Gulf export data, decomposed against Yanbu flows) in place of the prior vessel-COUNT read — future re-sources should prefer volume data over transit counts where both are available."

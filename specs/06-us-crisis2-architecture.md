@@ -472,3 +472,83 @@ Beyond either bound: ordinal only. Both anchors are named params.yaml entries (`
 *Original framing:* `config.yaml` currently has a single `scenario: benign` value; `docs/ARCHITECTURE.md` implies renaming to `adverse`; this spec's cut list implies a further `crisis2` value.
 
 **RESOLVED: single `config.yaml`** with an expanded `scenario` enum (`benign | adverse | crisis2`), **plus a load-time validation guard** that fails loudly on inconsistent scenario/vintage combinations rather than allowing a silent misconfiguration. Four specific checks (void-anchor guard, removed-param guard, scope guard, cape-ledger guard) are specified in §2, "Config validation guard." Implementation lands with the params/config build task (§8, step 1).
+
+---
+
+## 10. Corridor-production coupling and two-stage recovery (v2)
+
+**Status: BINDING design for builds C1–C3 (ingested 2026-08-11, verbatim from the design chat below). Source: design chat, 2026-08-06.** C1 implements §2 and §4 below (two-stage corridor recovery, floating-storage state); production coupling (§1, §3) is C2, with `P_gulf` remaining exogenous through C1.
+
+> ### 0. What this replaces and why
+> Two current structures are contradicted by observed data. First, P_gulf is an exogenous constant (5.459),
+> but June showed production responding to corridor state: partial reopening → production +3.5 mb/d within
+> the month. Second, branch-d recovery is gated by demining_days (45) + lag_arrival (45) = a 90-day floor
+> before any arrival, but June recovered to 16.1 mb/d of Gulf exports with mines in place, via route
+> substitution. The March 2027 escape date inherits the falsified gate and is flagged unciteable until this
+> lands.
+>
+> ### 1. The mechanism, in one paragraph
+> Gulf production is the smaller of what producers can pump and what can leave the region:
+> P_gulf(t) = min(P_capacity(t), offtake(t) + storage_absorption(t)), where offtake = T + BP_effective, and
+> storage absorption is bounded by a small finite headroom (tanks are full — that is the observed state).
+> When offtake rises, production follows it upward on a two-stage restart ramp; when offtake falls,
+> production falls to meet it after a short tolerance (storage headroom buys days, not weeks). Production
+> stops being an input and becomes an output of corridor state. One consequence to accept explicitly: the
+> model's day-0 continuity value for P_gulf must now be reproduced by the mechanism
+> (5.459 ≈ T 1.0 + BP_effective ~4.5), not asserted — which the corridor diagnostic already showed it does,
+> to within 0.35.
+>
+> ### 2. Corridor recovery: two stages, not one gate
+> - Stage 1 — route substitution (ungated). On a de-escalation trigger, T recovers toward T_partial_ceiling
+>   with onset in days, not months. Calibration from June: throughput went from ~0.45×prewar-equivalent
+>   conditions toward a level supporting 16.1 mb/d all-route exports within ~3 weeks of the June 8 lull,
+>   with ~37% of the ramp predating the MOU itself. Parameters: T_partial_ceiling (central ~0.55×prewar,
+>   band [0.4, 0.7] — reflecting that June's peak week ran well above the monthly average; provenance
+>   V-tier, wide), partial_onset_days (central 5, band [2, 10]), partial_ramp_days (central 14,
+>   band [7, 21]).
+> - Stage 2 — full recovery (demining-gated). T above T_partial_ceiling toward T_ceiling requires the
+>   central channel, so demining_days survives — but it gates only the increment above partial, not first
+>   arrival. lag_arrival continues to apply to shipments in transit as before (it was never the falsified
+>   part; it is sea-time, and it stays on both stages).
+>
+> ### 3. Production restart: onset and completion are different numbers
+> Replace the single-lag restart with a ramp anchored on the one observed trajectory (Kuwait: KPC stated
+> 70% in 6–8 weeks, delivered 77% at ~6 weeks): restart_onset_days (central 10, band [5, 21] — response
+> visible within the month, unmeasurable finer; disclosed), restart_halflife_days (central ~30,
+> band [20, 50], set so ~75% of the gap to capacity closes by week 6). P_capacity = pre-war baseline −
+> perm_loss − damage_shutin, where damage_shutin is the new second channel from the diagnostic — explicitly
+> a residual, band [0, 2], central 0.5, PROVISIONAL, with the June response as the identifying evidence that
+> the offtake channel dominates. Shut-down direction uses the same ramp shape with shutdown_lag_days
+> (short — Kuwait's force majeure came within ~2 weeks of the closure; central 10, band [5, 21]).
+>
+> ### 4. Floating storage: one small state, two jobs
+> New state FS(t), initialized 23 Mbbl (Kpler via Reuters, V-tier, early July). It drains into offtake when
+> corridor capacity exceeds production (the June wedge: destocking financed 3.0 of the 6.5 export surge)
+> and absorbs briefly when production exceeds offtake, capped at FS_cap (96 observed peak as the ceiling
+> anchor). Its calibration role is the important one: export data ≠ production data while FS is draining —
+> the coupling must be fit to production figures, with the 1.86× June wedge as the check that the FS
+> mechanism reproduces the export overshoot. No new loadings assumption needed; it is a passthrough buffer,
+> not the cape ledger.
+>
+> ### 5. What deliberately stays out
+> Route-dependent lag per bypass leg (Suez/Cape reroute) — the lag_arrival scalar absorbs it at current
+> precision, disclosed. Storage-cycling damage to reservoirs (cycling_damage_rate from the earlier draft) —
+> cut; perm_loss plus damage_shutin covers the current evidence without a speculative mechanism. Any
+> probabilistic MOU-collapse hazard — duration stays a swept scenario input.
+>
+> ### 6. Calibration targets and acceptance tests
+> (a) Day-0 continuity: mechanism reproduces P_gulf ≈ 5.46 from T=1.0, BP_effective≈4.5 (uses the
+> re-sourced BP_yanbu 3.0). (b) June replay: under stage-1 recovery with June-like corridor inputs,
+> production rises 3–4 mb/d within a month while exports rise ~1.8–2× that, FS draining ~70 Mbbl over the
+> episode window. (c) Kuwait trajectory: a single-producer-scaled run hits 70–80% of baseline at 6 weeks.
+> (d) July replay: corridor collapse plus Yanbu 3.8→3.0 produces an export decline concentrated in
+> bypass-dependent flows. (e) All existing green tests stay green; the branch-d escape date is expected to
+> change and its regression pins are re-derived, not preserved.
+>
+> ### 7. Honest limits, stated up front
+> The Saudi June sign conflict (C3) means calibration target (b) rests on a two-of-three source vote. Every
+> corridor number carries the ±30% pre-war-baseline uncertainty and AIS-degradation downward bias. The
+> onset parameters are bounded by monthly data and cannot be sharpened from public sources — bands stay
+> wide by design. And the escape date that comes out the other side will be earlier and less certain than
+> March 2027: partial flows arriving in days shortens the famine, but partial-ceiling uncertainty widens
+> the band. That trade — a more honest, blurrier headline — is the point of the revision.

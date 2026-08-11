@@ -880,11 +880,47 @@ demining_days:
   band: [40, 50]
   source: "ClearView/GEF"
   as_of: null
-  rationale: "Central-channel demining gate before steepest throughput recovery. FALSIFICATION NOTE (2026-08-09, Pass-1 MOU natural-experiment ingest, docs/event_ledger.yaml EV-2026-07-09-01): as a HARD GATE on ANY corridor recovery, this is FALSIFIED for PARTIAL recovery — June 2026's corridor/export recovery (throughput to ~28 transits/day, Gulf exports to 16.1 mb/d) occurred via route substitution around the still-mined central channel (Al Jazeera, 2026-07-09), not via demining. Whether the gate holds for FULL recovery (return to the ~20 mb/d pre-war ceiling, which the substituted routes cannot reach on their own capacity) remains UNTESTED by this evidence. Value unchanged pending a restructured mechanism (partial recovery ungated via route substitution, full recovery demining-gated) — see specs/06 §7 revision flag. Do not cite this param's hard-gate behavior for partial-recovery scenarios without that flag."
+  rationale: "Central-channel demining gate before steepest throughput recovery. FALSIFICATION NOTE (2026-08-09, Pass-1 MOU natural-experiment ingest, docs/event_ledger.yaml EV-2026-07-09-01): as a HARD GATE on ANY corridor recovery, this is FALSIFIED for PARTIAL recovery — June 2026's corridor/export recovery (throughput to ~28 transits/day, Gulf exports to 16.1 mb/d) occurred via route substitution around the still-mined central channel (Al Jazeera, 2026-07-09), not via demining. Whether the gate holds for FULL recovery (return to the ~20 mb/d pre-war ceiling, which the substituted routes cannot reach on their own capacity) remains UNTESTED by this evidence. Value unchanged pending a restructured mechanism (partial recovery ungated via route substitution, full recovery demining-gated) — see specs/06 §7 revision flag. Do not cite this param's hard-gate behavior for partial-recovery scenarios without that flag. RESTRUCTURED 2026-08-11 (coupling build C1, specs/06 §10 'Corridor recovery: two stages, not one gate'): the falsification note above is now RESOLVED by construction rather than merely flagged — this param gates ONLY stage 2 (recovery above T_partial_ceiling toward T_ceiling, src.recovery.throughput_T_two_stage) in the full_de_escalation branch. Stage 1 (route substitution, up to T_partial_ceiling) is UNGATED by demining_days, driven instead by partial_onset_days/partial_ramp_days below — matching June's actual partial-recovery evidence. Value unchanged (45 days); only its scope narrowed from 'gates all recovery' to 'gates the increment above partial.'"
   confidence: medium
   observability: estimated
   market_priced: hidden
   observability_note: "Explicitly a 'recovery time constant' — the task's own estimated-category example."
+
+T_partial_ceiling:
+  value: 0.55
+  unit: fraction_of_prewar
+  band: [0.40, 0.70]
+  source: "Pass-1 MOU natural-experiment research doc (docs/research/2026-08-06-gulf-production-response-hormuz-reopening.md), V-tier: June 2026 all-route Gulf exports reached 16.1 mb/d (IEA July OMR) against a pre-war baseline of ~24 mb/d (T_prewar x an assumed ~1.2 all-route/Hormuz-only ratio is NOT used here — 16.1/prewar-equivalent conditions is the coupling spec's own framing, specs/06 §10 item 2), with peak weeks running materially above the monthly average."
+  as_of: 2026-08-06
+  rationale: "Stage-1 ceiling (specs/06 §10 'Corridor recovery: two stages, not one gate'): the level route-substitution-only recovery can reach WITHOUT demining the central channel — above this, further throughput gain requires the mined channel itself (stage 2, demining_days-gated). Central ~0.55xT_prewar reflects June's peak-week evidence running well above the monthly-average read that would otherwise anchor a lower central value; band [0.40, 0.70] is deliberately wide (V-tier, single-episode calibration). BASELINE CAVEAT (same as T_now_crisis2/T_ceiling, docs/SOURCES.md C2): inherits the ~±30% pre-war Hormuz transit baseline uncertainty on top of this band, since it is itself a xT_prewar fraction."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "A model-fitted calibration target (June's observed export level, reinterpreted as a throughput ceiling), not a directly published throughput fraction."
+
+partial_onset_days:
+  value: 5
+  unit: days
+  band: [2, 10]
+  source: "Pass-1 MOU natural-experiment research doc, V-tier: stranded tankers began exiting within days of the MOU/early-June lull; confirmed Hormuz shipments within <=6 days (docs/research/2026-08-06-gulf-production-response-hormuz-reopening.md §4.2, §9)."
+  as_of: 2026-08-06
+  rationale: "Days from the de-escalation trigger (deescalation_trigger_day_crisis2) to the START of stage-1 throughput ramp (specs/06 §10 item 2) — response ONSET, not completion (see specs/06 §7 grading record: the two are different numbers, conflating them was graded WRONG AS POSED against the June evidence). Central 5 days reflects the observed <=6-day onset; band [2, 10] covers the plausible onset-detection window given only monthly/weekly public data."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Bounded by monthly/weekly data resolution (research doc §4.1: no sub-monthly production series exists for any Gulf producer) — cannot be sharpened from public sources; band stays wide by design (specs/06 §10 item 7)."
+
+partial_ramp_days:
+  value: 14
+  unit: days
+  band: [7, 21]
+  source: "Pass-1 MOU natural-experiment research doc, V-tier: Hormuz transits reached conflict-era highs within 4-10 days of onset, approaching prewar-range levels by ~day 14 (docs/research/2026-08-06-gulf-production-response-hormuz-reopening.md §4.2)."
+  as_of: 2026-08-06
+  rationale: "Duration of the linear stage-1 ramp from T_start to T_partial_ceiling*T_prewar (specs/06 §10 item 2), starting at partial_onset_days after the trigger. Central 14 days matches the observed approach-to-prewar-range timing; band [7, 21] same wide-by-design caveat as partial_onset_days above."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Same monthly/weekly-data-resolution caveat as partial_onset_days — an inferred ramp duration, not a directly published rate."
 
 # --- PRODUCTION RESTART CURVE (Block B) — loosest, most decisive set ---
 P_fast:
@@ -1307,6 +1343,35 @@ cape_new_loadings:
   observability: estimated
   market_priced: hidden
   observability_note: "A policy/discipline switch, not a market quantity — 'observability' is nominal."
+
+# --- FLOATING STORAGE (Gulf-side stranded-cargo passthrough ledger, coupling build C1,
+# specs/06 §10 item 4 — NOT the cape ledger above: cape_remaining is in-transit historical
+# loadings already past Hormuz/rerouting via Cape; FS is Gulf-side crude awaiting Hormuz
+# transit, never having left the Gulf. See src/recovery.py:floating_storage_step's own
+# partition comment and tests/test_coupling_c1.py's FS/cape partition test.) ---
+FS_init:
+  value: 23.0
+  unit: Mbbl
+  band: [15.0, 30.0]
+  source: "Kpler via Reuters/CNBC, as_of early-July 2026 (docs/event_ledger.yaml EV-2026-07-03-01): Gulf floating storage awaiting Hormuz transit fell from a 96 mb peak (late April 2026) to ~23 mb (early July 2026)."
+  as_of: 2026-07-03
+  rationale: "Initial FS(t) balance at the crisis-2.0 init epoch (day 0 = 2026-07-09) — the passthrough ledger's starting stock. Single vendor read (Kpler, V-tier relay), no independent confirming source; band widened +-~30% around the point read pending a second source, same discipline as BP_yanbu_residual_blockade's own V-tier treatment."
+  confidence: low
+  observability: estimated
+  market_priced: priced
+  observability_note: "Kpler AIS-based floating-storage tracking is a commercially available, near-real-time observable — priced/tracked by the vendor market, not hidden, but only a single source has been ingested here."
+
+FS_cap:
+  value: 96.0
+  unit: Mbbl
+  band: [80.0, 96.0]
+  source: "Kpler via Reuters/CNBC: 96 mb late-April 2026 peak (docs/event_ledger.yaml EV-2026-07-03-01), used as the ceiling anchor per specs/06 §10 item 4 ('FS_cap (96 observed peak as the ceiling anchor)')."
+  as_of: 2026-04-30
+  rationale: "Absorption cap for FS(t) — the largest observed Gulf floating-storage level this crisis, taken as the practical headroom ceiling (tanker/anchorage capacity in the region is not independently sourced; the observed peak is the best available proxy). Band ceiling = the point value itself (an observed maximum, not a modeled quantity with its own uncertainty band above the peak); floor reflects that the true physical ceiling could plausibly be somewhat below the one observed peak."
+  confidence: low
+  observability: estimated
+  market_priced: priced
+  observability_note: "Same Kpler-tracked observability as FS_init — a single observed peak, not an independently verified capacity figure."
 
 # --- SPR (Module 1b — separate policy ledger, NEVER a model prediction; specs/06 §1(b), §6) ---
 spr_level_at_epoch:

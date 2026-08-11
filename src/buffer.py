@@ -46,6 +46,8 @@ class StepState:
     gap_price_clearable: float = 0.0  # mb/d, the citable cardinal quantity when p_star_tag == 'ordinal'
     f_implied: float = 0.0  # implied demand-destruction fraction (G_raw-R_available)/D_base — dual guard condition (i) input
     unavoidable_rationing: float = 0.0  # mb/d, gap(t) - R_available(t) - delta_D_price(t) = G_resid - R_available (quantity-space headline, specs/06 §2 Module 2 M2b)
+    FS_remaining: float = 0.0  # Mbbl remaining in the floating-storage passthrough ledger (0 when not include_floating_storage) — specs/06 §10 item 4
+    corridor_stage: str = "flat"  # 'flat' | 'stage1' | 'stage2' — two-stage corridor recovery label, specs/06 §10 item 2 (report-formatting only)
 
 
 def load_params(

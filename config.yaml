@@ -13,8 +13,10 @@ scenario_branch: crisis2_baseline   # crisis-2.0-only. Module 0 branches (M0b, 2
                              # key itself is still not read automatically by main()/`make run`
                              # (callers apply the overlay explicitly, e.g. validation/escape_sweep.py);
                              # spr_to_floor/china_reimport remain informational-only pending Module 2.
-                             # crisis2_baseline | bab_al_mandab_closure | throughput_recovery
-                             #   -- Module 0 branches (specs/06 §2 Corrections 2/3), src/model.py
+                             # crisis2_baseline | bab_al_mandab_closure | full_de_escalation
+                             #   -- Module 0 branches (specs/06 §2 Corrections 2/3, §10), src/model.py.
+                             #      throughput_recovery (branch c) RETIRED 2026-08-11 (coupling build
+                             #      C1, specs/06 §10) — apply_scenario_branch now raises ValueError for it.
                              # spr_to_floor | china_reimport
                              #   -- Module 2 P* bound scenario sets (specs/06 §2 Module 2 Outputs), NOT YET BUILT
 # Rationing-race mechanism (specs/hormuz-rationing-race-spec.md):

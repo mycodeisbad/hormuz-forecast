@@ -165,17 +165,10 @@ def test_full_de_escalation_escapes_at_central_cell() -> None:
     assert cell.surplus_day >= cell.escape_day  # surplus is a strictly-stronger, later-or-equal condition
 
 
-def test_throughput_recovery_control_never_escapes_at_central_cell() -> None:
-    """Branch c (corridor-only, the incoherence control) must NOT escape at
-    the same central cell branch d escapes at — this is the whole point of
-    retaining branch c: corridor-only reopening does not restore balance."""
-    _, params, T_cal, dt = _prepared_params()
-    cell = run_cell(
-        params, "throughput_recovery",
-        T_ceiling=params["T_ceiling"], BP=params["BP_now"], T_cal=T_cal, dt=dt,
-    )
-    assert not cell.escaped
-    assert cell.surplus_day is None
+# TOMBSTONE (2026-08-11, coupling build C1, specs/06 §10): throughput_recovery
+# (branch c, corridor-only incoherence control) is RETIRED — run_cell now
+# raises ValueError for it (apply_scenario_branch's own guard). Rejection is
+# tested in tests/test_coupling_c1.py::test_throughput_recovery_branch_retired_raises.
 
 
 def test_surplus_date_monotone_in_recovery_speed() -> None:

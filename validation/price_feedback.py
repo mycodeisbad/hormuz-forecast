@@ -16,11 +16,14 @@ scenario overlay (not a baseline param edit).
 
 BRANCHES (`src.model.SCENARIO_BRANCHES`, per apply_scenario_branch's own
 docstring order): (a) crisis2_baseline, (b) bab_al_mandab_closure,
-(c) throughput_recovery, (d) full_de_escalation. Branches a/b/c never
-escape the rate-limited regime under any P_mkt scenario in or beyond
-historical experience (see assert_rate_limited_for_non_escaping_branches) —
-branch d is the only one whose coupled production restart is strong enough
-to flip the regime at all, per the M0b-2 finding.
+(d) full_de_escalation. Branch (c) throughput_recovery is RETIRED (coupling
+build C1, 2026-08-11, specs/06 §10 — see validation/escape_sweep.py's own
+tombstone note). Branches a/b never escape the rate-limited regime under any
+P_mkt scenario in or beyond historical experience (see
+assert_rate_limited_for_non_escaping_branches) — branch d is the only one
+whose coupled production restart is strong enough to flip the regime at all,
+per the M0b-2 finding (now running the two-stage corridor mechanism, C1,
+with P_gulf still exogenous).
 
 Read-only: does not modify src/, params.yaml, or any equation.
 """
@@ -67,7 +70,9 @@ P_MKT_SCENARIOS: dict[str, float] = {
 
 # Branches that never escape the rate-limited regime, per the M0b-2 finding
 # (branch d's coupled production restart is the only lever strong enough).
-NON_ESCAPING_BRANCHES = ("crisis2_baseline", "bab_al_mandab_closure", "throughput_recovery")
+# throughput_recovery (branch c) RETIRED, coupling build C1 (specs/06 §10) —
+# see validation/escape_sweep.py's tombstone note.
+NON_ESCAPING_BRANCHES = ("crisis2_baseline", "bab_al_mandab_closure")
 
 REPORT_DAYS: tuple[int, ...] = (0, 30, 90, 180, 365)
 STEADY_STATE_WINDOW_DAYS = 30

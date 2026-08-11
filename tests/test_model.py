@@ -707,18 +707,10 @@ def test_crisis2_baseline_T_holds_flat_at_T_now_crisis2(params: dict[str, float]
         assert throughput_T(t, branch_params) == pytest.approx(expected_T)
 
 
-def test_throughput_recovery_branch_ramps_toward_T_ceiling(params: dict[str, float]) -> None:
-    """throughput_recovery: T starts at the same re-sourced level but is
-    allowed to ramp (demining_days stays sourced) toward T_ceiling*T_prewar
-    — must differ from the flat baseline value well into the run."""
-    branch_params = apply_scenario_branch(params, "throughput_recovery")
-    start_T = params["T_now_crisis2"] * params["T_prewar"]
-    assert throughput_T(0.0, branch_params) == pytest.approx(start_T)
-    late_T = throughput_T(300.0, branch_params)
-    assert late_T > start_T + 1.0, (
-        "throughput_recovery's T should have materially ramped by day 300, "
-        f"got {late_T:.2f} vs start {start_T:.2f}"
-    )
+# TOMBSTONE (2026-08-11, coupling build C1, specs/06 §10): throughput_recovery
+# (branch c) is RETIRED — see src/model.py:SCENARIO_BRANCHES's own tombstone
+# comment and validation/escape_sweep.py's module docstring. The rejection is
+# tested in tests/test_coupling_c1.py::test_throughput_recovery_branch_retired_raises.
 
 
 def test_bab_al_mandab_closure_BP_holds_flat_at_residual(params: dict[str, float]) -> None:
@@ -739,19 +731,11 @@ def test_full_de_escalation_couples_recovery_onset_to_demining(params: dict[str,
     branch_params = apply_scenario_branch(params, "full_de_escalation")
     expected = params["deescalation_trigger_day_crisis2"] + params["demining_days"]
     assert branch_params["recovery_onset_day"] == pytest.approx(expected)
-    # demining_days itself is UNTOUCHED (sourced value) — T ramps exactly as
-    # in throughput_recovery (branch c), not held flat like the baseline.
+    # demining_days itself is UNTOUCHED (sourced value) — RESTRUCTURED
+    # 2026-08-11 (coupling build C1, specs/06 §10): it now gates only stage 2
+    # of the two-stage corridor mechanism (throughput_T_two_stage), not the
+    # single-gate ramp the retired throughput_recovery branch used to share.
     assert branch_params["demining_days"] == pytest.approx(params["demining_days"])
-
-
-def test_full_de_escalation_T_ramp_matches_throughput_recovery(params: dict[str, float]) -> None:
-    """Branch c and branch d must ramp T IDENTICALLY (same demining_days,
-    same T_init_mbd, same T_rate/T_ceiling) — the only difference between
-    them is the coupled production restart, not the corridor mechanism."""
-    c_params = apply_scenario_branch(params, "throughput_recovery")
-    d_params = apply_scenario_branch(params, "full_de_escalation")
-    for t in [0.0, 45.0, 120.0, 300.0]:
-        assert throughput_T(t, c_params) == pytest.approx(throughput_T(t, d_params))
 
 
 def test_bab_al_mandab_leg_decomposition_sums_to_BP_now(params: dict[str, float]) -> None:

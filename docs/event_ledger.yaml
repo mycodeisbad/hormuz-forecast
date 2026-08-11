@@ -783,3 +783,38 @@ watch_conditions:
     next_review: 2026-08-12
     resource_action: "Re-run the channel-decomposed back-out (mandated/physical/price-elastic three-way split) against the freshest EIA STEO/OMR demand-swing figure; re-verify eps_h's band against any newly published 2026-episode-specific elasticity estimate before re-centering."
 
+  - param: T_partial_ceiling
+    trigger: "A second month of published Gulf export/throughput data (July+ IEA OMR, Kpler/VesselTracker volume reads) showing where all-route throughput actually settled, beyond the single June episode this V-tier central value is calibrated from."
+    expected_direction: "UP toward the band ceiling (0.70) if a later month's data shows route-substitution alone sustaining MORE than June's ~16.1 mb/d level; DOWN toward the band floor (0.40) if July's Bab al-Mandab-driven decline (EV-2026-08-05-02) shows the June peak was not durable. Single-episode calibration (specs/06 §10 item 7) — the band stays wide until a second data point lands."
+    cadence: monthly
+    next_review: 2026-09-10
+    resource_action: "Re-derive T_partial_ceiling once July/August country-level and all-route export data is published (IEA OMR/OPEC MOMR/EIA STEO, per the Pass-1 research doc §10 acquisition ranking); re-run tests/test_coupling_c1.py's stage-timing tests if the point value or band edges move."
+
+  - param: partial_onset_days
+    trigger: "A dated, sub-monthly observation of Hormuz throughput or Gulf exports responding to a FUTURE de-escalation trigger — the June episode's onset (<=6 days) is the only calibration point so far; a second de-escalation event would let this be checked, not just re-asserted."
+    expected_direction: "DOWN toward the band floor (2) if a future onset is observed faster than June's; UP toward the band ceiling (10) if slower. Bounded by monthly/weekly data resolution (specs/06 §10 item 7) — cannot be sharpened from the CURRENT public record, only from a new dated episode."
+    cadence: event_driven
+    next_review: 2026-09-10
+    resource_action: "Re-derive from the next dated de-escalation/corridor-reopening event, if one occurs; otherwise re-review alongside T_partial_ceiling once monthly data resolution improves (sub-monthly AIS/vessel-tracking feed, per docs/DATA_ROADMAP.md)."
+
+  - param: partial_ramp_days
+    trigger: "Same trigger as partial_onset_days above — a second, independently-timed corridor-reopening episode."
+    expected_direction: "DOWN toward the band floor (7) if a future ramp completes faster than June's ~14-day approach-to-prewar-range; UP toward the band ceiling (21) if slower."
+    cadence: event_driven
+    next_review: 2026-09-10
+    resource_action: "Same resource_action as partial_onset_days — re-derive together from the same triggering episode, since both are read off the same June throughput-recovery curve."
+
+  - param: FS_init
+    trigger: "A newer Kpler (or independent vendor) Gulf floating-storage read, superseding the single early-July 2026 snapshot this value is sourced from."
+    expected_direction: "UP if a newer read shows floating storage has been REPLENISHED (renewed stranding, e.g. a fresh corridor closure); DOWN toward exhaustion if the destocking trend visible April-to-July (96 -> 23 mb) continued past the snapshot date. Directly determines how much of any future stage-1 recovery episode's early relief is FS-drain-driven vs. genuine production/corridor recovery (specs/06 §10 item 4)."
+    cadence: weekly
+    next_review: 2026-08-18
+    resource_action: "Re-source FS_init from the freshest Kpler/Vortexa Gulf floating-storage read; also seek a second vendor to move this off single-source V-tier confidence."
+
+  - param: FS_cap
+    trigger: "A new observed Gulf floating-storage peak ABOVE the current 96 mb late-April 2026 reference, or an independent estimate of regional anchorage/tanker capacity."
+    expected_direction: "UP if a later observation shows the region can hold more than 96 mb of floating storage; the current value is an observed peak, not an independently-derived physical ceiling, so it can only move up on new evidence (a lower observed peak does not lower the true physical ceiling)."
+    cadence: event_driven
+    next_review: 2026-09-10
+    resource_action: "Re-source FS_cap only if a NEW peak exceeding 96 mb is observed and reported by Kpler/Vortexa/similar tanker-tracking vendors."
+

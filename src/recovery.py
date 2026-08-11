@@ -93,6 +93,83 @@ def throughput_T(t: float, params: dict[str, float]) -> float:
     return T_start + (T_end - T_start) * frac
 
 
+def throughput_T_two_stage(t: float, params: dict[str, float]) -> float:
+    """B1 variant — two-stage corridor recovery (coupling build C1, specs/06
+    §10 item 2, 'Corridor recovery: two stages, not one gate'). Used ONLY for
+    the full_de_escalation branch (src/model.py:_block_b_curves dispatches on
+    the branch's own params overlay); crisis2_baseline and
+    bab_al_mandab_closure keep calling `throughput_T` above, unchanged.
+
+    Stage 1 — route substitution, UNGATED by demining_days: starts at
+    `deescalation_trigger_day_crisis2 + partial_onset_days`, ramps LINEARLY
+    over `partial_ramp_days` from T_start to T_partial_ceiling*T_prewar. This
+    resolves the demining-gate falsification (docs/event_ledger.yaml
+    EV-2026-07-09-01): June's partial recovery happened with the central
+    channel unmined, via route substitution, so stage 1 must not wait on
+    `demining_days`.
+
+    Stage 2 — full recovery, GATED by demining_days exactly as before: starts
+    no earlier than `deescalation_trigger_day_crisis2 + demining_days`, then
+    reuses the SAME exponential-approach shape as the legacy single-gate
+    ramp (T_rate-driven, un-re-sourced, carried unchanged per specs/06 §10
+    item 2's own 'shape un-re-sourced, carried' flag) to close the remaining
+    distance from T_partial_ceiling*T_prewar to T_ceiling*T_prewar.
+
+    T(t) is the max of the two stages at every t — stage 2, once active,
+    never returns a value below stage 1's own ceiling (T_partial_ceiling is
+    stage 2's own start-of-ramp value), and stage 1 alone is monotone
+    non-decreasing, so this is equivalent to "whichever stage is furthest
+    along," with no discontinuity at the stage-2 start day.
+    """
+    if "T_now_crisis2" in params:
+        T_start = params["T_now_crisis2"] * params["T_prewar"]
+    else:
+        T_start = params.get("T_init_mbd", params["T_now"] * params["T_prewar"])
+    T_partial = params["T_partial_ceiling"] * params["T_prewar"]
+    T_end = params["T_ceiling"] * params["T_prewar"]
+    trigger = params.get("deescalation_trigger_day_crisis2", 0.0)
+
+    # Stage 1: ungated linear ramp toward the partial ceiling.
+    onset = trigger + params["partial_onset_days"]
+    ramp_days = params["partial_ramp_days"]
+    if t < onset:
+        stage1 = T_start
+    elif ramp_days <= 0:
+        stage1 = T_partial
+    else:
+        frac = min((t - onset) / ramp_days, 1.0)
+        stage1 = T_start + (T_partial - T_start) * frac
+
+    # Stage 2: demining-gated exponential approach from the partial ceiling
+    # to the full ceiling — same shape/time-constant as the legacy single-gate
+    # ramp (throughput_T above), just anchored at T_partial instead of T_start.
+    stage2_start = trigger + params["demining_days"]
+    if t < stage2_start:
+        stage2 = T_start
+    elif params["T_rate"] <= 0:
+        stage2 = T_end
+    else:
+        t_eff = t - stage2_start
+        frac2 = 1.0 - math.exp(-t_eff / params["T_rate"])
+        stage2 = T_partial + (T_end - T_partial) * frac2
+
+    return max(stage1, stage2)
+
+
+def corridor_stage_label(t: float, params: dict[str, float]) -> str:
+    """Human-readable stage label for the two-stage corridor mechanism, at
+    time t — 'flat' (pre-stage-1), 'stage1' (route substitution ramping or
+    holding at the partial ceiling), 'stage2' (demining complete, ramping or
+    holding at the full ceiling). Report-formatting helper only; does not
+    affect any simulated quantity."""
+    trigger = params.get("deescalation_trigger_day_crisis2", 0.0)
+    if t >= trigger + params["demining_days"]:
+        return "stage2"
+    if t >= trigger + params["partial_onset_days"]:
+        return "stage1"
+    return "flat"
+
+
 def production_P_gulf(t: float, params: dict[str, float]) -> float:
     """B2: deterioration phase, then post-crisis baseline plus fast shut-in
     restart plus slow tail, capped below pre-war minus perm_loss.
@@ -237,3 +314,48 @@ def cape_ledger_step(
     new_remaining = max(cape_remaining - flow * dt, 0.0)
     return new_remaining, flow
     return 0.0
+
+
+def floating_storage_step(
+    FS_remaining: float,
+    corridor_capacity: float,
+    P_gulf: float,
+    FS_cap: float,
+    dt: float,
+) -> tuple[float, float]:
+    """Floating-storage passthrough ledger (coupling build C1, specs/06 §10
+    item 4, 'Floating storage: one small state, two jobs'). NOT the cape
+    ledger above: cape_remaining tracks in-transit historical loadings
+    (already left the Gulf, arriving on their own old-clock schedule);
+    FS tracks Gulf-side crude already loaded and floating, still waiting for
+    Hormuz/bypass transit — the two states never share a barrel, and neither
+    function reads the other's state (see tests/test_coupling_c1.py's
+    FS/cape partition test for the conservation check).
+
+    Two jobs, one state, mutually exclusive per step:
+      - Job 1, DRAIN (corridor_capacity > P_gulf): spare corridor capacity
+        lets already-loaded floating barrels transit ahead of fresh
+        production. `flow` is the S(t)-additive drain rate — same additive
+        treatment as `cape_ledger_step`'s flow, added directly to S(t).
+      - Job 2, ABSORB (corridor_capacity < P_gulf): production exceeds what
+        the corridor can carry; `gulf_to_market` (src/buffer.py) already
+        caps S(t) at corridor_capacity, so the excess production is never
+        counted in S — absorption here is bookkeeping only (that excess
+        finds tank space instead of being discarded), capped at FS_cap, and
+        does NOT reduce `flow` (returned 0.0 whenever absorbing).
+
+    Self-extinguishing both directions: never drains below 0, never absorbs
+    above FS_cap. Returns (new_remaining, drain_flow).
+    """
+    spare = corridor_capacity - P_gulf
+    if spare > 0.0:
+        drain = min(spare, FS_remaining / dt) if dt > 0 else 0.0
+        drain = max(drain, 0.0)
+        new_remaining = max(FS_remaining - drain * dt, 0.0)
+        return new_remaining, drain
+    deficit = -spare
+    headroom = FS_cap - FS_remaining
+    absorb = min(deficit, headroom / dt) if dt > 0 else 0.0
+    absorb = max(absorb, 0.0)
+    new_remaining = min(FS_remaining + absorb * dt, FS_cap)
+    return new_remaining, 0.0

@@ -40,18 +40,19 @@ rate, escape Y/N, escape day + calendar date if Y, buffer level at escape (or
 at the T_cal horizon if no escape), the surplus date, and cumulative
 rationing-days-until-relief.
 
-BRANCH C vs D (M0b-2, 2026-07-24) — the pair is the whole point of this
-sweep's second pass. `throughput_recovery` (branch c, CORRIDOR-ONLY: T ramps
-toward T_ceiling, production stays frozen at its day-0 anchor) is retained
-deliberately as the INCOHERENCE CONTROL against `full_de_escalation` (branch
-d: the same T ramp, PLUS a coupled production restart gated to begin only
-after demining completes — recovery_onset_day = deescalation_trigger_day +
-demining_days, per `src.model.apply_scenario_branch`). Current shut-ins are
-storage/export-constrained (Kuwait force majeure, Iraq storage saturation),
-not merely corridor-access-constrained, so a corridor reopening with frozen
-production is physically incoherent as a stand-alone de-escalation story —
-branch c exists to make that incoherence visible in the sweep table, not
-because it is a plausible scenario on its own.
+TOMBSTONE (2026-08-11, coupling build C1, specs/06 §10): `throughput_recovery`
+(branch c, the CORRIDOR-ONLY incoherence control — T ramped toward T_ceiling,
+production stayed frozen at its day-0 anchor) is RETIRED. It served its
+purpose (proving corridor-only reopening never escapes the rate-limited
+regime in any sourced-band grid cell, docs/PROJECT_HANDOFF.md) but was built
+on the same single-gate T ramp the demining-gate falsification
+(docs/event_ledger.yaml EV-2026-07-09-01) flags — `full_de_escalation` (branch
+d) now runs the two-stage corridor mechanism (specs/06 §10 item 2) with
+P_gulf still exogenous in this build (production coupling is task C2), which
+directly answers the "does corridor reopening alone restore balance"
+question branch c existed for, without carrying forward falsified machinery.
+`src.model.apply_scenario_branch("throughput_recovery")` now raises
+ValueError — see `tests/test_coupling_c1.py`.
 
 ESCAPE vs SURPLUS — two distinct dates, deliberately not conflated. `escape`
 (`G_resid(t) <= R_available(t)`) is the moment physical rationing stops, but
@@ -265,24 +266,30 @@ def _print_table(results: list[CellResult]) -> None:
 
 
 def _print_central_cell_timeline(params: dict[str, float], T_cal: int, dt: float) -> None:
-    """The full_de_escalation central-cell timeline: trigger -> demining end
-    -> first arrival (recovery_onset_day + lag_arrival, since curves are
-    evaluated at t_lag = t - lag_arrival in src.model.run_simulation) ->
-    escape -> surplus, all as calendar dates."""
+    """The full_de_escalation central-cell timeline: trigger -> stage-1 onset
+    -> stage-1 complete -> demining end (stage-2 start) -> first arrival
+    (recovery_onset_day + lag_arrival, since curves are evaluated at
+    t_lag = t - lag_arrival in src.model.run_simulation) -> escape ->
+    surplus, all as calendar dates. Stage-1 onset/complete added (coupling
+    build C1, specs/06 §10 item 2) — the two-stage corridor mechanism."""
     branch_params = apply_scenario_branch(params, "full_de_escalation")
     result = run_cell(
         params, "full_de_escalation",
         T_ceiling=params["T_ceiling"], BP=params["BP_now"], T_cal=T_cal, dt=dt,
     )
     trigger_day = params["deescalation_trigger_day_crisis2"]
+    stage1_onset_day = trigger_day + params["partial_onset_days"]
+    stage1_complete_day = stage1_onset_day + params["partial_ramp_days"]
     demining_end_day = branch_params["recovery_onset_day"]  # == trigger + demining_days
     first_arrival_day = demining_end_day + params["lag_arrival"]
 
     print()
     print("full_de_escalation central-cell timeline (T_ceiling=%.3f, BP=%.2f):" % (params["T_ceiling"], params["BP_now"]))
-    print(f"  trigger:        day {trigger_day:.0f}  ({crisis2_calendar_date(trigger_day)})")
-    print(f"  demining end:   day {demining_end_day:.0f}  ({crisis2_calendar_date(demining_end_day)})")
-    print(f"  first arrival:  day {first_arrival_day:.0f}  ({crisis2_calendar_date(first_arrival_day)})")
+    print(f"  trigger:            day {trigger_day:.0f}  ({crisis2_calendar_date(trigger_day)})")
+    print(f"  stage-1 onset:      day {stage1_onset_day:.0f}  ({crisis2_calendar_date(stage1_onset_day)})")
+    print(f"  stage-1 complete:   day {stage1_complete_day:.0f}  ({crisis2_calendar_date(stage1_complete_day)})")
+    print(f"  demining end (stage-2 start): day {demining_end_day:.0f}  ({crisis2_calendar_date(demining_end_day)})")
+    print(f"  first arrival:      day {first_arrival_day:.0f}  ({crisis2_calendar_date(first_arrival_day)})")
     if result.escaped:
         print(f"  escape:         day {result.escape_day}  ({result.escape_date})")
     else:
@@ -297,7 +304,7 @@ def _print_central_cell_timeline(params: dict[str, float], T_cal: int, dt: float
 
 def main() -> None:
     print("=" * 140)
-    print("Escape-condition sweep (M0b/M0b-2) — T_ceiling x BP grid, all four scenario branches")
+    print("Escape-condition sweep (M0b/M0b-2/C1) — T_ceiling x BP grid, all three scenario branches")
     print(f"Price feedback ON (isoelastic, flat_hold ${PRICE_FEEDBACK_LEVEL:.0f} sustained — M2b build).")
     print("=" * 140)
     raw, params, T_cal, dt = _prepared_params()
@@ -316,11 +323,9 @@ def main() -> None:
         print("No cell in this grid escapes the rate-limited regime within the T_cal horizon.")
 
     by_branch = {branch: [r for r in results if r.branch == branch] for branch in SCENARIO_BRANCHES}
-    c_escapes = any(r.escaped for r in by_branch.get("throughput_recovery", []))
     d_escapes = any(r.escaped for r in by_branch.get("full_de_escalation", []))
     print()
-    print(f"Branch c (throughput_recovery, corridor-only control) escapes anywhere in the grid: {c_escapes}")
-    print(f"Branch d (full_de_escalation, coupled) escapes anywhere in the grid: {d_escapes}")
+    print(f"Branch d (full_de_escalation, two-stage coupled) escapes anywhere in the grid: {d_escapes}")
 
     _print_central_cell_timeline(params, T_cal, dt)
 

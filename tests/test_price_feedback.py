@@ -94,16 +94,16 @@ def test_escape_feedback_delta_shifts_escape_earlier() -> None:
     """Price feedback ON must not shift branch-d's escape LATER (price-driven
     demand destruction only ever helps close the gap, never widens it).
 
-    INTERIM (2026-08-11, coupling build C2, specs/06 §10): the "must be a
-    genuine, non-zero shift" half of this test's original claim no longer
-    holds — branch-d's escape is now dominated by an early (day ~10),
-    FS-drain-driven crossing (see tests/test_escape_sensitivity.py's own
-    INTERIM note for the mechanism), which lands on the SAME day whether
-    price feedback is on or off: there is no gap left for price-driven
-    demand destruction to close by the time that crossing fires, a floor
-    effect, not a broken feedback mechanism. Re-pinned to shift_days <= 0
-    (still must never DELAY escape) without requiring a nonzero shift; full
-    band re-derivation is task C3."""
+    RE-DERIVED (build C3, specs/06 §10 item 6e — supersedes the C2 INTERIM
+    note): with the arrival-lag fix on coupled production/FS (the 'day-10
+    bug') and the sustained-escape redefinition, branch-d's central-cell
+    escape is now arrival-driven (day 97 feedback OFF, day 94 ON — both
+    shortly after first arrival, day 90) rather than an early FS-drain
+    artifact. A small, genuine, non-zero shift (-3 days) reappears now that
+    there is real gap left at the escape boundary for price-driven demand
+    destruction to close. Kept as a `<= 0` bound (never DELAY escape) rather
+    than a pinned exact shift, since the sensitivity bands (params.yaml
+    escape_date_band_*) are what carries the citable magnitude."""
     delta = escape_feedback_delta()
     assert delta.escape_day_off is not None
     assert delta.escape_day_on is not None

@@ -776,6 +776,9 @@ def run_simulation(
     FS_cap_val = params.get("FS_cap", 0.0)
     if coupled_production_active and "FS_init" not in params:
         raise ValueError("coupled production (marker '_scenario_branch' present) requires params['FS_init']")
+    if coupled_production_active and "FS_max_drain_rate" not in params:
+        raise ValueError("coupled production (marker '_scenario_branch' present) requires params['FS_max_drain_rate']")
+    FS_max_drain_rate_val = params.get("FS_max_drain_rate", float("inf"))
 
     # Coupled production's own carried state (C2): P_gulf_state starts at the
     # SAME crisis-2.0 day-0 anchor the legacy curves["P_gulf"] path used
@@ -840,6 +843,21 @@ def run_simulation(
     P_mkt_prev = params["P0"]
     converge_lag = params.get("P_mkt_converge_lag", 0.0)
     lag_arrival = params.get("lag_arrival", 0.0)
+    lag_days_int = int(round(lag_arrival))
+
+    # Coupled-supply departure histories (build C3, specs/06 §10 item 6e / the
+    # 'day-10 bug' fix): P_gulf_state and fs_drain are STATEFUL, path-dependent
+    # quantities (unlike T_mbd/BP, pure functions of t re-evaluatable at
+    # t_lag), so they can't be re-called at t_lag — buffered by day instead,
+    # and looked up lag_arrival days back, giving them the SAME "departed at
+    # t_lag, arrives today" semantics T_mbd already uses. See the loop body
+    # below for why this matters: production's ramp DECISION and FS's own
+    # conservation still read TODAY's real corridor state (the physically
+    # correct timing for a departure/restart decision) — only the resulting
+    # quantities' effect on the market-side balance (S, hence G_resid) is
+    # delayed, exactly as it always was for pre-coupling supply.
+    P_gulf_departure_history: dict[int, float] = {}
+    fs_drain_departure_history: dict[int, float] = {}
 
     for day in range(T_cal + 1):
         t = float(day)
@@ -879,13 +897,29 @@ def run_simulation(
                 params["shutdown_lag_days"], dt,
             )
             P_gulf = P_gulf_state
+
+            # Arrival lag on coupled supply (build C3, specs/06 §10 item 6e —
+            # the 'day-10 bug' fix). P_gulf_state is a departure-side quantity
+            # (today's Gulf production, decided from TODAY's real corridor
+            # state, per the restart-decision comment above); what reaches
+            # the market/balance today is what departed lag_arrival days ago
+            # — buffer by day and look the lagged value back up, mirroring
+            # T_mbd's own t_lag treatment for a stateful series. Before
+            # lag_arrival has elapsed, `lookup_day` clamps to day 0, so the
+            # market sees the day-0 anchor throughout — same convention
+            # `curves["T"](max(0, t-lag_arrival))` already gives a pure-
+            # function curve.
+            P_gulf_departure_history[day] = P_gulf_state
+            lookup_day = max(0, day - lag_days_int)
+            P_gulf_for_market = P_gulf_departure_history[lookup_day]
         else:
             P_gulf = curves["P_gulf"](t_lag)
+            P_gulf_for_market = P_gulf
             offtake_report = 0.0
             binding_arm_report = "n/a"
 
         BL, BL_stock = backlog_step(BL_stock, params["release_rate"], dt)
-        S = effective_supply(params["P_und"], P_gulf, T_mbd, BP, BL)
+        S = effective_supply(params["P_und"], P_gulf_for_market, T_mbd, BP, BL)
 
         # Cape-routing pulse (Block B extension): late-arriving tankers rerouted
         # via Cape of Good Hope during the crisis window, arriving in Q3.
@@ -924,9 +958,17 @@ def run_simulation(
         corridor_stage = "flat"
         if coupled_production_active:
             FS_remaining_state, fs_drain = floating_storage_step(
-                FS_remaining_state, T_now + BP, P_gulf, FS_cap_val, dt,
+                FS_remaining_state, T_now + BP, P_gulf, FS_cap_val, dt, FS_max_drain_rate_val,
             )
-            S += fs_drain
+            # Same arrival-lag treatment as P_gulf_for_market above, and for
+            # the same reason: fs_drain is a departure-side flow (barrels
+            # leaving the FS queue today, per TODAY's real corridor
+            # headroom) — FS_remaining_state itself decrements at departure
+            # time (a Gulf-side bookkeeping event), but the flow's effect on
+            # the market balance is delayed until it actually arrives.
+            fs_drain_departure_history[day] = fs_drain
+            fs_drain_for_market = fs_drain_departure_history[lookup_day]
+            S += fs_drain_for_market
         if two_stage_corridor_active:
             # Labeled at t_lag, not t: T_mbd itself is curves["T"](t_lag) (the
             # arrival-lag convention above), so the stage label must describe

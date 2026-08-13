@@ -454,6 +454,7 @@ def floating_storage_step(
     P_gulf: float,
     FS_cap: float,
     dt: float,
+    FS_max_drain_rate: float = float("inf"),
 ) -> tuple[float, float]:
     """Floating-storage passthrough ledger (coupling build C1, specs/06 §10
     item 4, 'Floating storage: one small state, two jobs'). NOT the cape
@@ -469,19 +470,32 @@ def floating_storage_step(
         lets already-loaded floating barrels transit ahead of fresh
         production. `flow` is the S(t)-additive drain rate — same additive
         treatment as `cape_ledger_step`'s flow, added directly to S(t).
+        Bounded not only by spare capacity and remaining stock but also by
+        `FS_max_drain_rate` (build C3, specs/06 §10 item 6b) — a sourced
+        loading/berth-limited throughput ceiling. Without this cap, a large
+        offtake-production gap (the normal shape of a fast corridor-coupling
+        ramp) let a single day's drain spike to whatever spare capacity
+        allowed, reproducing an unrealistic >20x export/production ratio
+        instead of the observed ~1.6-2.1x June wedge (96->23 Mbbl, ~73 Mbbl
+        cleared over the episode window, Kpler via Reuters) — see
+        FS_max_drain_rate's own params.yaml rationale and
+        tests/test_coupling_c2.py::test_june_replay_production_rise_shape.
       - Job 2, ABSORB (corridor_capacity < P_gulf): production exceeds what
         the corridor can carry; `gulf_to_market` (src/buffer.py) already
         caps S(t) at corridor_capacity, so the excess production is never
         counted in S — absorption here is bookkeeping only (that excess
         finds tank space instead of being discarded), capped at FS_cap, and
-        does NOT reduce `flow` (returned 0.0 whenever absorbing).
+        does NOT reduce `flow` (returned 0.0 whenever absorbing). Not
+        rate-limited by FS_max_drain_rate — that cap is a loading/berth
+        throughput limit on DEPARTING cargo, not on tanks accepting excess
+        production.
 
     Self-extinguishing both directions: never drains below 0, never absorbs
     above FS_cap. Returns (new_remaining, drain_flow).
     """
     spare = corridor_capacity - P_gulf
     if spare > 0.0:
-        drain = min(spare, FS_remaining / dt) if dt > 0 else 0.0
+        drain = min(spare, FS_remaining / dt, FS_max_drain_rate) if dt > 0 else 0.0
         drain = max(drain, 0.0)
         new_remaining = max(FS_remaining - drain * dt, 0.0)
         return new_remaining, drain

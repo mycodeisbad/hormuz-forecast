@@ -657,6 +657,19 @@ events:
     commit: null
     market_reaction_observed: null
 
+  - id: EV-2026-08-13-01
+    date_occurred: 2026-08-13
+    date_logged: 2026-08-13
+    backfilled: false
+    headline: "Build C3 (arrival lag on coupled supply, sourced FS_max_drain_rate, sustained-escape metric, full band re-derivation) lands, closing the REVISION-PENDING flag EV-2026-07-09-01 placed on escape_date_band_central_day/cumulative_rationing_band_central_mbbl. Re-derived branch-d central-cell sustained escape: day 94 (2026-10-11), band [68, 147] days one-at-a-time (finite draws) — supersedes the prior 240-day (2027-03-06, pre-M2b) and 259-day (2027-03-25, post-M2b/pre-coupling) central pins, both computed under the falsified single-gate mechanism EV-2026-07-09-01 itself identified."
+    source: "specs/06-us-crisis2-architecture.md §10 (corridor-production coupling and two-stage recovery v2, design chat 2026-08-06, ingested 2026-08-11); this build's own re-derivation (validation/escape_sweep.py, validation/escape_sensitivity.py, commit at HEAD)."
+    source_tier: primary
+    affects: ["escape_date_band_central_day", "cumulative_rationing_band_central_mbbl", "FS_max_drain_rate"]
+    adjudication: UPDATED
+    adjudication_rationale: "PRE-REGISTRATION: this build's core methodology change — redefining 'escape' as SUSTAINED (G_resid(t) <= R_available(t) holding for the rest of the horizon, not merely the first crossing) — was pre-declared by C1's FS_init watch condition (commit fbb7a71, docs/event_ledger.yaml, added 2026-08-11), verbatim: 'Directly determines how much of any future stage-1 recovery episode's early relief is FS-drain-driven vs. genuine production/corridor recovery.' C1 flagged, before any C2/C3 result existed, that FS-drain-driven relief could look like escape without being durable. It was: C2's un-lagged coupled production/FS wiring (the 'day-10 bug', now fixed — src/model.py's departure-history buffers) let a transient FS-drain spike register as a day-~10 first-crossing escape, collapsing the prior 259-day pin by two orders of magnitude on a mechanism artifact, not a real finding. Build C3 fixes the arrival-lag wiring (both coupled production and FS drain now pass through lag_arrival exactly as pre-coupling supply did), adds the sourced FS_max_drain_rate cap (1.2 mb/d, closing the June-replay export/production ratio test's dimensional-mismatch failure), and redefines escape as sustained — the re-derived day-94 central estimate lands inside this task's own pre-stated 70-95 day expectation, consistent with the fix being arrival-driven (first arrival day 90, escape day 94) rather than an early transient. STRUCTURAL FINDING (task item 4d): perm_loss is now algebraically INERT in production_capacity_crisis2's own ceiling formula (P_gulf_prewar_model adds perm_loss, the ceiling formula subtracts it straight back out) — the OLD finding ('perm_loss=5.0 blocks escape entirely') no longer holds, not because escape got easier, but because perm_loss stopped mattering to this mechanism at all; flagged in specs/06 §7 and perm_loss's own params.yaml rationale, not fixed in this build (out of this task's scope). The joint worst-case corner (all eleven live sensitivity dimensions at their adverse ends) still does not escape within T_cal=365 — driven by the other ten dimensions compounding, not perm_loss."
+    commit: null
+    market_reaction_observed: null
+
   - id: EV-2026-04-28-01
     date_occurred: 2026-04-28
     date_logged: 2026-08-09
@@ -859,4 +872,11 @@ watch_conditions:
     cadence: event_driven
     next_review: 2026-09-10
     resource_action: "Re-derive from the next dated producer shut-in episode following a corridor-capacity decrease, if one occurs."
+
+  - param: FS_max_drain_rate
+    trigger: "A newer Kpler (or independent vendor) Gulf floating-storage read spanning a full drawdown episode (loading-rate implied from a stock-change-over-time read, same method this value is sourced from), superseding the single 96->23 Mbbl / late-April-to-early-July 2026 window."
+    expected_direction: "UP if a future drawdown episode clears floating storage FASTER than the ~73 Mbbl over the current episode window implies (loading/berth capacity has grown or a second berth opened); DOWN if a future episode clears SLOWER (berth congestion is worse than this single read suggests). Directly bounds how much of any future stage-1 recovery episode's early relief can be FS-drain-driven vs. genuine production/corridor recovery — the SAME question FS_init's own watch condition above pre-registered, now with a rate cap instead of just a stock level."
+    cadence: event_driven
+    next_review: 2026-09-10
+    resource_action: "Re-derive FS_max_drain_rate from a second, independently-timed Gulf floating-storage drawdown episode if one is observed; re-run tests/test_coupling_c2.py::test_june_replay_production_rise_shape's export/production ratio check if the point value moves."
 

@@ -1,16 +1,63 @@
-"""Sensitivity bands for the M0b-2 branch-d ("full_de_escalation") escape
-finding (specs/06-us-crisis2-architecture.md §7 findings-in-waiting entry).
+"""Sensitivity bands for the branch-d ("full_de_escalation") SUSTAINED escape
+finding (specs/06-us-crisis2-architecture.md §7, §10 item 6e).
+
+REDEFINED build C3 (specs/06 §10 item 6e): `escape_day` here is the
+SUSTAINED metric (`validation.escape_sweep.find_escape_day`, the first day
+after which G_resid(t) <= R_available(t) holds for the rest of the horizon),
+not the prior first-crossing definition — see escape_sweep.py's module
+docstring for the full pre-registration citation (C1's FS_init watch
+condition, commit fbb7a71).
+
+REDIMENSIONED build C3 (specs/06 §10 items 1/3, coupling build C2):
+production coupling replaced the legacy `tau_fast`-driven restart with
+`production_ramp_step`'s own `restart_onset_days`/`restart_halflife_days`
+dynamic for every crisis2 branch, INCLUDING branch d — `tau_fast` (and the
+`recovery_onset_day` correlation it used to carry) is now UNREAD by branch
+d's mechanism entirely (recovery.py's `production_P_gulf`, the only reader
+of `tau_fast`'s restart role, is not called once the `_scenario_branch`
+marker is present). The `tau_fast`/`tau_fast_eia_anchor_variant_sweep`
+dimension below is RETIRED from the live one-at-a-time sweep for this same
+reason (not merely the earlier EIA-anchor-void correction) — both functions
+are RETAINED, unchanged, as a historical-comparison-only artifact (never a
+live estimate, never part of the headline band).
 
 The central-cell escape/surplus dates reported by `validation/escape_sweep.py`
-(escape 2027-03-25, surplus 2027-04-08) are single-point estimates at the
-CENTRAL value of every recovery-shape/China-decomposition/lag param. This
-module answers "how much does that date move across each param's own sourced
-band" — one-at-a-time (each of four dimensions swept independently, all
-others held at branch-d central) plus one joint worst-case and one joint
-best-case corner run that combines all four adverse/favorable ends at once.
+are single-point estimates at the CENTRAL value of every recovery-shape/
+corridor-coupling/China-decomposition/lag param. This module answers "how
+much does that date move across each param's own sourced band" —
+one-at-a-time (each dimension swept independently, all others held at
+branch-d central) plus one joint worst-case and one joint best-case corner
+run that combines all adverse/favorable ends at once.
 
 DIMENSIONS SWEPT (each across its own params.yaml band, no invented values):
-  (a) tau_fast [45, 120] days — production-restart time constant.
+  - T_partial_ceiling [0.40, 0.70] — stage-1 corridor recovery ceiling
+    (route-substitution-only, specs/06 §10 item 2).
+  - partial_onset_days [2, 10] / partial_ramp_days [7, 21] — stage-1 timing.
+  - restart_onset_days [5, 21] / restart_halflife_days [20, 50] —
+    production-restart timing (coupling build C2, specs/06 §10 item 3),
+    REPLACING tau_fast as branch d's live restart-shape dimension.
+  - FS_max_drain_rate [1.0, 1.5] mb/d — floating-storage loading/berth-limited
+    drain cap (build C3, specs/06 §10 item 6b).
+  - BP_yanbu_effective [2.0, 3.8] mb/d — re-sourced Yanbu bypass leg
+    (composited with the fixed BP_adcop_leg into offtake).
+  - alpha [0.3, 0.7] — China demand/reserve split (PROVISIONAL, disclosed
+    tension, specs/06 §7). Direction is NOT assumed a priori: alpha sets
+    china_reserve_draw_rate = (1-alpha)*china_import_drop, a SUPPLY-side
+    flow carved from hidden supply that exhausts a FIXED stock
+    (china_reserve_stock, independent of alpha) then leaves a PERMANENT
+    background-supply shortfall equal to that carved-out rate.
+  - perm_loss [0, 5] mb/d — permanently lost Gulf production capacity, which
+    caps P_capacity's own ceiling (production_capacity_crisis2). High
+    perm_loss can prevent escape ENTIRELY within the T_cal horizon.
+  - damage_shutin [0.0, 2.0] mb/d — PROVISIONAL residual shut-in channel,
+    part of the production_capacity_crisis2 ceiling (specs/06 §10 item 3).
+  - lag_arrival [30, 75] days — shipping/arrival lag between recovered
+    Gulf production/throughput/FS-drain and refinery delivery (build C3,
+    specs/06 §10 item 6e — now applies to coupled production/FS as well as
+    the legacy exogenous curves, see src/model.py's departure-history fix).
+
+RETIRED (see REDIMENSIONED note above):
+  (a) tau_fast [45, 120] days — production-restart time constant, legacy-only.
       **CORRECTED 2026-07-24:** `recovery_onset_day` is now HELD at branch
       d's own STRUCTURAL definition (`deescalation_trigger_day_crisis2 +
       demining_days` — `src.model.apply_scenario_branch`'s branch-d
@@ -37,26 +84,10 @@ DIMENSIONS SWEPT (each across its own params.yaml band, no invented values):
 
       The old co-varied treatment is RETAINED, clearly labeled, as
       `tau_fast_eia_anchor_variant_sweep` — an EIA-anchor-preserving,
-      HISTORICAL-COMPARISON-ONLY variant (its own anchor is void; it is not
-      part of the headline band and must not be cited as a live estimate).
-  (b) alpha [0.3, 0.7] — China demand/reserve split (PROVISIONAL, disclosed
-      tension, specs/06 §7). Direction is NOT assumed a priori: alpha sets
-      china_reserve_draw_rate = (1-alpha)*china_import_drop, a SUPPLY-side
-      flow carved from hidden supply that exhausts a FIXED stock
-      (china_reserve_stock, independent of alpha) then leaves a PERMANENT
-      background-supply shortfall equal to that carved-out rate. Low alpha
-      -> a bigger temporary boost that exhausts sooner and leaves a BIGGER
-      permanent hole; for a LATE escape (the regime here), the permanent
-      hole dominates, so low alpha is empirically the ADVERSE end and high
-      alpha the FAVORABLE end (confirmed by direct computation below, not
-      assumed).
-  (c) perm_loss [0, 5] mb/d — permanently lost Gulf production capacity,
-      which caps P_gulf's recovery ceiling (P_gulf_prewar - perm_loss).
-      High perm_loss can prevent escape ENTIRELY within the T_cal horizon
-      (confirmed below: perm_loss=5 -> no escape by day 365) — the ceiling
-      itself becomes too low for supply to ever catch demand.
-  (d) lag_arrival [30, 75] days — shipping/arrival lag between recovered
-      Gulf production/throughput and refinery delivery.
+      HISTORICAL-COMPARISON-ONLY variant (its own anchor is void AND, as of
+      build C3, tau_fast itself is unread by branch d's mechanism — doubly
+      inert; it is not part of the headline band and must not be cited as a
+      live estimate).
 
 Joint corners: for each dimension, the WORSE of its two band-edge draws
 (by escape_day, with "never escapes" ranked worst of all) is picked as that
@@ -96,11 +127,17 @@ from validation.escape_sweep import (
     _prepared_params,
     crisis2_calendar_date,
     find_escape_day,
+    find_first_crossing_day,
     find_surplus_day,
     rationing_days_until,
 )
 
-DIMENSIONS: tuple[str, ...] = ("tau_fast", "alpha", "perm_loss", "lag_arrival")
+DIMENSIONS: tuple[str, ...] = (
+    "T_partial_ceiling", "partial_onset_days", "partial_ramp_days",
+    "restart_onset_days", "restart_halflife_days",
+    "FS_max_drain_rate", "BP_yanbu_effective",
+    "alpha", "perm_loss", "damage_shutin", "lag_arrival",
+)
 
 
 @dataclass
@@ -108,11 +145,12 @@ class DrawResult:
     dimension: str
     label: str
     value: float
-    escape_day: int | None
+    escape_day: int | None  # HEADLINE (build C3): sustained-escape day, not first-crossing
     escape_date: datetime.date | None
     surplus_day: int | None
     surplus_date: datetime.date | None
     cumulative_rationing_mbbl: float | None
+    first_crossing_day: int | None = None  # DIAGNOSTIC ONLY, never the headline
 
 
 def _tau_fast_eia_anchor_variant_overrides(params: dict, branch_params: dict, value: float) -> dict:
@@ -134,13 +172,24 @@ def _tau_fast_eia_anchor_variant_overrides(params: dict, branch_params: dict, va
 
 
 DIMENSION_OVERRIDE_FNS: dict[str, Callable[[dict, dict, float], dict]] = {
-    # tau_fast (CORRECTED 2026-07-24): recovery_onset_day is NOT touched here
-    # — branch_params already carries its structural definition
-    # (deescalation_trigger_day_crisis2 + demining_days, set by
-    # apply_scenario_branch), so leaving it alone IS holding it fixed.
-    "tau_fast": lambda params, branch_params, value: {"tau_fast": value},
+    "T_partial_ceiling": lambda params, branch_params, value: {"T_partial_ceiling": value},
+    "partial_onset_days": lambda params, branch_params, value: {"partial_onset_days": value},
+    "partial_ramp_days": lambda params, branch_params, value: {"partial_ramp_days": value},
+    "restart_onset_days": lambda params, branch_params, value: {"restart_onset_days": value},
+    "restart_halflife_days": lambda params, branch_params, value: {"restart_halflife_days": value},
+    "FS_max_drain_rate": lambda params, branch_params, value: {"FS_max_drain_rate": value},
+    # BP_yanbu_effective is not itself read by apply_scenario_branch (which
+    # reads the composite BP_effective_crisis2 directly) — override the
+    # composed BP_now/BP_ceiling branch_params already carries, same
+    # ADCOP-leg-plus-Yanbu-leg composition BP_effective_crisis2 itself
+    # documents (params.yaml).
+    "BP_yanbu_effective": lambda params, branch_params, value: {
+        "BP_now": params["BP_adcop_leg"] + value,
+        "BP_ceiling": params["BP_adcop_leg"] + value,
+    },
     "alpha": lambda params, branch_params, value: {"alpha": value},
     "perm_loss": lambda params, branch_params, value: {"perm_loss": value},
+    "damage_shutin": lambda params, branch_params, value: {"damage_shutin": value},
     "lag_arrival": lambda params, branch_params, value: {"lag_arrival": value},
 }
 
@@ -158,9 +207,10 @@ def run_draw(
         include_hidden_supply=True, include_iea_depleting=True,
         include_china_decomposition=True, include_cape_routing=True, cape_stateful=True,
     )
-    escape_day = find_escape_day(result.steps)
+    escape_day = find_escape_day(result.steps)  # HEADLINE: sustained (build C3)
     surplus_day = find_surplus_day(result.steps)
     cumulative = rationing_days_until(result.steps, escape_day, dt)
+    first_crossing_day = find_first_crossing_day(result.steps)  # DIAGNOSTIC ONLY
     return DrawResult(
         dimension=dimension, label=label, value=value,
         escape_day=escape_day,
@@ -168,6 +218,7 @@ def run_draw(
         surplus_day=surplus_day,
         surplus_date=crisis2_calendar_date(surplus_day) if surplus_day is not None else None,
         cumulative_rationing_mbbl=cumulative,
+        first_crossing_day=first_crossing_day,
     )
 
 
@@ -303,7 +354,7 @@ def main() -> None:
     print()
     print("Joint corner edge selection (data-driven — see _worse):")
     for dim, (worse_label, worse_value, better_label, better_value) in chosen.items():
-        print(f"  {dim:<14} worst-corner uses {worse_label}={worse_value:.3f}   best-corner uses {better_label}={better_value:.3f}")
+        print(f"  {dim:<24} worst-corner uses {worse_label}={worse_value:.3f}   best-corner uses {better_label}={better_value:.3f}")
 
     print()
     print(f"JOINT WORST CASE: escape={_fmt(worst.escape_day)} ({_fmt(worst.escape_date)})  "
@@ -315,8 +366,16 @@ def main() -> None:
         print()
         print(
             "NOTE: the joint worst-case corner does NOT escape within T_cal=365 days — "
-            "combining all four adverse ends (including perm_loss=5, which alone already "
-            "blocks escape) compounds past the horizon. This is excluded from the numeric "
+            "combining the ten adverse ends compounds past the horizon. perm_loss's adverse "
+            "end (5.0) contributes NOTHING to this: build C3's perm_loss structural check "
+            "(specs/06 §7) found perm_loss algebraically CANCELS in "
+            "production_capacity_crisis2's own formula (P_gulf_prewar_model already adds "
+            "perm_loss, then the ceiling subtracts it straight back out), so perm_loss is "
+            "fully INERT under the coupled mechanism — it no longer blocks escape at all, in "
+            "or out of a joint corner. The non-escape here is driven entirely by the OTHER "
+            "ten dimensions' adverse ends compounding (see the one-at-a-time table above — "
+            "restart_halflife_days/lag_arrival/BP_yanbu_effective/alpha alone each push the "
+            "central-cell escape date out by 25-70+ days). This is excluded from the numeric "
             "escape_date_band_* params (a band cannot encode 'never'); it is recorded here "
             "and in specs/06 §7 as a qualitative caveat instead."
         )

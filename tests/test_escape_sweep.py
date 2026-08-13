@@ -17,6 +17,7 @@ from validation.escape_sweep import (
     _prepared_params,
     _t_ceiling_grid,
     find_escape_day,
+    find_first_crossing_day,
     find_surplus_day,
     rationing_days_until,
     run_cell,

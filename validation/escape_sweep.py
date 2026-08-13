@@ -67,6 +67,26 @@ integral of physical_rationing from day 0 to the escape day) is the cost of
 the lag between trigger and relief, in Mbbl — comparable in scale to the
 buffer-floor/ceiling params, not just a rate.
 
+SUSTAINED ESCAPE (redefined build C3, specs/06 §10 item 6e). The headline
+`escape_day`/`escape_date` below are no longer the FIRST day G_resid(t) <=
+R_available(t) crosses ("first-crossing") — they are the first day AFTER
+WHICH the condition holds for every remaining day of the horizon
+("sustained"). PRE-REGISTERED by C1's own FS_init watch condition (commit
+fbb7a71, docs/event_ledger.yaml, added 2026-08-11), verbatim: "Directly
+determines how much of any future stage-1 recovery episode's early relief
+is FS-drain-driven vs. genuine production/corridor recovery" — i.e. C1
+flagged, before any C2/C3 result existed, that an FS-drain-driven dip below
+R_available is not necessarily durable relief. First-crossing let exactly
+that kind of transient dip (a fast FS drain emptying early in a coupled
+ramp, before production/corridor capacity genuinely catches demand) read as
+"escaped" even though G_resid could relapse above R_available once FS ran
+dry. `find_first_crossing_day` is RETAINED, computing the prior definition,
+but ONLY as a labeled diagnostic column (`first_crossing_day`/
+`first_crossing_date` on CellResult) — never the headline, never cited as
+"the escape date." A `min_run_days=30` variant (`escape_day_30`/
+`escape_date_30`) is also reported per this task's own instruction; flagged
+when it diverges from the full-horizon sustained definition.
+
 Read-only: does not modify src/, params.yaml, or any equation.
 """
 
@@ -115,13 +135,17 @@ class CellResult:
     T_ceiling: float
     BP: float
     escaped: bool
-    escape_day: int | None
+    escape_day: int | None  # HEADLINE (build C3): sustained-escape day, not first-crossing
     escape_date: datetime.date | None
     steady_state_rationing_mbd: float
     B_at_escape_or_horizon: float
     surplus_day: int | None
     surplus_date: datetime.date | None
     rationing_days_until_relief_mbbl: float | None
+    first_crossing_day: int | None = None  # DIAGNOSTIC ONLY — prior (first-crossing) definition, never the headline
+    first_crossing_date: datetime.date | None = None
+    escape_day_30: int | None = None  # >=30-consecutive-day sustained variant (task item 3)
+    escape_date_30: datetime.date | None = None
 
 
 def _band(raw: dict, key: str) -> tuple[float, float]:
@@ -157,16 +181,40 @@ def _prepared_params() -> tuple[dict, dict[str, float], int, float]:
     return raw, params, 365, 1.0
 
 
-def find_escape_day(steps) -> int | None:
-    """The escape condition, as its own pure/testable function: the first
-    day t where G_resid(t) <= R_available(t) — the buffer's rate-limited
-    regime (covered == R_available, physical_rationing > 0 every day) flips
-    to stock-exhausted/no-rationing. `steps` is any sequence of objects
-    exposing `.t`, `.G`, `.R_available` (duck-typed on src.buffer.StepState;
-    a synthetic sequence works fine for tests)."""
+def find_first_crossing_day(steps) -> int | None:
+    """DIAGNOSTIC ONLY (redefined build C3 — see the module docstring's
+    SUSTAINED ESCAPE note). The FIRST day t where G_resid(t) <= R_available(t),
+    with no requirement that the condition persists — the pre-C3 definition,
+    which a transient FS-drain-driven dip could trip without durable relief.
+    `steps` is any sequence of objects exposing `.t`, `.G`, `.R_available`
+    (duck-typed on src.buffer.StepState; a synthetic sequence works fine for
+    tests). NEVER cite this function's output as 'the escape date' — use
+    find_escape_day (the sustained, headline metric) for that."""
     return next(
         (int(s.t) for s in steps if s.G <= s.R_available + ESCAPE_TOL), None
     )
+
+
+def find_escape_day(steps, *, min_run_days: int | None = None) -> int | None:
+    """HEADLINE escape metric (redefined build C3, specs/06 §10 item 6e): the
+    first day AFTER WHICH G_resid(t) <= R_available(t) holds for every
+    remaining day of the horizon (`min_run_days=None`, the default) — or, if
+    `min_run_days` is given, for at least that many consecutive days (the
+    >=30-day variant this task also reports; returns None if no such run of
+    that length exists before the horizon ends). Pre-registered by C1's own
+    FS_init watch condition (commit fbb7a71) before any C2/C3 result existed
+    — see the module docstring's SUSTAINED ESCAPE note for the verbatim
+    citation. The prior first-crossing definition is retained, unchanged, as
+    `find_first_crossing_day` — a labeled diagnostic column, never the
+    headline."""
+    n = len(steps)
+    for i in range(n):
+        window = steps[i:] if min_run_days is None else steps[i:i + min_run_days]
+        if min_run_days is not None and len(window) < min_run_days:
+            return None
+        if all(s.G <= s.R_available + ESCAPE_TOL for s in window):
+            return int(steps[i].t)
+    return None
 
 
 def find_surplus_day(steps) -> int | None:
@@ -208,9 +256,11 @@ def run_cell(params: dict[str, float], branch: str, T_ceiling: float, BP: float,
         include_china_decomposition=True, include_cape_routing=True, cape_stateful=True,
     )
 
-    escape_day = find_escape_day(result.steps)
+    escape_day = find_escape_day(result.steps)  # HEADLINE: sustained (build C3)
     escaped = escape_day is not None
     surplus_day = find_surplus_day(result.steps)
+    first_crossing_day = find_first_crossing_day(result.steps)  # DIAGNOSTIC ONLY
+    escape_day_30 = find_escape_day(result.steps, min_run_days=30)
 
     window = result.steps[-STEADY_STATE_WINDOW_DAYS:]
     steady_state = sum(s.physical_rationing for s in window) / len(window)
@@ -232,6 +282,10 @@ def run_cell(params: dict[str, float], branch: str, T_ceiling: float, BP: float,
         surplus_day=surplus_day,
         surplus_date=crisis2_calendar_date(surplus_day) if surplus_day is not None else None,
         rationing_days_until_relief_mbbl=rationing_days_until(result.steps, escape_day, dt),
+        first_crossing_day=first_crossing_day,
+        first_crossing_date=crisis2_calendar_date(first_crossing_day) if first_crossing_day is not None else None,
+        escape_day_30=escape_day_30,
+        escape_date_30=crisis2_calendar_date(escape_day_30) if escape_day_30 is not None else None,
     )
 
 
@@ -248,8 +302,12 @@ def run_sweep() -> list[CellResult]:
 
 
 def _print_table(results: list[CellResult]) -> None:
+    # escape_day/escape_date below are the HEADLINE, sustained-escape metric
+    # (build C3) — first_crossing is a labeled diagnostic column, never the
+    # headline (see the module docstring's SUSTAINED ESCAPE note).
     header = (
         f"{'branch':<24}{'T_ceiling':>10}{'BP':>8}{'escape':>8}{'esc_day':>9}{'esc_date':>12}"
+        f"{'first_cross':>13}{'esc_day_30':>11}"
         f"{'rationing(mb/d)':>17}{'B@ref(Mbbl)':>13}{'surplus_date':>14}{'rationing_days(Mbbl)':>22}"
     )
     print(header)
@@ -259,6 +317,8 @@ def _print_table(results: list[CellResult]) -> None:
             f"{r.branch:<24}{r.T_ceiling:>10.3f}{r.BP:>8.2f}{('Y' if r.escaped else 'N'):>8}"
             f"{(r.escape_day if r.escape_day is not None else '-'):>9}"
             f"{(r.escape_date.isoformat() if r.escape_date else '-'):>12}"
+            f"{(r.first_crossing_day if r.first_crossing_day is not None else '-'):>13}"
+            f"{(r.escape_day_30 if r.escape_day_30 is not None else '-'):>11}"
             f"{r.steady_state_rationing_mbd:>17.3f}{r.B_at_escape_or_horizon:>13.1f}"
             f"{(r.surplus_date.isoformat() if r.surplus_date else '-'):>14}"
             f"{(f'{r.rationing_days_until_relief_mbbl:.1f}' if r.rationing_days_until_relief_mbbl is not None else '-'):>22}"
@@ -308,15 +368,27 @@ def _print_central_cell_timeline(params: dict[str, float], T_cal: int, dt: float
     print(f"  demining end (stage-2 start): day {demining_end_day:.0f}  ({crisis2_calendar_date(demining_end_day)})")
     print(f"  first arrival:      day {first_arrival_day:.0f}  ({crisis2_calendar_date(first_arrival_day)})")
     if result.escaped:
-        print(f"  escape:         day {result.escape_day}  ({result.escape_date})")
+        print(f"  escape (sustained, HEADLINE):  day {result.escape_day}  ({result.escape_date})")
     else:
-        print("  escape:         NOT REACHED within T_cal")
+        print("  escape (sustained, HEADLINE):  NOT REACHED within T_cal")
+    print(
+        f"  first-crossing (diagnostic only, NEVER cite as escape date): "
+        f"day {result.first_crossing_day if result.first_crossing_day is not None else '-'}"
+        f"  ({result.first_crossing_date if result.first_crossing_date else '-'})"
+    )
+    if result.escape_day_30 != result.escape_day:
+        print(
+            f"  escape (>=30-consecutive-day variant): day {result.escape_day_30 if result.escape_day_30 is not None else '-'}"
+            f"  ({result.escape_date_30 if result.escape_date_30 else '-'})  <-- DIVERGES from the full-horizon sustained metric, flagged"
+        )
+    else:
+        print(f"  escape (>=30-consecutive-day variant): matches the full-horizon sustained metric (day {result.escape_day_30})")
     if result.surplus_date:
         print(f"  surplus:        day {result.surplus_day}  ({result.surplus_date})")
     else:
         print("  surplus:        NOT REACHED within T_cal")
     if result.rationing_days_until_relief_mbbl is not None:
-        print(f"  rationing-days until relief: {result.rationing_days_until_relief_mbbl:.1f} Mbbl")
+        print(f"  rationing-days until relief (day 0 to sustained escape): {result.rationing_days_until_relief_mbbl:.1f} Mbbl")
 
 
 def main() -> None:

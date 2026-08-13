@@ -183,7 +183,7 @@ def test_baseline_fs_never_negative(params: dict[str, float]) -> None:
 # --- Item 6b: June replay (fixture, not the live branch) ---
 
 
-def test_june_replay_production_rise_shape() -> None:
+def test_june_replay_production_rise_shape(params: dict[str, float]) -> None:
     """SHAPE TEST (wide tolerances, per this task's own instruction) against
     a FIXTURE approximating June's corridor recovery — NOT the live
     full_de_escalation branch (whose FS_init=23 Mbbl, today's already-
@@ -195,24 +195,27 @@ def test_june_replay_production_rise_shape() -> None:
     Production rise (3-4 mb/d within 30 days): MEETS the item 6b target.
 
     Export/production ratio (spec target 1.6-2.1x, i.e. exports = production
-    delta + FS drain, per specs/06 §10 item 6b): DOES NOT meet the target
-    with the current mechanism — floating_storage_step's drain rate is
-    bounded only by remaining stock (`FS_remaining/dt`), not by any
-    independent physical loading-rate limit, so once a large offtake-
-    production gap opens (~9-10 mb/d during stage-1) FS empties in ~2-3
-    weeks rather than contributing a steady ~3 mb/d average across the
-    whole episode the way the real June wedge did. Disclosed here, not
-    silently forced to pass: a sourced maximum FS throughput-rate param
-    would be needed to hit the 1.6-2.1x target precisely, and none exists
-    in this build's scope (only FS_init/FS_cap were specified, no rate).
-    Asserted instead: exports exceed production delta (FS contributes
-    SOME extra volume, the qualitatively correct direction) and FS draws
-    down substantially over the episode.
+    delta + FS drain, per specs/06 §10 item 6b): build C3 fix. The prior
+    (C2) mechanism bounded FS drain only by spare corridor capacity and
+    remaining stock, letting a single day's flow spike arbitrarily high once
+    a large offtake-production gap opened — that reproduced a >20x ratio
+    when compared as RATES (production_delta vs. cumulative fs_drained_total,
+    a units mismatch: mb/d vs Mbbl) and still missed the 1.6-2.1x target
+    even under a dimensionally-consistent comparison. FS_max_drain_rate
+    (sourced, params.yaml, build C3) caps the drain at a loading/berth-
+    limited rate, and the ratio is now computed as CUMULATIVE volume above
+    baseline (Mbbl) over the episode — export volume (production's own
+    cumulative excess + FS's cumulative drain) vs. production's cumulative
+    excess alone — the correct unit comparison for 'how much extra barrels
+    exported vs. produced over the window', matching the spec's own 6.5/3.5
+    June-wedge framing (both cumulative-over-the-episode quantities, not a
+    rate snapshot). Asserted directly, no widened tolerances.
     """
     restart_onset_days, restart_halflife_days, shutdown_lag_days = 10.0, 30.0, 10.0
     T_start, T_partial, BP_effective = 1.0, 11.0, 4.8
     partial_onset_days, partial_ramp_days = 5.0, 14.0
     FS_cap = 96.0
+    FS_max_drain_rate = params["FS_max_drain_rate"]
 
     def offtake_at(t: float) -> float:
         if t < partial_onset_days:
@@ -227,7 +230,8 @@ def test_june_replay_production_rise_shape() -> None:
     target_baseline = offtake_at(0.0)
     FS = FS_cap
     direction, crossing_day = "neutral", 0.0
-    fs_drained_total = 0.0
+    cum_production_excess = 0.0
+    cum_fs_drained = 0.0
 
     for day in range(1, 31):
         t = float(day)
@@ -236,17 +240,21 @@ def test_june_replay_production_rise_shape() -> None:
             t, P_gulf, target, target_baseline, direction, crossing_day,
             restart_onset_days, restart_halflife_days, shutdown_lag_days, 1.0,
         )
-        FS, drain = floating_storage_step(FS, target, P_gulf, FS_cap, 1.0)
-        fs_drained_total += drain
+        FS, drain = floating_storage_step(FS, target, P_gulf, FS_cap, 1.0, FS_max_drain_rate)
+        cum_production_excess += P_gulf - P0
+        cum_fs_drained += drain
 
     production_delta = P_gulf - P0
     assert 3.0 <= production_delta <= 4.0, (
         f"expected production +3-4 mb/d within 30 days (June episode target), got {production_delta:.2f}"
     )
 
-    exports_delta = production_delta + fs_drained_total
-    assert exports_delta > production_delta, "FS should contribute SOME extra export volume beyond production alone"
-    assert fs_drained_total > 20.0, "FS should draw down substantially over a June-like episode, not sit idle"
+    export_production_ratio = (cum_production_excess + cum_fs_drained) / cum_production_excess
+    assert 1.6 <= export_production_ratio <= 2.1, (
+        f"expected the June-wedge export/production ratio (1.6-2.1x) at FS_max_drain_rate="
+        f"{FS_max_drain_rate}, got {export_production_ratio:.3f} "
+        f"(cum_production_excess={cum_production_excess:.2f} Mbbl, cum_fs_drained={cum_fs_drained:.2f} Mbbl)"
+    )
 
 
 # --- Item 6e: conservation / no negative states, branch-derived runs ---

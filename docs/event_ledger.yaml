@@ -670,6 +670,19 @@ events:
     commit: null
     market_reaction_observed: null
 
+  - id: EV-2026-08-13-02
+    date_occurred: 2026-08-13
+    date_logged: 2026-08-13
+    backfilled: false
+    headline: "Build C4 (commit cef01ec) fixes the perm_loss-cancellation structural finding EV-2026-08-13-01 reported: production_capacity_crisis2's (src/recovery.py) P_gulf_prewar_model is now a FROZEN params.yaml constant (17.659354838709675 mb/d), derived once from P_gulf_init+P_fast+P_slow+perm_loss and never recomputed from a live perm_loss again. perm_loss=5.0 (its band ceiling) once again blocks full_de_escalation's escape entirely within T_cal=365, confirmed both in isolation and with every other live sensitivity dimension pinned at its own most-favorable end simultaneously — the ORIGINAL pre-coupling finding, restored, now confirmed across 10 co-dimensions instead of 3. escape_date_band_central_day/cumulative_rationing_band_central_mbbl are UNCHANGED by this fix (94.0/[68,147] days, 265.58/[179.46,501.17] Mbbl) — perm_loss's central value (0.4) produces the identical P_capacity under both the canceling and un-canceled formulas by construction (the frozen baseline was itself derived AT perm_loss's central value), so only OFF-CENTRAL perm_loss draws were ever affected. The joint-corner sweep's best-case shifts by one day (48->47, 2026-08-26->2026-08-25) — the edge-selection algorithm's perm_loss tie-break (previously arbitrary, since inert) now correctly assigns perm_loss's favorable end to the best corner."
+    source: "specs/06-us-crisis2-architecture.md §7 (perm_loss elevated bullet, RESTORED); this build's own re-derivation (validation/escape_sensitivity.py, tests/test_escape_sensitivity.py, tests/test_coupling_c2.py, commit cef01ec)."
+    source_tier: primary
+    affects: ["P_gulf_prewar_model", "perm_loss"]
+    adjudication: UPDATED
+    adjudication_rationale: "CORRECTS EV-2026-08-13-01's own 'STRUCTURAL FINDING' paragraph (perm_loss algebraically inert) — that paragraph is NOT edited, per the append-only rule; this entry is the dated correction. Full chain, preserved as history across both entries: (1) pre-coupling — perm_loss=5.0 blocks branch-d escape entirely within T_cal, at any combination of the other (then three) sensitivity dimensions. (2) C3 (EV-2026-08-13-01) — coupling build C2's production_capacity_crisis2 re-derived its baseline inline from a LIVE perm_loss, then subtracted the same live perm_loss back out, canceling algebraically; C3 discovered and reported this without fixing it (out of that task's scope) — every perm_loss draw produced the identical escape day (94). (3) C4 (this entry) — P_gulf_prewar_model frozen as its own params.yaml value, computed once; production_capacity_crisis2(perm_loss=0) - production_capacity_crisis2(perm_loss=5.0) now equals exactly 5.0 mb/d (tests/test_coupling_c2.py::test_perm_loss_uncancels_capacity_by_exactly_its_own_delta). (4) Re-test confirms the original finding: gap decomposition at perm_loss=5.0 shows P_capacity capped at 12.159 mb/d (vs. 16.759 mb/d at the central value) — production plateaus there for the full run (capacity-binding throughout, since offtake climbs past 20 mb/d by the horizon end), leaving G_resid persistently ~3.2-3.6 mb/d above the shrinking R_available for all 365 days, vs. a genuine (slightly negative) surplus by day 94 at the central perm_loss."
+    commit: null
+    market_reaction_observed: null
+
   - id: EV-2026-04-28-01
     date_occurred: 2026-04-28
     date_logged: 2026-08-09

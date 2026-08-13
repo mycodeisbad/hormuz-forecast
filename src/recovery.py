@@ -235,25 +235,34 @@ def production_capacity_crisis2(params: dict[str, float]) -> float:
     """Coupling build C2 (specs/06 §10 items 1/3): P_capacity, the ceiling
     production ramps TOWARD (not jumps to — see production_ramp_step below).
 
-    P_gulf_prewar_model is DERIVED from the repo's own crisis-2.0 accounting,
-    not imported from an external baseline: P_gulf_init (the crisis-2.0
-    day-0 anchor, the still-flowing portion) plus the three shut-in
-    components already in the model (P_fast + P_slow + perm_loss) — the same
-    identity production_P_gulf's own `baseline_0` fallback already encodes
-    (P_gulf_prewar = baseline_0 + P_fast+P_slow+perm_loss), just read in the
-    OTHER direction: P_gulf_prewar_model = P_gulf_init + P_fast+P_slow+perm_loss
-    = 5.459 + 10.5 + 1.3 + 0.4 = 17.659 mb/d — NOT the same number as the
-    pre-existing P_gulf_prewar param (18.0), a ~0.34 mb/d discrepancy between
-    the two independently-arrived-at pre-war figures. This is the SAME 0.34
-    residual the day-0 continuity tolerance (specs/06 §10 item 6a,
-    tests/test_coupling_c2.py) absorbs — disclosed, not tuned away.
+    TOMBSTONE (build C4, commit-to-follow, discovered build C3 (`cef01ec`),
+    fixed here): the ORIGINAL formula derived `P_gulf_prewar_model` INLINE,
+    every call, as `P_gulf_init + P_fast + P_slow + perm_loss`, then computed
+    `P_capacity = P_gulf_prewar_model − perm_loss − damage_shutin` — perm_loss
+    was added composing the baseline and subtracted straight back out
+    deriving the ceiling, CANCELING ALGEBRAICALLY (`P_capacity` reduced to
+    `P_gulf_init + P_fast + P_slow − damage_shutin`, independent of
+    perm_loss). C3 (specs/06 §10 item 6e, task item 4d) discovered this and
+    reported it as a structural finding without fixing it (out of that
+    task's scope) — every perm_loss draw across its full band produced the
+    identical escape day. Build C4 fixes it: `P_gulf_prewar_model` is now a
+    FROZEN params.yaml value (`params["P_gulf_prewar_model"]`), derived ONCE
+    from the same P_gulf_init + P_fast + P_slow + perm_loss(central)
+    arithmetic (5.459354838709676 + 10.5 + 1.3 + 0.4 = 17.659354838709675
+    mb/d, params.yaml's own rationale shows the arithmetic) and never
+    recomputed from a LIVE perm_loss again — so a swept/scenario perm_loss
+    value no longer has anything to cancel against.
 
     P_capacity = P_gulf_prewar_model − perm_loss − damage_shutin, where
-    damage_shutin is the new residual channel from the corridor-coupling
+    P_gulf_prewar_model is the frozen baseline above (NOT the same number as
+    the pre-existing P_gulf_prewar param, 18.0 — a ~0.34 mb/d discrepancy
+    between the two independently-arrived-at pre-war figures; this is the
+    SAME 0.34 residual the day-0 continuity tolerance, specs/06 §10 item 6a,
+    tests/test_coupling_c2.py, absorbs — disclosed, not tuned away), and
+    damage_shutin is the residual channel from the corridor-coupling
     diagnostic (specs/06 §10 item 3) — PROVISIONAL, single-source-derived.
     """
-    P_gulf_prewar_model = params["P_gulf_init"] + params["P_fast"] + params["P_slow"] + params["perm_loss"]
-    return P_gulf_prewar_model - params["perm_loss"] - params["damage_shutin"]
+    return params["P_gulf_prewar_model"] - params["perm_loss"] - params["damage_shutin"]
 
 
 def production_ramp_step(

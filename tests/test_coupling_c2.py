@@ -108,6 +108,73 @@ def test_day0_continuity_within_documented_tolerance(params: dict[str, float]) -
     assert diff > 0.30, "sanity: this should be the disclosed ~0.34 residual, not a coincidental near-zero"
 
 
+# --- Build C4: un-cancel perm_loss (fixes the C3 discovery, commit cef01ec) ---
+
+
+def test_p_gulf_prewar_model_is_frozen_not_recomputed(params: dict[str, float]) -> None:
+    """P_gulf_prewar_model must be read directly from params.yaml (a frozen
+    constant), not re-derived from P_gulf_init+P_fast+P_slow+perm_loss at
+    call time — that inline re-derivation was exactly the C3 bug (build C4
+    fix). Confirms the frozen value matches the documented one-time
+    arithmetic (params.yaml's own rationale)."""
+    expected = (
+        params["P_gulf_init"] + params["P_fast"] + params["P_slow"] + params["perm_loss"]
+    )
+    assert params["P_gulf_prewar_model"] == pytest.approx(expected)
+
+
+def test_perm_loss_uncancels_capacity_by_exactly_its_own_delta(params: dict[str, float]) -> None:
+    """THE C4 FIX, asserted directly: production_capacity_crisis2(perm_loss=X)
+    must differ from production_capacity_crisis2(perm_loss=0) by EXACTLY X —
+    P_gulf_prewar_model is now frozen, so perm_loss no longer cancels out of
+    the formula (P_capacity = P_gulf_prewar_model - perm_loss - damage_shutin,
+    linear in perm_loss with slope -1)."""
+    p_zero = dict(params)
+    p_zero["perm_loss"] = 0.0
+    p_ceiling = dict(params)
+    p_ceiling["perm_loss"] = 5.0
+
+    cap_zero = production_capacity_crisis2(p_zero)
+    cap_ceiling = production_capacity_crisis2(p_ceiling)
+
+    assert cap_zero - cap_ceiling == pytest.approx(5.0), (
+        f"expected P_capacity to drop by exactly 5.0 mb/d from perm_loss=0 to perm_loss=5.0, "
+        f"got a {cap_zero - cap_ceiling:.4f} mb/d drop — perm_loss is still canceling"
+    )
+
+
+def test_branch_d_trajectory_diverges_across_perm_loss_band() -> None:
+    """THE C3 SYMPTOM, asserted gone: under the OLD (canceling) formula,
+    every perm_loss draw across the full band produced the IDENTICAL branch-d
+    escape day (94, every time). Post-fix, perm_loss=5.0 (its band ceiling)
+    must produce a DIFFERENT trajectory (a lower P_capacity, hence a later or
+    blocked escape) than perm_loss=0.0 (its band floor)."""
+    from validation.escape_sweep import _prepared_params, find_escape_day
+    from src.model import apply_scenario_branch, flat_price_series, run_simulation
+
+    _, params, T_cal, dt = _prepared_params()
+    branch_params = apply_scenario_branch(params, "full_de_escalation")
+    price_series = flat_price_series(97.0, T_cal)
+
+    def _escape_day_at(perm_loss: float) -> int | None:
+        p = dict(branch_params)
+        p["perm_loss"] = perm_loss
+        result = run_simulation(
+            p, T_cal=T_cal, dt=dt,
+            p_mkt_mode="exogenous", exogenous_p_mkt=price_series, price_star_form="isoelastic",
+            include_hidden_supply=True, include_iea_depleting=True,
+            include_china_decomposition=True, include_cape_routing=True, cape_stateful=True,
+        )
+        return find_escape_day(result.steps)
+
+    escape_floor = _escape_day_at(0.0)
+    escape_ceiling = _escape_day_at(5.0)
+    assert escape_floor != escape_ceiling, (
+        "perm_loss=0.0 and perm_loss=5.0 produced the SAME escape day — the C3 "
+        "identical-day-94-everywhere cancellation symptom is still present"
+    )
+
+
 # --- Item 6c: Kuwait-scaled restart calibration ---
 
 

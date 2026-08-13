@@ -365,19 +365,21 @@ def main() -> None:
     if worst.escape_day is None:
         print()
         print(
-            "NOTE: the joint worst-case corner does NOT escape within T_cal=365 days — "
-            "combining the ten adverse ends compounds past the horizon. perm_loss's adverse "
-            "end (5.0) contributes NOTHING to this: build C3's perm_loss structural check "
-            "(specs/06 §7) found perm_loss algebraically CANCELS in "
-            "production_capacity_crisis2's own formula (P_gulf_prewar_model already adds "
-            "perm_loss, then the ceiling subtracts it straight back out), so perm_loss is "
-            "fully INERT under the coupled mechanism — it no longer blocks escape at all, in "
-            "or out of a joint corner. The non-escape here is driven entirely by the OTHER "
-            "ten dimensions' adverse ends compounding (see the one-at-a-time table above — "
-            "restart_halflife_days/lag_arrival/BP_yanbu_effective/alpha alone each push the "
-            "central-cell escape date out by 25-70+ days). This is excluded from the numeric "
-            "escape_date_band_* params (a band cannot encode 'never'); it is recorded here "
-            "and in specs/06 §7 as a qualitative caveat instead."
+            "NOTE: the joint worst-case corner does NOT escape within T_cal=365 days. "
+            "RE-DERIVED (build C4, fixes the C3 perm_loss-cancellation finding, commit "
+            "cef01ec) — perm_loss's adverse end (5.0) is no longer inert: "
+            "production_capacity_crisis2 now reads a FROZEN P_gulf_prewar_model "
+            "(params.yaml), so perm_loss=5.0 genuinely caps P_capacity ~4.6 mb/d below the "
+            "central-perm_loss ceiling and, in ISOLATION (every other dimension held at its "
+            "own MOST FAVORABLE end), still blocks escape entirely within T_cal — the "
+            "original pre-C3 finding, restored. The joint worst-case non-escape above is "
+            "therefore now OVER-DETERMINED: perm_loss=5.0 alone is sufficient to block "
+            "escape, and the other ten dimensions' adverse ends compound on top of that "
+            "(see the one-at-a-time table above — restart_halflife_days/lag_arrival/"
+            "BP_yanbu_effective/alpha alone each push the central-cell escape date out by "
+            "25-70+ days even without perm_loss's own contribution). This is excluded from "
+            "the numeric escape_date_band_* params (a band cannot encode 'never'); it is "
+            "recorded here and in specs/06 §7 as a qualitative caveat instead."
         )
 
 

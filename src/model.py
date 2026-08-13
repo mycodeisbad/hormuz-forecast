@@ -779,6 +779,8 @@ def run_simulation(
     if coupled_production_active and "FS_max_drain_rate" not in params:
         raise ValueError("coupled production (marker '_scenario_branch' present) requires params['FS_max_drain_rate']")
     FS_max_drain_rate_val = params.get("FS_max_drain_rate", float("inf"))
+    if coupled_production_active and "P_gulf_prewar_model" not in params:
+        raise ValueError("coupled production (marker '_scenario_branch' present) requires params['P_gulf_prewar_model']")
 
     # Coupled production's own carried state (C2): P_gulf_state starts at the
     # SAME crisis-2.0 day-0 anchor the legacy curves["P_gulf"] path used

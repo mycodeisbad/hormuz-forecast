@@ -7,6 +7,7 @@ import pytest
 
 from src.model import apply_scenario_branch
 from validation.escape_sensitivity import (
+    DIMENSION_OVERRIDE_FNS,
     DIMENSIONS,
     TAU_FAST_EIA_ANCHOR_VARIANT_DIMENSION,
     joint_corner_runs,
@@ -124,25 +125,23 @@ def test_eia_anchor_variant_sweep_deterministic_and_labeled() -> None:
 # by test_eia_anchor_variant_sweep_deterministic_and_labeled above.
 
 
-# PERM_LOSS STRUCTURAL FINDING (build C3, specs/06 §10 item 6e / task item
-# 4d — re-derived, RESOLVED not INTERIM): at the OLD single-gate mechanism,
+# PERM_LOSS STRUCTURAL FINDING — RESTORED (build C4, fixes the C3 discovery,
+# commit cef01ec; specs/06 §10 item 6e / task item 4d). FULL CHAIN, preserved
+# as history: (1) ORIGINAL finding (pre-coupling, single-gate mechanism):
 # perm_loss capped P_gulf's recovery ceiling directly, and at its band
-# ceiling (5.0) blocked branch-d's escape ENTIRELY within T_cal. Under the
-# coupled mechanism (C2's production_capacity_crisis2), perm_loss is now
-# STRUCTURALLY INERT — not merely "no longer the binding constraint," but
-# algebraically CANCELED in the ceiling formula itself:
-#     P_gulf_prewar_model = P_gulf_init + P_fast + P_slow + perm_loss
-#     P_capacity = P_gulf_prewar_model - perm_loss - damage_shutin
-#                = P_gulf_init + P_fast + P_slow - damage_shutin
-# perm_loss is added once (composing the derived pre-war baseline) and
-# subtracted right back out (deriving the ceiling from that baseline) —
-# every perm_loss draw (0, 0.4 central, 5.0 ceiling) therefore produces the
-# IDENTICAL P_capacity and hence the IDENTICAL escape day (verified directly
-# below, not just "still finite"). This is a genuine, reportable structural
-# artifact of production_capacity_crisis2's own formula (src/recovery.py),
-# not a fix applied in this build — flagged in specs/06 §7 and perm_loss's
-# own params.yaml rationale; left unfixed per this task's scope (item 4d
-# asks to CHECK and REPORT, not to rebuild the ceiling formula).
+# ceiling (5.0) blocked branch-d's escape ENTIRELY within T_cal, even
+# combining every other dimension's most favorable end. (2) C3 DISCOVERY:
+# coupling build C2's production_capacity_crisis2 re-derived
+# P_gulf_prewar_model INLINE every call (P_gulf_init + P_fast + P_slow +
+# perm_loss), then subtracted the SAME live perm_loss back out deriving
+# P_capacity — an algebraic cancellation that made perm_loss fully INERT
+# (every draw across its band gave the identical escape day). C3 reported
+# this without fixing it (out of that task's scope). (3) C4 FIX:
+# P_gulf_prewar_model is now a FROZEN params.yaml constant, derived ONCE and
+# never recomputed from a live perm_loss — the cancellation is gone.
+# (4) RE-TEST: perm_loss=5.0 once again blocks escape entirely within T_cal,
+# even with every OTHER live dimension at its own most favorable end — the
+# original finding, restored, now across 10 co-dimensions instead of 3.
 
 
 def test_escape_day_monotone_in_perm_loss_where_escape_occurs() -> None:
@@ -161,13 +160,14 @@ def test_escape_day_monotone_in_perm_loss_where_escape_occurs() -> None:
     assert escape_days_finite == sorted(escape_days_finite)
 
 
-def test_perm_loss_ceiling_does_not_block_sustained_escape() -> None:
-    """The structural check this task's item 4d asks for, answered directly:
-    at perm_loss's band ceiling (5.0), sustained escape is NOT prevented —
-    it is IDENTICAL to the central-value escape day, because perm_loss
-    cancels algebraically out of production_capacity_crisis2's own formula
-    (see the module note above). Asserted as an equality, not just
-    'finite', to make the inertness finding itself the regression guard."""
+def test_perm_loss_ceiling_blocks_sustained_escape() -> None:
+    """THE C4 FIX, asserted directly (supersedes C3's
+    test_perm_loss_ceiling_does_not_block_sustained_escape, same name-space,
+    opposite verdict): at perm_loss's band ceiling (5.0), sustained escape
+    IS prevented within T_cal — perm_loss no longer cancels out of
+    production_capacity_crisis2's own formula (see the module note above).
+    A divergence here (ceiling escaping, or matching the central draw) means
+    the cancellation regressed."""
     raw, params, T_cal, dt = _prepared_params()
     branch_params = apply_scenario_branch(params, "full_de_escalation")
     lo, hi = _band(raw, "perm_loss")
@@ -181,11 +181,37 @@ def test_perm_loss_ceiling_does_not_block_sustained_escape() -> None:
         dimension="perm_loss", label="hi", value=hi,
     )
     assert central_draw.escape_day is not None
-    assert ceiling_draw.escape_day is not None
-    assert ceiling_draw.escape_day == central_draw.escape_day, (
-        "perm_loss is expected to be structurally inert (cancels in "
-        "production_capacity_crisis2) — a divergence here means the "
-        "formula changed and this finding needs re-checking"
+    assert ceiling_draw.escape_day is None, (
+        "perm_loss=5.0 is expected to block escape entirely within T_cal "
+        "(the un-canceled formula) — got a finite escape day, meaning "
+        "perm_loss is cancelling out of production_capacity_crisis2 again"
+    )
+
+
+def test_perm_loss_ceiling_blocks_escape_even_at_every_other_favorable_end() -> None:
+    """The full re-test of the ORIGINAL (pre-coupling) claim: perm_loss=5.0
+    blocks escape even when EVERY OTHER live sensitivity dimension is set to
+    its own most-favorable-for-escape end — not just at the branch-d central
+    cell. Mirrors joint_corner_runs()'s own data-driven edge selection but
+    pins perm_loss at its adverse end regardless of what _worse would pick."""
+    raw, params, T_cal, dt = _prepared_params()
+    branch_params = apply_scenario_branch(params, "full_de_escalation")
+    favorable_ends = {
+        "T_partial_ceiling": "hi", "partial_onset_days": "lo", "partial_ramp_days": "lo",
+        "restart_onset_days": "lo", "restart_halflife_days": "lo", "FS_max_drain_rate": "hi",
+        "BP_yanbu_effective": "hi", "alpha": "hi", "damage_shutin": "lo", "lag_arrival": "lo",
+    }
+    overrides: dict = {}
+    for dim, label in favorable_ends.items():
+        lo, hi = _band(raw, dim)
+        value = hi if label == "hi" else lo
+        overrides.update(DIMENSION_OVERRIDE_FNS[dim](params, branch_params, value))
+    overrides["perm_loss"] = 5.0
+
+    draw = run_draw(branch_params, overrides, T_cal, dt, dimension="perm_loss", label="worst-with-favorable-rest", value=5.0)
+    assert draw.escape_day is None, (
+        "expected perm_loss=5.0 to block escape even with every other dimension "
+        f"at its own favorable end, got escape_day={draw.escape_day}"
     )
 
 
@@ -193,14 +219,16 @@ def test_perm_loss_ceiling_does_not_block_sustained_escape() -> None:
 
 
 def test_joint_worst_case_does_not_escape_within_horizon() -> None:
-    """Re-derived (build C3, supersedes the C2 INTERIM pin): the joint
-    worst-case corner (all eleven dimensions' adverse ends combined) does
-    NOT escape within T_cal=365 days. NOT driven by perm_loss (its adverse
-    end is inert — see the perm_loss structural-finding note above); driven
-    by the OTHER ten dimensions' adverse ends compounding (each of
-    restart_halflife_days/lag_arrival/BP_yanbu_effective/alpha alone already
-    pushes the central-cell escape date out by dozens of days, per
-    validation/escape_sensitivity.py's one-at-a-time table)."""
+    """Re-derived (build C4, fixes the C3 perm_loss-cancellation finding —
+    supersedes C3's own note that this was 'NOT driven by perm_loss'): the
+    joint worst-case corner (all eleven dimensions' adverse ends combined)
+    does NOT escape within T_cal=365 days, and is now OVER-DETERMINED —
+    perm_loss=5.0 alone (see test_perm_loss_ceiling_blocks_escape_even_at_
+    every_other_favorable_end above) is already sufficient to block escape,
+    and the other ten dimensions' adverse ends compound on top of that
+    (each of restart_halflife_days/lag_arrival/BP_yanbu_effective/alpha
+    alone already pushes the central-cell escape date out by dozens of
+    days, per validation/escape_sensitivity.py's one-at-a-time table)."""
     worst, _best, _chosen = joint_corner_runs()
     assert worst.escape_day is None
     assert worst.surplus_day is None

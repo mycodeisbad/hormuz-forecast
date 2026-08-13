@@ -318,3 +318,10 @@ Built by joining `docs/event_ledger.yaml`'s 16 `watch_conditions`, `params.yaml`
 - `P0` — `"pre-crisis Brent"` — the open-adjudication anchor (§4); genuinely unresolved, not merely under-cited.
 
 The first three are citation-hygiene gaps (the underlying facts likely trace to a named source that simply isn't written into the field); the fourth is a substantive open question already tracked in `specs/06 §7` and `docs/MODEL_LOGIC.md §9`. None are fixed here — fixing `params.yaml` source fields is out of this task's docs-only scope.
+
+Added 2026-08-11 (coupling build C2, specs/06 §10 items 1/3), two more citation-hygiene gaps of the same kind as the first three above:
+
+- `restart_onset_days` — cites `docs/research/2026-08-06-gulf-production-response-hormuz-reopening.md §4.1` (the Pass-1 research doc) directly, without also naming the underlying primary/press organization the doc itself draws the "no sub-monthly production series exists" observation from — the same citation-hygiene gap as `max_withdrawal_rate` above, just against an internal synthesis doc instead of a params.yaml sibling.
+- `shutdown_lag_days` — cites `docs/event_ledger.yaml` (Kuwait's force-majeure timing) without naming the press/wire organization that reported it — same gap class as `futures_anchor_price_0`/`_1` above.
+
+Neither is fixed here — genuinely thin, single-episode provenance (both feed coupling build C2's production-restart mechanism, disclosed as wide-band/single-calibration-point in their own params.yaml rationale fields), not silently patched by loosening the registry's match rules.

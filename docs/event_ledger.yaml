@@ -818,3 +818,45 @@ watch_conditions:
     next_review: 2026-09-10
     resource_action: "Re-source FS_cap only if a NEW peak exceeding 96 mb is observed and reported by Kpler/Vortexa/similar tanker-tracking vendors."
 
+  - param: BP_yanbu_effective
+    trigger: "A second, independently-sourced post-blockade Yanbu loadings read — same trigger as BP_yanbu_residual_blockade above (single-source Energy Aspects relay)."
+    expected_direction: "UP toward the band ceiling (3.8, the pre-blockade Apr-Jun average) if a later read shows Yanbu partially recovering; DOWN toward the floor (2.0) if the blockade tightens further. Directly re-sources BP_effective_crisis2 (the composite this param feeds), which supersedes BP_now for every crisis2 branch — a material move here propagates to the coupled production mechanism's own offtake ceiling."
+    cadence: weekly
+    next_review: 2026-08-18
+    resource_action: "Re-source alongside BP_yanbu_residual_blockade (same underlying vendor feed); re-derive BP_effective_crisis2 whenever this moves."
+
+  - param: BP_effective_crisis2
+    trigger: "Same trigger as BP_yanbu_effective (its own re-source) or BP_adcop_leg (an ADNOC operating-bulletin update to the ADCOP leg)."
+    expected_direction: "Tracks BP_yanbu_effective + BP_adcop_leg directly — moves whenever either leg is re-sourced. A move materially changes the coupled production mechanism's offtake ceiling (src.recovery.production_capacity_crisis2) for every crisis2 branch, not just one scenario."
+    cadence: weekly
+    next_review: 2026-08-18
+    resource_action: "Re-derive as BP_adcop_leg + BP_yanbu_effective whenever either leg re-sources; re-run tests/test_coupling_c2.py's day-0 continuity check if the point value moves outside the documented 0.34 mb/d tolerance."
+
+  - param: damage_shutin
+    trigger: "A confirmed facility-damage assessment (not merely an attack report — same discipline as perm_loss) that lets the offtake-constrained vs damage-driven decomposition of the current production gap be re-estimated with more than the single June identifying episode."
+    expected_direction: "UP toward the band ceiling (2.0) if new evidence shows more of the gap is damage-driven than offtake-constrained; DOWN toward 0 if the June-style offtake-driven recovery pattern is corroborated by a second episode. PROVISIONAL residual (specs/06 §10 item 3) — the single most consequential un-re-sourced input in the C2 production-capacity ceiling."
+    cadence: event_driven
+    next_review: 2026-09-10
+    resource_action: "Re-derive damage_shutin only from a genuine facility-damage assessment (not an attack image alone), decomposed jointly against perm_loss if the same event affects both."
+
+  - param: restart_onset_days
+    trigger: "A dated, sub-monthly observation of Gulf production responding to a FUTURE corridor-capacity increase — same data-resolution caveat as partial_onset_days (coupling build C1)."
+    expected_direction: "DOWN toward the band floor (5) if a future restart is observed faster than the June episode implies; UP toward the ceiling (21) if slower."
+    cadence: event_driven
+    next_review: 2026-09-10
+    resource_action: "Re-derive from the next dated production-restart episode, if one occurs; otherwise re-review once sub-monthly production tracking becomes available (docs/DATA_ROADMAP.md)."
+
+  - param: restart_halflife_days
+    trigger: "A second, independently-timed producer-level restart trajectory (Kuwait is currently the ONLY calibration point) — Iraq, Saudi Arabia, or UAE restart data would let this be checked rather than re-asserted from one country."
+    expected_direction: "DOWN toward the band floor (20) if a second producer restarts faster than Kuwait's ~75%-at-6-weeks trajectory; UP toward the ceiling (50) if slower. Directly drives the branch-d production-ramp timeline and the escape date (specs/06 §10 item 6c) — the single most consequential production-coupling param."
+    cadence: monthly
+    next_review: 2026-09-10
+    resource_action: "Re-run tests/test_coupling_c2.py's Kuwait-calibration check against any newly published producer-level restart trajectory; re-derive the central value and band if a second data point materially disagrees with Kuwait's own curve."
+
+  - param: shutdown_lag_days
+    trigger: "A second, independently-timed producer force-majeure/shut-in episode following a corridor-capacity DECREASE — Kuwait's own force-majeure timing is currently the only calibration point."
+    expected_direction: "DOWN toward the band floor (5) if a future shutdown follows a capacity decrease faster than Kuwait's ~2-week timing; UP toward the ceiling (21) if slower."
+    cadence: event_driven
+    next_review: 2026-09-10
+    resource_action: "Re-derive from the next dated producer shut-in episode following a corridor-capacity decrease, if one occurs."
+

@@ -271,20 +271,37 @@ def _print_central_cell_timeline(params: dict[str, float], T_cal: int, dt: float
     (recovery_onset_day + lag_arrival, since curves are evaluated at
     t_lag = t - lag_arrival in src.model.run_simulation) -> escape ->
     surplus, all as calendar dates. Stage-1 onset/complete added (coupling
-    build C1, specs/06 §10 item 2) — the two-stage corridor mechanism."""
+    build C1, specs/06 §10 item 2) — the two-stage corridor mechanism.
+
+    BP=params['BP_effective_crisis2'] (coupling build C2, specs/06 §10 item
+    1), NOT params['BP_now'] — the CENTRAL cell must use the re-sourced
+    corridor-effective bypass figure (4.8), not the stale pre-blockade
+    nameplate (8.8) run_cell's own BP grid-sweep argument otherwise expects
+    a caller to supply directly (run_cell overwrites apply_scenario_branch's
+    own BP_now overlay unconditionally with whatever BP is passed in — a
+    grid-sweep convenience that this central-cell single-point call must
+    account for explicitly). The BROADER T_ceiling x BP sweep grid this
+    module's run_sweep() builds (_bp_grid, still keyed off BP_now's own
+    stale band) is NOT reconciled to BP_effective_crisis2 in this build —
+    that is scoped to C3's full band re-derivation, per this task's own
+    item 5 instruction.
+    """
     branch_params = apply_scenario_branch(params, "full_de_escalation")
     result = run_cell(
         params, "full_de_escalation",
-        T_ceiling=params["T_ceiling"], BP=params["BP_now"], T_cal=T_cal, dt=dt,
+        T_ceiling=params["T_ceiling"], BP=params["BP_effective_crisis2"], T_cal=T_cal, dt=dt,
     )
     trigger_day = params["deescalation_trigger_day_crisis2"]
     stage1_onset_day = trigger_day + params["partial_onset_days"]
     stage1_complete_day = stage1_onset_day + params["partial_ramp_days"]
-    demining_end_day = branch_params["recovery_onset_day"]  # == trigger + demining_days
+    # RETIRED FOR CRISIS2 (C2, specs/06 §10 item 3): recovery_onset_day is no
+    # longer overridden by apply_scenario_branch — stage-2 start is computed
+    # directly from trigger+demining_days instead.
+    demining_end_day = trigger_day + branch_params["demining_days"]
     first_arrival_day = demining_end_day + params["lag_arrival"]
 
     print()
-    print("full_de_escalation central-cell timeline (T_ceiling=%.3f, BP=%.2f):" % (params["T_ceiling"], params["BP_now"]))
+    print("full_de_escalation central-cell timeline (T_ceiling=%.3f, BP_effective=%.2f):" % (params["T_ceiling"], params["BP_effective_crisis2"]))
     print(f"  trigger:            day {trigger_day:.0f}  ({crisis2_calendar_date(trigger_day)})")
     print(f"  stage-1 onset:      day {stage1_onset_day:.0f}  ({crisis2_calendar_date(stage1_onset_day)})")
     print(f"  stage-1 complete:   day {stage1_complete_day:.0f}  ({crisis2_calendar_date(stage1_complete_day)})")

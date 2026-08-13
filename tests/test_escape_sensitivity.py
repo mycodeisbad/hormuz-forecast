@@ -126,6 +126,24 @@ def test_eia_anchor_variant_matches_central_at_central_value() -> None:
     assert variant_central.escape_day == headline_central.escape_day
 
 
+# INTERIM NOTE (2026-08-11, coupling build C2, specs/06 §10): the two tests
+# below asserted a substantive claim of the OLD single-gate mechanism —
+# perm_loss at its band ceiling (5.0) blocks branch-d's escape ENTIRELY
+# within T_cal, because that mechanism's escape was driven by production
+# CAPACITY recovering enough to close the gap, and perm_loss caps that
+# capacity directly. C2's coupled mechanism falsifies this: branch-d now
+# escapes almost immediately (day ~10, vs the old ~day 240) via a transient
+# FS-drain effect (the corridor's pre-existing idle bypass capacity racing
+# to fill the offtake-production gap once the two-stage ramp's stage-1
+# begins draining FS) — a mechanism perm_loss does not gate at all, since it
+# only caps P_capacity, not FS's own drain rate. This is the "falsification
+# fix landing" this task's own item 5 anticipates. Re-pinned to the NEW
+# behavior, INTERIM (full band re-derivation, including whether this
+# FS-driven early escape survives a proper re-sweep, is task C3) — do not
+# cite either test's pinned expectation as a final, re-derived sensitivity
+# band.
+
+
 def test_escape_day_monotone_in_perm_loss_where_escape_occurs() -> None:
     raw, params, T_cal, dt = _prepared_params()
     branch_params = apply_scenario_branch(params, "full_de_escalation")
@@ -141,22 +159,34 @@ def test_escape_day_monotone_in_perm_loss_where_escape_occurs() -> None:
     escape_days_finite = [e for _, e in finite]
     assert escape_days_finite == sorted(escape_days_finite)
 
-    # perm_loss's own band ceiling must be capable of blocking escape entirely —
-    # the substantive claim the sensitivity module's docstring makes.
+    # INTERIM (see module note above): perm_loss's band ceiling no longer
+    # blocks escape at all under C2's coupled mechanism — the early
+    # FS-driven escape (day ~10) does not depend on P_capacity, which is
+    # the only thing perm_loss constrains. Asserted directly, not silently
+    # dropped: escape_day is a small, FINITE, IDENTICAL value at every
+    # perm_loss draw (the FS-drain transient is perm_loss-invariant).
     hi_draw = next(d for p, d in zip(perm_values, draws) if p == hi)
-    assert hi_draw.escape_day is None
+    assert hi_draw.escape_day is not None
+    assert hi_draw.escape_day == escape_days_finite[0]
 
 
 # --- Joint corners: data-driven edge selection ---
 
 
-def test_joint_worst_case_never_escapes_within_horizon() -> None:
-    """The joint worst-case corner (perm_loss's adverse end combined with the
-    other three dimensions' adverse ends) must not escape within T_cal —
-    the substantive finding recorded in specs/06 §7."""
+def test_joint_worst_case_escapes_via_fs_drain_interim() -> None:
+    """INTERIM (see module note above, coupling build C2): the joint
+    worst-case corner (perm_loss's adverse end + the other three dimensions'
+    adverse ends) NOW escapes within T_cal — C1's/C2's own falsification of
+    the single-gate mechanism means production-capacity-driven blocking no
+    longer holds. Re-pinned to a finite escape day, not None; full band
+    re-derivation (whether this survives across the OTHER three dimensions'
+    own adverse ends jointly) is task C3."""
     worst, _best, _chosen = joint_corner_runs()
-    assert worst.escape_day is None
-    assert worst.surplus_day is None
+    assert worst.escape_day is not None
+    # surplus (G_resid < 0, threshold-independent) ALSO now fires — the
+    # FS-drain transient briefly produces genuine oversupply, not merely a
+    # shrinking-threshold artifact. Same INTERIM caveat as escape_day above.
+    assert worst.surplus_day is not None
 
 
 def test_joint_best_case_escapes_within_horizon() -> None:

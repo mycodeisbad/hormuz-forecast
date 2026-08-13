@@ -724,17 +724,21 @@ def test_bab_al_mandab_closure_BP_holds_flat_at_residual(params: dict[str, float
         assert bypass_BP(t, branch_params) == pytest.approx(expected_BP)
 
 
-def test_full_de_escalation_couples_recovery_onset_to_demining(params: dict[str, float]) -> None:
-    """full_de_escalation (M0b-2): recovery_onset_day must equal
-    deescalation_trigger_day_crisis2 + demining_days — production cannot
-    restart before the corridor itself is demined."""
+# TOMBSTONE (2026-08-11, coupling build C2, specs/06 §10 item 3):
+# recovery_onset_day's full_de_escalation override is RETIRED —
+# apply_scenario_branch no longer sets it; production restart timing now
+# emerges from src.recovery.production_ramp_step's own corridor-state
+# crossing detection (see tests/test_coupling_c2.py), not a scheduled day.
+# demining_days itself is UNTOUCHED (sourced value) — it still gates stage 2
+# of the two-stage corridor mechanism (throughput_T_two_stage), per C1
+# (specs/06 §10), unaffected by C2's production-coupling change.
+def test_full_de_escalation_does_not_override_recovery_onset_day(params: dict[str, float]) -> None:
+    """full_de_escalation's overlay must NOT touch recovery_onset_day —
+    the coupled-production mechanism (marker-driven, src.model.run_simulation)
+    never reads it for a crisis2 branch; it stays at whatever params.yaml
+    sourced (the >>T_cal sentinel, unused by this branch's own mechanism)."""
     branch_params = apply_scenario_branch(params, "full_de_escalation")
-    expected = params["deescalation_trigger_day_crisis2"] + params["demining_days"]
-    assert branch_params["recovery_onset_day"] == pytest.approx(expected)
-    # demining_days itself is UNTOUCHED (sourced value) — RESTRUCTURED
-    # 2026-08-11 (coupling build C1, specs/06 §10): it now gates only stage 2
-    # of the two-stage corridor mechanism (throughput_T_two_stage), not the
-    # single-gate ramp the retired throughput_recovery branch used to share.
+    assert branch_params["recovery_onset_day"] == pytest.approx(params["recovery_onset_day"])
     assert branch_params["demining_days"] == pytest.approx(params["demining_days"])
 
 

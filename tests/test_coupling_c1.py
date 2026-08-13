@@ -1,8 +1,15 @@
 """Tests for coupling build C1 (specs/06-us-crisis2-architecture.md §10,
 'Corridor-production coupling and two-stage recovery (v2)') — the two-stage
 corridor recovery mechanism (§10 item 2) and the floating-storage passthrough
-ledger (§10 item 4). P_gulf stays exogenous in this build; production
-coupling (§10 §1/§3) is task C2.
+ledger's own PURE-FUNCTION mechanics (§10 item 4: conservation, self-
+extinction, absorption). Integration-level tests that exercise
+run_simulation's wiring (FS liveness, FS/cape partition, day-0 continuity,
+baseline FS-drain timing) moved to tests/test_coupling_c2.py — C2
+(specs/06 §10 items 1/3) made production AND FS both branch-independent
+(live for every crisis2 branch via the `_scenario_branch` marker, not a
+separate include_floating_storage opt-in), which changed those runs'
+numbers; see test_coupling_c2.py's own module docstring for the C1-vs-C2
+before/after.
 """
 
 from __future__ import annotations
@@ -19,7 +26,6 @@ from src.model import (
     _resolve_placeholders,
     apply_scenario_branch,
     load_params,
-    run_simulation,
 )
 from src.recovery import corridor_stage_label, floating_storage_step, throughput_T_two_stage
 
@@ -153,83 +159,11 @@ def test_floating_storage_absorbs_and_never_exceeds_cap() -> None:
     assert remaining == pytest.approx(FS_cap)
 
 
-def test_floating_storage_zero_flow_when_disabled(params: dict[str, float]) -> None:
-    """include_floating_storage=False (the default, every pre-C1 caller):
-    zero effect on S(t) — FS_remaining reports the static FS_init value all
-    run, exactly like cape_remaining/iea_committed_remaining report their
-    static initial value when their own depleting flags are off."""
-    branch_params = apply_scenario_branch(params, "crisis2_baseline")
-    result = run_simulation(
-        branch_params, T_cal=30, dt=1.0,
-        p_mkt_mode="exogenous", exogenous_p_mkt={d: params["P0"] for d in range(31)},
-    )
-    assert all(s.FS_remaining == pytest.approx(params["FS_init"]) for s in result.steps)
-
-
-# --- FS / cape partition: never double-count the same barrels ---
-
-
-def test_fs_and_cape_ledgers_are_independent(params: dict[str, float]) -> None:
-    """Toggling include_floating_storage on/off must not change the cape
-    ledger's trajectory, and toggling cape on/off must not change FS's own
-    trajectory — the two states never read or influence each other."""
-    branch_params = apply_scenario_branch(params, "crisis2_baseline")
-    p_mkt = {d: params["P0"] for d in range(61)}
-
-    cape_only = run_simulation(
-        branch_params, T_cal=60, dt=1.0, p_mkt_mode="exogenous", exogenous_p_mkt=p_mkt,
-        include_cape_routing=True, cape_stateful=True,
-    )
-    cape_and_fs = run_simulation(
-        branch_params, T_cal=60, dt=1.0, p_mkt_mode="exogenous", exogenous_p_mkt=p_mkt,
-        include_cape_routing=True, cape_stateful=True, include_floating_storage=True,
-    )
-    fs_only = run_simulation(
-        branch_params, T_cal=60, dt=1.0, p_mkt_mode="exogenous", exogenous_p_mkt=p_mkt,
-        include_floating_storage=True,
-    )
-
-    cape_trajectory_a = [s.cape_remaining for s in cape_only.steps]
-    cape_trajectory_b = [s.cape_remaining for s in cape_and_fs.steps]
-    assert cape_trajectory_a == pytest.approx(cape_trajectory_b), (
-        "cape ledger trajectory must be unaffected by whether FS is enabled"
-    )
-
-    fs_trajectory_a = [s.FS_remaining for s in fs_only.steps]
-    fs_trajectory_b = [s.FS_remaining for s in cape_and_fs.steps]
-    assert fs_trajectory_a == pytest.approx(fs_trajectory_b), (
-        "FS ledger trajectory must be unaffected by whether the cape ledger is enabled"
-    )
-
-
-# --- Continuity: crisis2_baseline (no trigger) must be byte-for-bit unchanged ---
-
-_BASELINE_PINS = {
-    0: {"B": 1226.511101, "G": 11.289313, "T": 1.000000},
-    100: {"B": 1056.642138, "G": 11.738609, "T": 1.000000},
-    300: {"B": 945.424773, "G": 11.786502, "T": 1.000000},
-    365: {"B": 933.944087, "G": 11.701177, "T": 1.000000},
-}
-
-
-def test_crisis2_baseline_continuity_unchanged_by_C1(params: dict[str, float]) -> None:
-    """Pinned against the actual pre-C1 mechanism (crisis2_baseline never
-    sets the `_scenario_branch=full_de_escalation` marker, so
-    _block_b_curves keeps calling the legacy single-gate throughput_T
-    unchanged, and include_floating_storage defaults False) — C1 must not
-    move a single digit of the baseline headline run. dt=1 exogenous P_mkt=
-    P0 (no price feedback) isolates the physical mechanism from any P_mkt
-    scenario choice."""
-    branch_params = apply_scenario_branch(params, "crisis2_baseline")
-    result = run_simulation(
-        branch_params, T_cal=365, dt=1.0,
-        p_mkt_mode="exogenous", exogenous_p_mkt={d: params["P0"] for d in range(366)},
-    )
-    by_day = {int(s.t): s for s in result.steps}
-    for day, pins in _BASELINE_PINS.items():
-        step = by_day[day]
-        assert step.B == pytest.approx(pins["B"], abs=1e-4), f"day {day} B regressed"
-        assert step.G == pytest.approx(pins["G"], abs=1e-4), f"day {day} G regressed"
-        assert step.T == pytest.approx(pins["T"], abs=1e-4), f"day {day} T regressed"
-        assert step.FS_remaining == pytest.approx(params["FS_init"]), f"day {day} FS should be inert (feature off)"
-        assert step.corridor_stage == "flat"
+# FS liveness/gating, FS-cape partition, and crisis2_baseline continuity
+# integration tests moved to tests/test_coupling_c2.py — C2 made FS
+# branch-independent (live for every crisis2 branch via the
+# `_scenario_branch` marker), retiring the include_floating_storage kwarg
+# these tests used to exercise, and changed what "continuity" pins to
+# (production coupling changes crisis2_baseline's own trajectory, per
+# specs/06 §10 item 6d — see this task's own item 0 answer, recorded in
+# test_coupling_c2.py's module docstring).

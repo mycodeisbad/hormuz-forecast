@@ -989,11 +989,63 @@ recovery_onset_day:
   band: [9999.0, 9999.0]
   source: "CORRECTED 2026-07-24 (M0a build, specs/06 §2 Module 0): supersedes the prior 2026-07-24 same-day edit (value 0.0, 'recovery clock restarts from crisis-2.0 day 0'), which was WRONG — recovery_onset_day=0.0 means production recovery (fast/slow shut-in restart, src/recovery.py:production_P_gulf) begins IMMEDIATELY at t=0, the opposite of specs/06's actual instruction: 'crisis-2.0 baseline has NO production recovery until a dated scenario says otherwise.' 9999.0 (>> T_cal=365) is the sentinel value that keeps t_rec = max(0, t-recovery_onset_day) at 0 for the ENTIRE baseline run horizon, so fast/slow stay at 0 throughout — the conservative no-recovery baseline."
   as_of: 2026-07-08
-  rationale: "Day after which P_gulf production recovery begins — set beyond the model horizon so the crisis-2.0 BASELINE run assumes NO production recovery at all (conservative: shut-in wells stay shut in, no restart) until a NAMED, DATED scenario branch explicitly sets a finite value (specs/06 §2 Correction 2/3 scenario branches; docs/ARCHITECTURE.md's re-use recipe already flags 'recovery_onset_day=0 from crisis-2.0 day 0' as WRONG for this reason — a scenario input, never a default-on assumption). BENIGN v1.0 PROVENANCE (superseded, preserved for history): value was 125.0 days (old-clock), calibrated to EIA June 2026 STEO's 'strait slowly resuming in 3Q26' language, correlated with tau_fast=75 days as a pair. That pairing and the tau_fast value are CARRIED OVER unchanged (structural) for whenever a dated recovery scenario is built — only the onset's own default resets to 'never' for the baseline. Full v1.0 rationale preserved at git tag v1.0-benign-wrap."
+  rationale: "Day after which P_gulf production recovery begins — set beyond the model horizon so the crisis-2.0 BASELINE run assumes NO production recovery at all (conservative: shut-in wells stay shut in, no restart) until a NAMED, DATED scenario branch explicitly sets a finite value (specs/06 §2 Correction 2/3 scenario branches; docs/ARCHITECTURE.md's re-use recipe already flags 'recovery_onset_day=0 from crisis-2.0 day 0' as WRONG for this reason — a scenario input, never a default-on assumption). BENIGN v1.0 PROVENANCE (superseded, preserved for history): value was 125.0 days (old-clock), calibrated to EIA June 2026 STEO's 'strait slowly resuming in 3Q26' language, correlated with tau_fast=75 days as a pair. That pairing and the tau_fast value are CARRIED OVER unchanged (structural) for whenever a dated recovery scenario is built — only the onset's own default resets to 'never' for the baseline. Full v1.0 rationale preserved at git tag v1.0-benign-wrap. TOMBSTONE FOR CRISIS2 2026-08-11 (coupling build C2, specs/06 §10 item 3): this sentinel is RETIRED for every crisis2 scenario branch — production restart is now driven entirely by corridor state (src.recovery.production_ramp_step, keyed off T(t)+BP_effective_crisis2 crossing P_capacity/offtake, not a scheduled day). src.model.run_simulation no longer reads this param at all whenever the `_scenario_branch` marker is present. RETAINED UNCHANGED for legacy/benign production_P_gulf(), which still reads it exactly as before — benign reproduction at git tag v1.0-benign-wrap is untouched."
   confidence: low
   observability: estimated
   market_priced: hidden
   observability_note: "Inherits v1.0's own observability characterization (a recovery-timing judgment, not directly published). The sentinel value itself is a modeling-convention consequence (no recovery assumed), not a new external observation."
+
+# --- PRODUCTION-CORRIDOR COUPLING (coupling build C2, specs/06 §10 items 1/3):
+# P_gulf(t) becomes a function of corridor state (T(t)+BP_effective_crisis2)
+# instead of an exogenous curve, for every crisis2 scenario branch. See
+# src/recovery.py:production_capacity_crisis2 / production_ramp_step. ---
+damage_shutin:
+  value: 0.5
+  unit: mb/d
+  band: [0.0, 2.0]
+  source: "docs/analysis/corridor_coupling_diagnostic.md (2026-08-06): the second candidate explanation for the identity gap (T+BP=9.8 vs observed P_gulf_init=5.459) alongside BP/T overstatement — that some of the shortfall is damage-driven shut-in, not merely offtake-constrained. specs/06 §10 item 3 names this explicitly as a residual channel, PROVISIONAL."
+  as_of: 2026-08-06
+  rationale: "Residual production-loss channel distinct from perm_loss (irrecoverable) — damage_shutin represents capacity taken offline by facility damage that COULD in principle restart but is not modeled as recoverable within this build's horizon, separate from the corridor-driven offtake constraint the rest of the coupling mechanism captures. Central 0.5, band [0, 2] — explicitly PROVISIONAL per the coupling spec, with the June production response (offtake-driven recovery, not damage-driven) as the identifying evidence that the OFFTAKE channel dominates the current gap, not this residual. Do not re-source from a single strike event alone — see perm_loss's own re-sourcing discipline for the distinction between an attack report and a damage assessment."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "A residual/plug value (whatever the offtake-only mechanism cannot explain), not a directly observed or published quantity — PROVISIONAL by construction."
+
+restart_onset_days:
+  value: 10
+  unit: days
+  band: [5, 21]
+  source: "docs/research/2026-08-06-gulf-production-response-hormuz-reopening.md §4.1: production response to the June corridor recovery was visible within the month but not measurable at finer resolution (no sub-monthly Gulf production series exists for any producer)."
+  as_of: 2026-08-06
+  rationale: "Days from a corridor-capacity crossing (target > current production) to the START of the production restart ramp (src.recovery.production_ramp_step) — response ONSET, distinct from ramp COMPLETION (restart_halflife_days below), per specs/06 §7's grading record that conflating the two was graded WRONG AS POSED against the June evidence. Central 10, band [5, 21] — bounded by monthly/weekly data resolution, cannot be sharpened from the current public record (same wide-by-design caveat as partial_onset_days)."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Bounded by monthly/weekly data resolution — cannot be sharpened below that without a new dated episode."
+
+restart_halflife_days:
+  value: 30
+  unit: days
+  band: [20, 50]
+  source: "Kuwait restart trajectory (docs/event_ledger.yaml EV-2026-06-03-01): KPC stated 70% of normal production in 6-8 weeks; July outturn 1.971 mb/d = 77% of the Feb-26 EIA baseline, reached ~6 weeks after the 2026-06-18 MOU."
+  as_of: 2026-08-11
+  rationale: "Exponential relaxation TIME CONSTANT (src.recovery.production_ramp_step applies `1-exp(-dt/tau)` per step, the SAME convention throughput_T's T_rate already uses — despite the param name, this is not a literal 0.5**(t/h) half-life; that form would only close ~62% of the gap at 6 weeks with tau=30, short of the Kuwait-calibrated 70-80% band) governing how fast production closes the gap to its corridor-driven target once the restart_onset_days delay has elapsed. Central 30 VERIFIED (tests/test_coupling_c2.py) to reproduce ~75-76% of a constant target's gap closed 6 weeks after onset ends — inside the 70-80% Kuwait-scaled acceptance band (specs/06 §10 item 6c). Band [20, 50]: floor = faster restart (closes ~89% by week 6); ceiling = slower restart (closes ~59% by week 6)."
+  confidence: low
+  observability: observable
+  market_priced: priced
+  observability_note: "The single calibration point (Kuwait) is a real, observable restart trajectory — but it is ONE producer, scaled to stand in for the whole Gulf; genuinely single-episode evidence, same caveat as T_partial_ceiling/partial_onset_days/partial_ramp_days."
+
+shutdown_lag_days:
+  value: 10
+  unit: days
+  band: [5, 21]
+  source: "Kuwait force-majeure timing (docs/event_ledger.yaml, crisis onset events): Kuwait's own force-majeure production shut-in followed the corridor closure within roughly 2 weeks."
+  as_of: 2026-08-11
+  rationale: "Days a corridor-capacity crossing in the SHUTDOWN direction (target < current production) is delayed before production snaps down to target (src.recovery.production_ramp_step) — FS absorbs the excess production above the now-lower offtake during this grace window (its own 'absorb' job, src.recovery.floating_storage_step), per specs/06 §10 item 3. No separate shutdown ramp-shape param exists (unlike restart's onset+halflife pair) — documented ASYMMETRY: once the lag expires, the transition is immediate, not gradual, since FS's absorption already smoothed the pre-lag window and the operational shut-in decision itself is fast relative to a multi-week restart."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Single historical data point (Kuwait's own force-majeure timing), not a general published shutdown-response curve."
 
 # --- ESCAPE-FINDING SENSITIVITY BANDS (M0b-2 follow-up, 2026-07-24; tau_fast dimension
 # CORRECTED 2026-07-24 same day — see below) ---
@@ -1114,7 +1166,7 @@ BP_now:
   band: [6.0, 9.5]
   source: "Barclays/Kpler Fig 2 — Yanbu ~7 mb/d (Petroline running near capacity, Saudi Aramco stated pipeline at 95%+ utilisation crisis-period, Barclays 2026-07-01) + ADCOP ~1.8 mb/d (Abu Dhabi Crude Oil Pipeline, confirmed throughput per ADNOC operating bulletin). Total 8.8 mb/d. Band [6, 9.5]: floor 6.0 (Barclays lower-bound crosscheck), ceiling 9.5 = Petroline ~5+ADCOP ~1.8+small terminal overflow, consistent with BP_ceiling=9."
   as_of: 2026-07-02
-  rationale: "RESTORED 2026-07-24 (M0a follow-up): this is the primary-sourced Yanbu+ADCOP figure — the correct value for bypass_BP's own forward-looking t=0 anchor (src/recovery.py). It was briefly overwritten same-day by the crisis2_init_state.json snapshot's model-state BP=9.0 (see BP_init below); that overwrite is the evidence-hierarchy inversion this restoration corrects — a MODEL OUTPUT (9.0, itself computed FROM this 8.8 input via the old benign-clock run's BP_now+BP_rate*t ramp over 133 days) had silently replaced the PRIMARY-SOURCED input it was derived from. 0.2 Mbbl/d GAP, DOCUMENTED NOT RECONCILED: the benign run's 133-day ramp from 8.8 at BP_rate=0.133 mb/d/day reaches BP_ceiling=9.0 well before day 133 (ramp completes in (9.0-8.8)/0.133 ≈ 1.5 days) and then holds flat at the ceiling — so the snapshot's 9.0 is simply 'BP_now ramped to its own ceiling', not a genuinely independent re-observation; the two values are NOT in tension, they are the same physical quantity at two different points on its own known ramp. ACCURACY CORRECTION note preserved: this value has ~ZERO EFFECT ON MODEL OUTPUTS regardless of exact figure — BP_now sits deep in the corridor's non-binding slack range (P_gulf < T + BP at all times in the crisis phase)."
+  rationale: "RESTORED 2026-07-24 (M0a follow-up): this is the primary-sourced Yanbu+ADCOP figure — the correct value for bypass_BP's own forward-looking t=0 anchor (src/recovery.py). It was briefly overwritten same-day by the crisis2_init_state.json snapshot's model-state BP=9.0 (see BP_init below); that overwrite is the evidence-hierarchy inversion this restoration corrects — a MODEL OUTPUT (9.0, itself computed FROM this 8.8 input via the old benign-clock run's BP_now+BP_rate*t ramp over 133 days) had silently replaced the PRIMARY-SOURCED input it was derived from. 0.2 Mbbl/d GAP, DOCUMENTED NOT RECONCILED: the benign run's 133-day ramp from 8.8 at BP_rate=0.133 mb/d/day reaches BP_ceiling=9.0 well before day 133 (ramp completes in (9.0-8.8)/0.133 ≈ 1.5 days) and then holds flat at the ceiling — so the snapshot's 9.0 is simply 'BP_now ramped to its own ceiling', not a genuinely independent re-observation; the two values are NOT in tension, they are the same physical quantity at two different points on its own known ramp. ACCURACY CORRECTION note preserved: this value has ~ZERO EFFECT ON MODEL OUTPUTS regardless of exact figure — BP_now sits deep in the corridor's non-binding slack range (P_gulf < T + BP at all times in the crisis phase). SUPERSEDED FOR CRISIS2 2026-08-11 (coupling build C2, specs/06 §10 item 1): this 2026-07-02 nameplate figure predates the 2026-07-20 Houthi blockade declaration and no longer reflects the corridor's actual bypass capacity — apply_scenario_branch now overrides BP_now with BP_effective_crisis2 (4.8) for every crisis2 branch. RETAINED HERE UNCHANGED as the labeled nameplate reference (never edited) — this is what benign reproduction reads at git tag v1.0-benign-wrap, and what BP_effective_crisis2's own rationale points back to for the pre-blockade comparison."
   confidence: medium
   observability: observable
   market_priced: priced
@@ -1169,6 +1221,36 @@ BP_yanbu_residual_blockade:
   observability: estimated
   market_priced: hidden
   observability_note: "The blockade declaration and diversion onset are observable events; the post-blockade steady-state residual volume is now observed via a single vendor read (Energy Aspects/Reuters, 2026-08-05) — still relay-tier, not yet primary-confirmed."
+
+# --- CORRIDOR RE-SOURCE (coupling build C2, specs/06 §10 items 1/3): BP_now's
+# 8.8 mb/d "nameplate" figure (Barclays/Kpler, dated 2026-07-02, BEFORE the
+# 2026-07-20 Houthi blockade declaration) is superseded for ALL crisis2
+# scenario branches by BP_effective_crisis2 below — BP_now itself is RETAINED
+# UNCHANGED as the labeled nameplate reference (and is what benign reproduction
+# reads at git tag v1.0-benign-wrap). ---
+BP_yanbu_effective:
+  value: 3.0
+  unit: mb/d
+  band: [2.0, 3.8]
+  source: "Energy Aspects (Richard Bronze) via Reuters, as_of 2026-08-05 (docs/event_ledger.yaml EV-2026-08-05-01): Yanbu loadings averaged 3.0 mb/d after the 2026-07-20 blockade declaration, vs 3.8 mb/d Apr-Jun average — the SAME underlying observation as BP_yanbu_residual_blockade, re-declared here under its own name for the crisis2-baseline corridor composition (distinct role: this is the AMBIENT post-blockade Yanbu level every crisis2 branch's corridor now uses, not a blockade-scenario-only residual)."
+  as_of: 2026-08-05
+  rationale: "Post-2026-07-20 observed Yanbu leg, standing in for the pre-blockade nameplate 7.0 mb/d (BP_yanbu_leg) as the CURRENT baseline reality across crisis2 branches, per specs/06 §10 item 1's corridor re-source: the nameplate figure predates the blockade and materially overstates today's actual bypass capacity. Band [2.0, 3.8] spans a plausible floor (partial further degradation) to the pre-blockade Apr-Jun average (a full-recovery upper bound); central 3.0 = the observed post-blockade average itself. Single-source (Energy Aspects, V/relay-tier)."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Same Energy Aspects/Reuters single-vendor observability as BP_yanbu_residual_blockade — relay-tier, no second confirming read yet."
+
+BP_effective_crisis2:
+  value: 4.8
+  unit: mb/d
+  band: [3.8, 5.6]
+  source: "BP_adcop_leg (1.8, ADNOC operating bulletin) + BP_yanbu_effective (3.0, Energy Aspects/Reuters) = 4.8 mb/d. THREE-WAY CONVERGENCE (specs/06 §10 item 1): the corridor-coupling diagnostic's independently backed-out BP_effective (~4.459 mb/d, docs/EVENT_LEDGER.md EV-2026-08-06-01, solving gulf_to_market's identity against the sourced day-0 P_gulf/T) and this bottom-up composition (4.8) agree to within 0.34 mb/d — the SAME 0.34 residual production_capacity_crisis2's own P_gulf_prewar_model derivation absorbs (src/recovery.py), not a coincidence: both are downstream of the same day-0 accounting tension between the crisis2_init_state.json snapshot and the params.yaml catalogue's independently-sourced pieces."
+  as_of: 2026-08-05
+  rationale: "SUPERSEDES BP_now (8.8, the pre-blockade nameplate) for all crisis2 scenario branches (src.model.apply_scenario_branch) — the corridor's ACTUAL current bypass capacity is the ADCOP leg (unaffected by the Red Sea blockade) plus Yanbu's now-degraded observed level, not the stale nameplate total. Band [3.8, 5.6]: floor = BP_adcop_leg central + BP_yanbu_effective band floor (1.8+2.0); ceiling = BP_adcop_leg central + BP_yanbu_effective band ceiling (1.8+3.8). Do NOT re-tune BP_yanbu_effective to close the 0.34 mb/d day-0 continuity residual exactly — it is documented and absorbed by that check's own tolerance (specs/06 §10 item 6a), not a target to fit."
+  confidence: low
+  observability: estimated
+  market_priced: hidden
+  observability_note: "Composite of two independently-sourced legs (BP_adcop_leg observable/priced, BP_yanbu_effective single-vendor relay) — inherits the weaker of the two tiers."
 
 BP_ceiling:
   value: 9.0

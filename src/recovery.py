@@ -231,6 +231,138 @@ def production_P_gulf(t: float, params: dict[str, float]) -> float:
     return min(baseline_remaining + fast + slow, ceiling)
 
 
+def production_capacity_crisis2(params: dict[str, float]) -> float:
+    """Coupling build C2 (specs/06 §10 items 1/3): P_capacity, the ceiling
+    production ramps TOWARD (not jumps to — see production_ramp_step below).
+
+    P_gulf_prewar_model is DERIVED from the repo's own crisis-2.0 accounting,
+    not imported from an external baseline: P_gulf_init (the crisis-2.0
+    day-0 anchor, the still-flowing portion) plus the three shut-in
+    components already in the model (P_fast + P_slow + perm_loss) — the same
+    identity production_P_gulf's own `baseline_0` fallback already encodes
+    (P_gulf_prewar = baseline_0 + P_fast+P_slow+perm_loss), just read in the
+    OTHER direction: P_gulf_prewar_model = P_gulf_init + P_fast+P_slow+perm_loss
+    = 5.459 + 10.5 + 1.3 + 0.4 = 17.659 mb/d — NOT the same number as the
+    pre-existing P_gulf_prewar param (18.0), a ~0.34 mb/d discrepancy between
+    the two independently-arrived-at pre-war figures. This is the SAME 0.34
+    residual the day-0 continuity tolerance (specs/06 §10 item 6a,
+    tests/test_coupling_c2.py) absorbs — disclosed, not tuned away.
+
+    P_capacity = P_gulf_prewar_model − perm_loss − damage_shutin, where
+    damage_shutin is the new residual channel from the corridor-coupling
+    diagnostic (specs/06 §10 item 3) — PROVISIONAL, single-source-derived.
+    """
+    P_gulf_prewar_model = params["P_gulf_init"] + params["P_fast"] + params["P_slow"] + params["perm_loss"]
+    return P_gulf_prewar_model - params["perm_loss"] - params["damage_shutin"]
+
+
+def production_ramp_step(
+    t: float,
+    P_gulf_prev: float,
+    target: float,
+    target_baseline: float,
+    direction: str,
+    crossing_day: float,
+    restart_onset_days: float,
+    restart_halflife_days: float,
+    shutdown_lag_days: float,
+    dt: float,
+) -> tuple[float, str, float]:
+    """Coupling build C2 (specs/06 §10 item 3): production does not jump to
+    `target` (= min(P_capacity, offtake), computed by the caller — see
+    src/model.py's step-loop comment for why `storage_absorption` from the
+    spec's literal min() formula is realized through the FS ledger's own
+    'absorb' job on the RAMPED production vs offtake gap, rather than folded
+    into this function's own target ceiling) — it ramps toward it,
+    ASYMMETRICALLY by construction.
+
+    CROSSING DETECTION IS ON TARGET vs `target_baseline` — a FIXED reference
+    (target(0), computed ONCE by the caller before the day loop and never
+    updated) — NOT on the static gap between `target` and `P_gulf_prev`, and
+    NOT on target's day-to-day delta either (an earlier version of this
+    function compared `target` to the PREVIOUS day's target instead, which
+    breaks the moment target plateaus mid-ramp — e.g. full_de_escalation's
+    target holds flat between stage-1 completing and stage-2 starting — a
+    plateau would spuriously read as 'no restart in progress' and freeze
+    P_gulf mid-ramp even with a large gap still open). Comparing against the
+    FIXED day-0 baseline instead means: a target that is CURRENTLY above
+    where it started is, and stays, in an active restart regime for as long
+    as that holds — through any plateau — until it either converges or
+    target itself falls back toward/below the baseline.
+
+    This matters for TWO cases specs/06 §10 item 6 (a)/(d) both exercise:
+    crisis2_baseline's target is CONSTANT forever (T and BP both held flat)
+    but sits ~0.34 mb/d above the day-0 P_gulf_init anchor — the disclosed
+    day-0 continuity residual (item 6a), a snapshot/derivation artifact, not
+    a genuine corridor-state change. Since target NEVER departs from its own
+    baseline there, direction stays 'neutral' forever — P_gulf stays pinned
+    at its anchor, and the 0.34 mb/d gap persists unchanged for FS to drain
+    at a steady rate (item 6d: exhausts in ~55-75 days). full_de_escalation's
+    target DOES genuinely rise above its own baseline once stage-1 lifts T,
+    and stays elevated (through the stage-1/stage-2 plateau) all the way to
+    T_ceiling — production keeps ramping continuously across that whole
+    window, not just at the moment of the initial crossing.
+
+    RESTART (target > target_baseline): frozen for `restart_onset_days`
+    after the day target first rose above target_baseline (`crossing_day`),
+    then closes the gap to target via the SAME per-step relaxation
+    convention throughput_T's T_rate already uses (`1 - exp(-dt/tau)`
+    applied each step, tau=restart_halflife_days — mathematically identical
+    to the continuous form for a constant target, and correctly tracks a
+    MOVING target under the two-stage corridor ramp). Calibration check
+    (tests/test_coupling_c2.py, specs/06 §10 item 6c): a constant-target
+    ramp with restart_halflife_days=30 reaches ~75% closed 6 weeks after the
+    onset delay ends — inside the task's 70-80% Kuwait-scaled acceptance
+    band. Despite the param's name, this is a `1-exp(-t/tau)` TIME CONSTANT,
+    not a literal `0.5**(t/halflife)` half-life — the name is inherited from
+    the spec's own prose; the math is what the calibration target requires
+    (0.5**(t/h) would only reach ~62% at 6 weeks with h=30, missing the
+    band).
+
+    SHUTDOWN (target < target_baseline): frozen for `shutdown_lag_days` (FS
+    absorbs the excess in the meantime, per its own 'absorb' job), then
+    SNAPS DIRECTLY to target — no separate shutdown ramp-shape param exists
+    in specs/06 §10 item 3 (only a lag, no half-life), so once the grace
+    period ends the transition is immediate rather than gradual. Documented
+    ASYMMETRY, not an oversight: FS's absorption already smooths the
+    pre-lag window, so the post-lag adjustment reflects an operational
+    shut-in decision on a much faster timescale than a multi-week restart.
+
+    `direction`/`crossing_day` are carried state: `direction` is which
+    regime was active as of the PREVIOUS step ('neutral' if target ==
+    target_baseline); `crossing_day` is the day the CURRENT direction began
+    (reset whenever direction flips). Returns
+    (new_P_gulf, new_direction, new_crossing_day).
+    """
+    if math.isclose(target, target_baseline, abs_tol=1e-9):
+        new_direction = "neutral"
+    elif target > target_baseline:
+        new_direction = "restart"
+    else:
+        new_direction = "shutdown"
+
+    if new_direction != direction:
+        crossing_day = t
+
+    if new_direction == "neutral":
+        return P_gulf_prev, new_direction, crossing_day
+
+    elapsed = t - crossing_day
+
+    if new_direction == "restart":
+        if elapsed < restart_onset_days:
+            return P_gulf_prev, new_direction, crossing_day
+        if restart_halflife_days <= 0:
+            return target, new_direction, crossing_day
+        frac = 1.0 - math.exp(-dt / restart_halflife_days)
+        return P_gulf_prev + (target - P_gulf_prev) * frac, new_direction, crossing_day
+
+    # shutdown
+    if elapsed < shutdown_lag_days:
+        return P_gulf_prev, new_direction, crossing_day
+    return target, new_direction, crossing_day
+
+
 def bypass_BP(t: float, params: dict[str, float]) -> float:
     """B3: bypass pipeline ramp from BP_now toward BP_ceiling at BP_rate."""
     return min(params["BP_now"] + params["BP_rate"] * t, params["BP_ceiling"])

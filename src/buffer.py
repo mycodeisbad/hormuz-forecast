@@ -48,6 +48,10 @@ class StepState:
     unavoidable_rationing: float = 0.0  # mb/d, gap(t) - R_available(t) - delta_D_price(t) = G_resid - R_available (quantity-space headline, specs/06 §2 Module 2 M2b)
     FS_remaining: float = 0.0  # Mbbl remaining in the floating-storage passthrough ledger (0 when not include_floating_storage) — specs/06 §10 item 4
     corridor_stage: str = "flat"  # 'flat' | 'stage1' | 'stage2' — two-stage corridor recovery label, specs/06 §10 item 2 (report-formatting only)
+    P_capacity: float = 0.0  # mb/d, production coupling's ceiling (P_gulf_prewar_model - perm_loss - damage_shutin), 0 when not coupled-production — specs/06 §10 item 3
+    offtake: float = 0.0  # mb/d, T(t)+BP_effective(t) (UNLAGGED), the corridor-capacity arm of target=min(P_capacity, offtake) — 0 when not coupled-production
+    production_direction: str = "n/a"  # 'neutral' | 'restart' | 'shutdown' — production_ramp_step's own carried state, 'n/a' when not coupled-production
+    production_binding_arm: str = "n/a"  # 'capacity' | 'offtake' — which arm of min(P_capacity, offtake) sets target, 'n/a' when not coupled-production
 
 
 def load_params(

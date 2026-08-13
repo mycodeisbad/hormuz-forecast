@@ -49,6 +49,8 @@ from src.recovery import (
     corridor_stage_label,
     floating_storage_step,
     production_P_gulf,
+    production_capacity_crisis2,
+    production_ramp_step,
     throughput_T,
     throughput_T_two_stage,
 )
@@ -413,43 +415,72 @@ def apply_scenario_branch(params: dict[str, float], branch: str) -> dict[str, fl
     """Overlay params for one of the three scenario branches (specs/06 §2
     Corrections 2/3, §10). Returns a NEW dict; `params` is never mutated.
 
+    Every crisis2 branch's params dict carries the `_scenario_branch` marker
+    (below), which run_simulation reads to switch on BOTH the coupled
+    production mechanism (src.recovery.production_capacity_crisis2 /
+    production_ramp_step) and the FS ledger (src.recovery.floating_storage_step)
+    — coupling build C2 made these BRANCH-INDEPENDENT (specs/06 §10 items 1/3):
+    every crisis2 branch now has production driven by ITS OWN corridor state
+    (T(t) + BP_effective_crisis2, not the stale 8.8 nameplate) and a live FS
+    ledger, not just the former full_de_escalation-only demo. Legacy/benign
+    params dicts (never passed through this function) carry no marker and
+    keep reading production_P_gulf + recovery_onset_day exactly as before —
+    untouched at git tag v1.0-benign-wrap.
+
     - crisis2_baseline: T holds flat at T_now_crisis2*T_prewar (re-sourced
-      corridor level, no recovery). BP unchanged (BP_now, 8.8).
+      corridor level, no recovery). BP_now overridden to BP_effective_crisis2
+      (4.8, coupling build C2 §10 item 1 — supersedes the stale 8.8
+      pre-blockade nameplate for every crisis2 branch).
     - bab_al_mandab_closure: same flat T as baseline, PLUS BP decomposes —
       the Fujairah/ADCOP leg survives, the Yanbu leg is cut to its
-      blockade residual (specs/06 §2 Correction 3).
+      blockade residual (specs/06 §2 Correction 3) — this branch's own
+      explicit ADCOP+Yanbu-residual composition already supersedes the
+      nameplate on its own terms, so it is NOT additionally overridden with
+      BP_effective_crisis2 (the two compositions are numerically close by
+      construction — both are reading the same post-blockade Yanbu reality —
+      but this branch's is the more specific, scenario-tailored one).
     - full_de_escalation: TWO-STAGE corridor recovery (specs/06 §10 item 2,
-      coupling build C1, RESTRUCTURED 2026-08-11 — see this dict's
-      `_scenario_branch` marker, read by _block_b_curves to dispatch T(t) to
-      `throughput_T_two_stage` instead of the legacy single-gate
-      `throughput_T`): stage 1 (route substitution, ungated by demining_days,
-      driven by partial_onset_days/partial_ramp_days/T_partial_ceiling) plus
-      stage 2 (full recovery, demining_days-gated exactly as before) — PLUS
-      a coupled production restart: recovery_onset_day is overridden to
-      deescalation_trigger_day_crisis2 + demining_days (production cannot
-      restart before the corridor itself is demined; the two are physically
-      coupled because current shut-ins are storage/export-constrained —
-      Kuwait force majeure, Iraq storage — not just corridor-access-
-      constrained; unchanged from the pre-C1 branch-d coupling, P_gulf stays
-      exogenous otherwise in this build — production coupling per specs/06
-      §10 item 3 is task C2). tau_fast/P_fast/P_slow/perm_loss/
-      P_slow_ramp_days are carried UNCHANGED from benign Block B
-      (un-re-sourced-shape flag, same as the retired branch c); lag_arrival
-      applies unchanged (not overridden, so recovered supply still takes
-      lag_arrival days to reach market).
+      coupling build C1) dispatched via the `_scenario_branch` marker to
+      `throughput_T_two_stage`: stage 1 (route substitution, ungated by
+      demining_days, driven by partial_onset_days/partial_ramp_days/
+      T_partial_ceiling) plus stage 2 (full recovery, demining_days-gated).
+      BP_now overridden to BP_effective_crisis2, same as crisis2_baseline.
+      PRODUCTION COUPLING (C2, specs/06 §10 item 3): production is no
+      longer gated by a scheduled recovery_onset_day (TOMBSTONED for crisis2
+      — see recovery_onset_day's own params.yaml rationale) — it emerges
+      directly from stage-1's corridor recovery raising offtake above
+      current production, ramping via production_ramp_step's own
+      onset+halflife dynamic. tau_fast/P_fast/P_slow/perm_loss/
+      P_slow_ramp_days remain UNREAD by this branch's mechanism (the legacy
+      production_P_gulf function they parameterize is not called when the
+      `_scenario_branch` marker is present); lag_arrival still applies to
+      T(t)/P_gulf(t) exactly as before (not overridden).
     """
     if branch not in SCENARIO_BRANCHES:
         raise ValueError(f"Unknown scenario_branch: {branch!r} (expected one of {sorted(SCENARIO_BRANCHES)})")
 
     scoped = dict(params)
     scoped["T_init_mbd"] = params["T_now_crisis2"] * params["T_prewar"]
-    # Dispatch marker (specs/06 §10, C1) — read only by _block_b_curves to
-    # pick throughput_T vs throughput_T_two_stage; not a params.yaml catalog
-    # entry (a pure control-flow marker, not a modeled/sourced quantity).
+    # Dispatch marker (specs/06 §10, C1/C2) — read by _block_b_curves (T
+    # dispatch) and run_simulation (production-coupling + FS dispatch); not a
+    # params.yaml catalog entry (a pure control-flow marker, not a modeled/
+    # sourced quantity).
     scoped["_scenario_branch"] = branch
 
     if branch == "crisis2_baseline":
         scoped["demining_days"] = params["recovery_onset_day"]  # >>T_cal sentinel: T never leaves T_start
+        scoped["BP_now"] = params["BP_effective_crisis2"]
+        # HELD FLAT (coupling build C2, specs/06 §10 item 1): the spec's own
+        # offtake formula reads "offtake = T + BP_effective" — BP_effective
+        # with no (t) — a constant, not a ramping quantity. Without this,
+        # bypass_BP's unconditional BP_now+BP_rate*t ramp toward the OLD 9.0
+        # ceiling would keep growing offtake under a branch whose entire
+        # point is "nothing changes," badly overshooting the item 6d baseline
+        # FS-drain calibration target (~55-75 days) — caught via `make run`
+        # showing FS exhausting by day ~20 before this fix. Same BP_rate=0/
+        # BP_ceiling=BP_now pattern bab_al_mandab_closure already uses below.
+        scoped["BP_ceiling"] = scoped["BP_now"]
+        scoped["BP_rate"] = 0.0
     elif branch == "bab_al_mandab_closure":
         scoped["demining_days"] = params["recovery_onset_day"]
         scoped["BP_now"] = params["BP_adcop_leg"] + params["BP_yanbu_residual_blockade"]
@@ -464,11 +495,20 @@ def apply_scenario_branch(params: dict[str, float], branch: str) -> dict[str, fl
         scoped["BP_ceiling"] = scoped["BP_now"]
         scoped["BP_rate"] = 0.0
     elif branch == "full_de_escalation":
-        # demining_days untouched (sourced value) — now gates only STAGE 2 of
+        # demining_days untouched (sourced value) — gates only STAGE 2 of
         # throughput_T_two_stage (dispatched via the _scenario_branch marker
-        # above). Production restart is gated to begin only once demining
-        # completes, per this branch's coupling rationale (unchanged by C1).
-        scoped["recovery_onset_day"] = params["deescalation_trigger_day_crisis2"] + params["demining_days"]
+        # above). recovery_onset_day is NO LONGER overridden here (TOMBSTONED
+        # 2026-08-11, coupling build C2, specs/06 §10 item 3) — production
+        # restart timing now emerges from production_ramp_step's own
+        # corridor-state-crossing detection, not a scheduled day; the param
+        # itself is simply unread by the coupled mechanism.
+        scoped["BP_now"] = params["BP_effective_crisis2"]
+        # HELD FLAT, same rationale as crisis2_baseline above — the coupling
+        # mechanism's own T(t) two-stage ramp is what recovers offtake in
+        # this branch; BP_effective is a re-sourced CONSTANT (specs/06 §10
+        # item 1), not a second, independent ramp on top of it.
+        scoped["BP_ceiling"] = scoped["BP_now"]
+        scoped["BP_rate"] = 0.0
 
     return scoped
 
@@ -602,7 +642,6 @@ def run_simulation(
     include_iea_depleting: bool = False,
     include_cape_routing: bool = False,
     cape_stateful: bool = False,
-    include_floating_storage: bool = False,
 ) -> SimulationResult:
     """The rationing-race time loop: supply (Block A/B, unchanged) feeding
     into R1 (raw gap) -> R5 (available drawdown) -> R7 (solved P_star) ->
@@ -618,14 +657,21 @@ def run_simulation(
     `hidden_supply_curve` overrides the default constant curve (e.g. to test
     a declining/tapering offset); ignored when include_hidden_supply is False.
 
-    `include_floating_storage` (default False, coupling build C1, specs/06
-    §10 item 4) wires in the FS(t) passthrough ledger: drains into S(t) when
-    corridor capacity (T+BP) exceeds P_gulf, absorbs (bookkeeping only, does
-    not touch S) when P_gulf exceeds corridor capacity, initialized from
-    params.yaml FS_init/FS_cap. Zero behavior change to S(t)/B(t)/every other
-    field when False (the default for every pre-C1 caller/test) — see
-    src.recovery.floating_storage_step for the mechanism and its explicit
-    non-double-counting partition against the cape ledger.
+    PRODUCTION COUPLING + FS (coupling builds C1/C2, specs/06 §10 items 1/3/4)
+    are driven by the `_scenario_branch` marker apply_scenario_branch sets —
+    NOT a separate opt-in kwarg (C1's `include_floating_storage` flag was
+    RETIRED in C2, specs/06 §10: FS is now BRANCH-INDEPENDENT, live for every
+    crisis2 branch, not a single demo run). Whenever `"_scenario_branch" in
+    params`: P_gulf(t) is no longer read from `curves["P_gulf"]` — it is a
+    STATEFUL ramp toward `min(P_capacity, offtake)` (src.recovery.
+    production_capacity_crisis2 / production_ramp_step), and the FS(t)
+    passthrough ledger (src.recovery.floating_storage_step) drains into S(t)
+    when corridor capacity exceeds production, absorbs (bookkeeping only)
+    when production exceeds corridor capacity — initialized from params.yaml
+    FS_init/FS_cap. Any params dict WITHOUT the marker (every legacy/benign
+    caller, including every pre-C2 test) keeps reading the exogenous
+    `curves["P_gulf"]` curve with zero FS effect — unchanged behavior, not
+    an opt-in flag to remember to pass.
 
     `include_china_decomposition` (default False) wires in the China reserve-
     exhaustion supply arm. Requires include_hidden_supply=True and params to
@@ -721,14 +767,44 @@ def run_simulation(
     if cape_stateful and "cape_remaining" not in params:
         raise ValueError("cape_stateful=True requires params['cape_remaining']")
 
-    # Floating-storage ledger setup (coupling build C1, specs/06 §10 item 4).
-    # Opt-in, same pattern as cape_stateful above — zero effect on S(t)/B(t)
-    # for every caller that doesn't pass include_floating_storage=True.
+    # Production coupling + FS ledger setup (coupling builds C1/C2, specs/06
+    # §10 items 1/3/4) — BOTH driven by the SAME `_scenario_branch` marker,
+    # branch-independent since C2 (every crisis2 branch, not a single demo).
+    coupled_production_active = "_scenario_branch" in params
+    two_stage_corridor_active = params.get("_scenario_branch") == "full_de_escalation"
     FS_remaining_state = params.get("FS_init", 0.0)
     FS_cap_val = params.get("FS_cap", 0.0)
-    if include_floating_storage and "FS_init" not in params:
-        raise ValueError("include_floating_storage=True requires params['FS_init']")
-    two_stage_corridor_active = params.get("_scenario_branch") == "full_de_escalation"
+    if coupled_production_active and "FS_init" not in params:
+        raise ValueError("coupled production (marker '_scenario_branch' present) requires params['FS_init']")
+
+    # Coupled production's own carried state (C2): P_gulf_state starts at the
+    # SAME crisis-2.0 day-0 anchor the legacy curves["P_gulf"] path used
+    # (P_gulf_init, falling back to the legacy derived baseline for any
+    # marker-carrying params dict that somehow lacks it — should not happen
+    # for a real crisis2 branch, but keeps this symmetric with
+    # production_P_gulf's own fallback). P_capacity is a per-run CONSTANT
+    # (specs/06 §10 item 3's formula has no time dependence) — computed once,
+    # not re-derived every step.
+    if coupled_production_active:
+        P_gulf_state = params.get(
+            "P_gulf_init",
+            params["P_gulf_prewar"] - (params["P_fast"] + params["P_slow"] + params["perm_loss"]),
+        )
+        P_capacity_val = production_capacity_crisis2(params)
+        prod_direction = "neutral"
+        prod_crossing_day = 0.0
+        # FIXED reference (never updated) — see production_ramp_step's own
+        # docstring for why crossing detection must be keyed off target's
+        # departure from this DAY-0 baseline, not the static day-0 gap to
+        # P_gulf_state and not target's own day-to-day delta: without this
+        # fixed baseline, day 0 would immediately register as a 'restart'
+        # (target exceeds the anchor by the disclosed ~0.34 mb/d continuity
+        # residual), spuriously creeping crisis2_baseline's production
+        # upward for the whole run instead of holding the FS-drain slack
+        # constant (item 6d) — and a day-to-day-delta version would
+        # spuriously freeze mid-ramp during full_de_escalation's stage-1/
+        # stage-2 plateau.
+        prod_target_baseline = min(P_capacity_val, curves["T"](0.0) + curves["BP"](0.0))
 
     # effective_D_base subtracts the government-mandated demand rationing channel
     # (unmodeled_demand_rationing, 0.9 mb/d) from D_base — the third EIA demand-
@@ -771,9 +847,42 @@ def run_simulation(
         # days ago are what's reaching refineries today.  BP (pipeline bypass) is
         # already delivering to nearby terminals with negligible incremental lag.
         t_lag = max(0.0, t - lag_arrival)
-        P_gulf = curves["P_gulf"](t_lag)
         T_mbd = curves["T"](t_lag)
         BP = curves["BP"](t)
+
+        if coupled_production_active:
+            # Production responds to TODAY's corridor capacity (unlagged) —
+            # a producer sees the corridor reopening in real time, it does
+            # not wait for its own cargo's transit time to know how much it
+            # can ship (specs/06 §10 item 3). T_mbd above (lagged) is left
+            # UNCHANGED as the cap S(t) reads via gulf_to_market below — that
+            # lag describes shipping time for barrels ALREADY departed, a
+            # separate concept from production's own restart-decision timing.
+            # DISCLOSED SIMPLIFICATION: unlike the legacy curves["P_gulf"]
+            # path, the ramped P_gulf_state itself is NOT additionally offset
+            # by lag_arrival — production_ramp_step's own onset+halflife
+            # dynamic is this mechanism's delay; layering a second, separate
+            # shipping-time lag on top of a STATEFUL (not pure-function-of-t)
+            # quantity would require a full P_gulf history buffer for no
+            # clearly-specified benefit (specs/06 §10 item 3 does not mention
+            # lag_arrival at all). gulf_to_market's cap (T_mbd, still lagged)
+            # already rate-limits how much of any given day's production
+            # reaches market, so production is not left uncapped by this
+            # choice.
+            T_now = curves["T"](t)
+            offtake_report = T_now + BP
+            binding_arm_report = "capacity" if P_capacity_val <= offtake_report else "offtake"
+            target = min(P_capacity_val, offtake_report)
+            P_gulf_state, prod_direction, prod_crossing_day = production_ramp_step(
+                t, P_gulf_state, target, prod_target_baseline, prod_direction, prod_crossing_day,
+                params["restart_onset_days"], params["restart_halflife_days"],
+                params["shutdown_lag_days"], dt,
+            )
+            P_gulf = P_gulf_state
+        else:
+            P_gulf = curves["P_gulf"](t_lag)
+            offtake_report = 0.0
+            binding_arm_report = "n/a"
 
         BL, BL_stock = backlog_step(BL_stock, params["release_rate"], dt)
         S = effective_supply(params["P_und"], P_gulf, T_mbd, BP, BL)
@@ -790,17 +899,32 @@ def run_simulation(
         elif include_cape_routing:
             S += cape_routing_flow(t, params)
 
-        # Floating-storage passthrough ledger (coupling build C1, specs/06
-        # §10 item 4) — uses the SAME (T_mbd, BP, P_gulf) triple gulf_to_market
-        # already bounds S(t) with, so FS competes for exactly the corridor
-        # headroom the model already tracks; no separate capacity concept
-        # invented. See src.recovery.floating_storage_step for the
-        # drain/absorb split and its explicit non-double-counting partition
-        # against the cape ledger above.
+        # Floating-storage passthrough ledger (coupling builds C1/C2, specs/06
+        # §10 item 4) — BRANCH-INDEPENDENT since C2 (live for every crisis2
+        # branch, keyed off the SAME marker as production coupling, not a
+        # separate opt-in). Corridor capacity here uses T_now (UNLAGGED),
+        # the SAME reference frame production's own offtake/target used
+        # above — NOT T_mbd (lagged). FS represents ALREADY-LOADED floating
+        # storage; what constrains it from departing TODAY is TODAY's real
+        # corridor capacity, not a 45-day-old echo (lag_arrival is a
+        # shipping-TIME concept for cargo already departed, it does not
+        # delay the departure/capacity decision itself — see the production
+        # target's own comment above). Using T_mbd here (an earlier version
+        # of this line did) left FS reacting to a STALE corridor picture for
+        # the entire first lag_arrival days whenever lag_arrival exceeds the
+        # stage-1 ramp window, as it does under full_de_escalation's sourced
+        # params (45 vs 19) — caught via `make run` showing FS barely
+        # draining during a stage-1 window it should have been draining
+        # through quickly. No separate capacity concept invented: FS still
+        # competes for exactly the corridor headroom the model tracks, just
+        # consistently timed with production's own view of it. See
+        # src.recovery.floating_storage_step for the drain/absorb split and
+        # its explicit non-double-counting partition against the cape
+        # ledger above.
         corridor_stage = "flat"
-        if include_floating_storage:
+        if coupled_production_active:
             FS_remaining_state, fs_drain = floating_storage_step(
-                FS_remaining_state, T_mbd + BP, P_gulf, FS_cap_val, dt,
+                FS_remaining_state, T_now + BP, P_gulf, FS_cap_val, dt,
             )
             S += fs_drain
         if two_stage_corridor_active:
@@ -959,6 +1083,10 @@ def run_simulation(
                 unavoidable_rationing=unavoidable,
                 FS_remaining=FS_remaining_state,
                 corridor_stage=corridor_stage,
+                P_capacity=P_capacity_val if coupled_production_active else 0.0,
+                offtake=offtake_report,
+                production_direction=prod_direction if coupled_production_active else "n/a",
+                production_binding_arm=binding_arm_report,
             )
         )
 
@@ -1533,46 +1661,74 @@ def main() -> None:
         incidence = compute_distributional_incidence(macro, params)
         print(f"  day {d:3d}: {format_macro_report_line(macro, incidence)}")
 
-    # ── Corridor state (coupling build C1, specs/06 §10 items 2/4) ─────────
-    # Demonstration run only: full_de_escalation branch, two-stage corridor +
-    # floating-storage ledger BOTH on. P_gulf stays exogenous (production
-    # coupling, specs/06 §10 §1/§3, is task C2) — the headline 'result' above
-    # is untouched (still crisis2_baseline, no trigger), so this section is
-    # purely additive to `make run`'s output.
-    branch_d_params = apply_scenario_branch(params_unified, "full_de_escalation")
-    result_two_stage = run_simulation(
-        branch_d_params, T_cal=T_cal, dt=dt,
-        p_mkt_mode=p_mkt_mode, r_available_shape=r_available_shape, lag_form=lag_form,
-        price_star_form=price_star_form,
-        include_hidden_supply=hidden_supply_default,
-        include_iea_depleting=hidden_supply_default,
-        include_china_decomposition=hidden_supply_default,
-        include_cape_routing=hidden_supply_default,
-        cape_stateful=hidden_supply_default,
-        include_floating_storage=True,
-    )
+    # ── Corridor state + production coupling (coupling builds C1/C2, specs/06
+    # §10 items 1-4) ─────────────────────────────────────────────────────────
+    # Demonstration runs: full_de_escalation (two-stage corridor) and
+    # crisis2_baseline (flat corridor) both now carry LIVE production
+    # coupling + FS (branch-independent since C2 — the `_scenario_branch`
+    # marker alone, set by apply_scenario_branch, activates both; no separate
+    # opt-in kwarg exists any more). The headline 'result' above is
+    # UNCHANGED (still the pre-branch-overlay params_unified computation), so
+    # this section remains purely additive to `make run`'s output.
+    def _run_corridor_demo(branch: str):
+        branch_params = apply_scenario_branch(params_unified, branch)
+        return branch_params, run_simulation(
+            branch_params, T_cal=T_cal, dt=dt,
+            p_mkt_mode=p_mkt_mode, r_available_shape=r_available_shape, lag_form=lag_form,
+            price_star_form=price_star_form,
+            include_hidden_supply=hidden_supply_default,
+            include_iea_depleting=hidden_supply_default,
+            include_china_decomposition=hidden_supply_default,
+            include_cape_routing=hidden_supply_default,
+            cape_stateful=hidden_supply_default,
+        )
+
+    def _print_corridor_demo(label: str, branch_params: dict, result, report_days: tuple[int, ...]) -> None:
+        by_day = {int(s.t): s for s in result.steps}
+        print()
+        print("=" * 78)
+        print(f"Corridor state (coupling builds C1/C2, {label}, P_capacity={production_capacity_crisis2(branch_params):.2f} mb/d)  {_supply_config_tag(hidden_supply_default)}:")
+        for d in report_days:
+            step = by_day.get(d)
+            if step is None:
+                continue
+            print(
+                f"  day {d:3d}: stage={step.corridor_stage:6s}  dir={step.production_direction:8s}  "
+                f"P_gulf={step.P_gulf:.3f} mb/d  P_capacity={step.P_capacity:.2f} mb/d  "
+                f"offtake={step.offtake:.2f} mb/d  binds={step.production_binding_arm:8s}  "
+                f"BP_effective={step.BP:.2f} mb/d  FS_remaining={step.FS_remaining:.2f} Mbbl"
+            )
+
+    branch_d_params, result_two_stage = _run_corridor_demo("full_de_escalation")
     trigger_day = int(branch_d_params["deescalation_trigger_day_crisis2"])
     stage1_onset = int(trigger_day + params["partial_onset_days"])
     stage1_complete = int(trigger_day + params["partial_onset_days"] + params["partial_ramp_days"])
-    stage2_start = int(branch_d_params["recovery_onset_day"])  # == trigger + demining_days
-    first_arrival = int(stage2_start + params["lag_arrival"])
+    # RETIRED FOR CRISIS2 (C2, specs/06 §10 item 3): recovery_onset_day is no
+    # longer overridden by apply_scenario_branch — stage-2 start is now
+    # computed directly from trigger+demining_days, matching what the (now
+    # unread, for crisis2) sentinel used to encode.
+    stage2_start = int(trigger_day + branch_d_params["demining_days"])
+    escape_day_two_stage = next((int(s.t) for s in result_two_stage.steps if s.G <= s.R_available), None)
     print()
     print("=" * 78)
-    print(f"Corridor state (coupling build C1, full_de_escalation, P_gulf exogenous)  {_supply_config_tag(hidden_supply_default)}:")
     print(
-        f"  timeline: trigger=day {trigger_day} -> stage-1 onset=day {stage1_onset} -> "
-        f"stage-1 complete=day {stage1_complete} -> demining end/stage-2 start=day {stage2_start} -> "
-        f"first arrival=day {first_arrival}"
+        f"Branch-d timeline: trigger=day {trigger_day} -> stage-1 onset=day {stage1_onset} -> "
+        f"stage-1 complete=day {stage1_complete} -> demining end/stage-2 start=day {stage2_start}"
     )
-    by_day_ts = {int(s.t): s for s in result_two_stage.steps}
-    for d in (0, 5, 19, 30, 45, 60, 90, 180, 365):
-        step = by_day_ts.get(d)
-        if step is None:
-            continue
-        print(
-            f"  day {d:3d}: stage={step.corridor_stage:6s}  T={step.T:.2f} mb/d  "
-            f"BP_effective={step.BP:.2f} mb/d  FS_remaining={step.FS_remaining:.2f} Mbbl"
-        )
+    print(
+        f"  escape (G<=R_available, INTERIM re-pin, C1 value was day 240): "
+        f"day {escape_day_two_stage if escape_day_two_stage is not None else 'NOT REACHED'}"
+    )
+    _print_corridor_demo(
+        "full_de_escalation", branch_d_params, result_two_stage,
+        (0, 5, 10, 19, 30, 45, 60, 90, 120, 180, 240, 300, 365),
+    )
+
+    baseline_params, result_baseline_coupled = _run_corridor_demo("crisis2_baseline")
+    _print_corridor_demo(
+        "crisis2_baseline", baseline_params, result_baseline_coupled,
+        (0, 5, 10, 20, 30, 45, 60, 90, 120),
+    )
 
 
 if __name__ == "__main__":

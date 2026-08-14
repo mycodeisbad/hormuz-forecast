@@ -47,6 +47,26 @@
 # spec's parameter table, NOT part of B(t) — R_max must match this commercial
 # scope too (see R_max below; it was wrongly set to a global all-source
 # figure in an earlier pass and has been corrected).
+# DAY INDEX: day 0 = 2026-02-25 — a DELIBERATE PRE-POSITIONING CONVENTION, not the
+# war's own first-strike date. External sources (incl. the EIA's own July STEO text,
+# "effectively closed since February 28 when the conflict began") uniformly date this
+# crisis's military onset to 2026-02-28, three days after this repo's day 0. RETAINED
+# (user decision, recorded 2026-08-13; reopened and cross-checked in the Pass-1 MOU
+# natural-experiment ingest, specs/06 §7 item (c), 2026-08-09): the crisis's
+# measurable/economic onset precedes the first strikes — Iran's reported export surge
+# and storage drawdown ran ~2026-02-15 through 02-20, i.e. pre-positioning effects
+# already visible in the physical/trade data before 02-25, let alone the 02-28 military
+# start (Wikipedia, sourced to OilPrice; see specs/06 §2 Init epoch subsection and §7
+# item (c) for the full citation and the two-resolution analysis). A day-0 convention
+# keyed to observable pre-positioning, rather than the first strike, is internally
+# consistent with the rest of this repo (every day-indexed anchor below — futures
+# anchors, WPSR registration days, the crisis-2.0 epoch itself — is built on it) and is
+# NOT re-indexed by this decision. docs/PROJECT_HANDOFF.md §0 correction #1's claim that
+# "there is no Feb 28 variant anywhere in the repo" was corrected 2026-08-13 — a Feb-28
+# variant exists EXTERNALLY (the majority external convention) and always did; the
+# claim was only ever true about this repo's own internal day-indexing, not about the
+# outside world, and was restated ambiguously. See docs/event_ledger.yaml for the
+# NO-CHANGE adjudication entry recording this decision.
 # NOTE (2026-07-24, benign B_0 preserved at tag v1.0-benign-wrap): the value/band/source
 # below are the BENIGN v1.0 pre-crisis starting condition (day 0 = 2026-02-25, B_0=1800).
 # CRISIS-2.0 OVERRIDE: B_0 is re-initialized to the crisis-2.0 init epoch (day 133 =

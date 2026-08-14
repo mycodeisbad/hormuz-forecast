@@ -683,6 +683,19 @@ events:
     commit: null
     market_reaction_observed: null
 
+  - id: EV-2026-08-13-03
+    date_occurred: 2026-08-13
+    date_logged: 2026-08-13
+    backfilled: false
+    headline: "Day-0 convention (2026-02-25) ADJUDICATED FINAL, by user decision: retain 2026-02-25 despite every external source (including the EIA's own July STEO text) dating this crisis's military onset to 2026-02-28. Reasoning recorded: Iran's reported export surge and storage drawdown ran ~2026-02-15 through 02-20 — pre-positioning effects already visible in the physical/trade data before the 02-28 military start, and still three days before this repo's own day-0. Also corrects docs/PROJECT_HANDOFF.md §0 correction #1, which stated 'there is no Feb 28 variant anywhere in the repo' without qualifying that this was checked only against this repo's own internal documents — a Feb-28 variant exists EXTERNALLY and is the majority external convention; it was never actually missing, only unchecked against external sources when that line was written."
+    source: "docs/research/2026-08-06-gulf-production-response-hormuz-reopening.md (Pass-1 MOU natural-experiment ingest, 2026-08-09) for the 02-28 external-onset cross-check and the EIA July STEO citation; Wikipedia, sourced to OilPrice, for the Feb 15-20 Iranian export-surge/pre-positioning window (already cited in specs/06 §7's P0 adjudication entry)."
+    source_tier: press
+    affects: []
+    adjudication: NO-CHANGE
+    adjudication_rationale: "NO PARAM VALUE OR DAY-INDEX CHANGES — this entry records an ADJUDICATION DECISION, not a re-sourcing. The day-0 convention (2026-02-25) itself is unchanged; every day-indexed anchor in params.yaml (futures anchors, WPSR registration days, the crisis-2.0 epoch) continues to key off it exactly as before. What changed is documentation: (1) params.yaml's own 'DAY INDEX: day 0 = 2026-02-25' header comment now states the pre-positioning rationale explicitly, rather than leaving day-0's WHY implicit; (2) specs/06 §2 Init epoch subsection gained a 'Why Feb 25, not Feb 28 — DECISION FINAL' passage; (3) specs/06 §7 item (c) ('DAY-0 ADJUDICATION') is marked RESOLVED/DECISION FINAL, superseding its prior 'Recommendation... awaiting the user's call' framing — the user's call has now been made and recorded; (4) docs/PROJECT_HANDOFF.md §0 correction #1's adjudication cell corrected to accurately describe the Feb-28 variant's real (external, not internal) status. This is a NO-CHANGE adjudication in the sense the event-ledger discipline defines it (specs/06 §6 rule 3): the event (the Pass-1 pull's external-dating cross-check, and the prior REOPENED flag it left) does not move any param — the decision is to keep the existing convention, on the record, with its reasoning now written down rather than left implicit."
+    commit: null
+    market_reaction_observed: null
+
   - id: EV-2026-04-28-01
     date_occurred: 2026-04-28
     date_logged: 2026-08-09

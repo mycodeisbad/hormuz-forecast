@@ -46,14 +46,18 @@ def test_rate_limited_invariance_across_all_p_mkt_scenarios() -> None:
 
 def test_delta_d_price_steady_state_matches_derived_expectation() -> None:
     """Derived, not hardcoded: at flat_hold ($97), steady-state delta_D_price
-    should be small relative to the ~9 mb/d gap (~0.45 mb/d per the module
-    docstring's expectation); at guard_ceiling ($222), still small (~1.7
+    should be small relative to the ~9 mb/d gap (~0.57 mb/d per the module
+    docstring's expectation); at guard_ceiling ($222), still small (~1.79
     mb/d) — confirming no scenario in this dimension escapes the rate-limited
-    regime through the price channel alone."""
+    regime through the price channel alone. UPDATED 2026-08-13 (P0
+    adjudication, $72 -> $66.60, CLAUDE.md citation rule): both figures
+    shifted upward from the prior ~0.45/~1.7 — a lower P0 widens the
+    P_mkt/P0 ratio for any given P_mkt, raising the isoelastic demand-
+    destruction target at every price level."""
     rows, _ = branch_x_pmkt_table()
     baseline_rows = {r.p_mkt_scenario: r for r in rows if r.branch == "crisis2_baseline"}
-    assert baseline_rows["flat_hold"].delta_D_price_steady_state == pytest.approx(0.45, abs=0.05)
-    assert baseline_rows["guard_ceiling"].delta_D_price_steady_state == pytest.approx(1.7, abs=0.1)
+    assert baseline_rows["flat_hold"].delta_D_price_steady_state == pytest.approx(0.57, abs=0.05)
+    assert baseline_rows["guard_ceiling"].delta_D_price_steady_state == pytest.approx(1.79, abs=0.1)
     # Monotone across the scenario dimension.
     steady_states = [baseline_rows[name].delta_D_price_steady_state for name in P_MKT_SCENARIOS]
     assert steady_states == sorted(steady_states)

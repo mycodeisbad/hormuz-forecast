@@ -846,11 +846,19 @@ def test_delta_d_price_continuity_at_day_zero(params: dict[str, float], config: 
     assert s0.delta_D_price == pytest.approx(params["delta_D_price_init"], rel=0.05)
 
 
-def test_delta_d_price_initially_decays_toward_lower_isoelastic_target(params: dict[str, float]) -> None:
+def test_delta_d_price_initially_converges_monotonically_toward_isoelastic_target(params: dict[str, float]) -> None:
     """At the live futures-implied day-0 price (~$84.95), the isoelastic
-    demand-destruction target (~0.25 mb/d) sits BELOW the carried-forward
-    init state (0.3553 mb/d) — the series must initially DECAY toward that
-    lower target, not jump or rise, under the linear-approach lag."""
+    demand-destruction target sits ABOVE the carried-forward init state
+    (0.3553 mb/d) — UPDATED 2026-08-13 (P0 adjudication, $72 -> $66.60):
+    a lower P0 widens the P_mkt/P0 ratio for the same P_mkt, raising the
+    isoelastic target above where it sat under the old anchor and flipping
+    this test's direction from decay to rise. The mechanism under test is
+    unchanged (linear-approach-to-target, src/price.py:
+    price_elastic_demand_destruction) — only which direction it approaches
+    from moved, since delta_D_price_init is an independently-sourced
+    snapshot echo (predictions/crisis2_init_state.json, computed under the
+    old linear form/eia_steo price path) with no designed relationship to
+    the live isoelastic target under any particular P0."""
     from src.price import price_elastic_demand_target
 
     effective_D_base = params["D_base"] - params.get("unmodeled_demand_rationing", 0.0)
@@ -858,9 +866,9 @@ def test_delta_d_price_initially_decays_toward_lower_isoelastic_target(params: d
     target = price_elastic_demand_target(
         day0_p_mkt, params["P0"], effective_D_base, params["eps_h"], form="isoelastic"
     )
-    assert target < params["delta_D_price_init"], (
-        f"expected day-0 isoelastic target ({target:.4f}) below the carried init state "
-        f"({params['delta_D_price_init']:.4f}) so the series decays initially"
+    assert target > params["delta_D_price_init"], (
+        f"expected day-0 isoelastic target ({target:.4f}) above the carried init state "
+        f"({params['delta_D_price_init']:.4f}) so the series rises initially"
     )
 
     T_cal = 10
@@ -872,8 +880,8 @@ def test_delta_d_price_initially_decays_toward_lower_isoelastic_target(params: d
     values = [s.delta_D_price for s in result.steps]
     expected_day0 = params["delta_D_price_init"] + (target - params["delta_D_price_init"]) / params["lag_demand"]
     assert values[0] == pytest.approx(expected_day0)
-    assert values[0] < params["delta_D_price_init"], "already decaying by the end of day 0"
-    assert all(b <= a + 1e-12 for a, b in zip(values, values[1:])), "delta_D_price must decay monotonically toward the lower target over this short horizon"
+    assert values[0] > params["delta_D_price_init"], "already rising by the end of day 0"
+    assert all(b >= a - 1e-12 for a, b in zip(values, values[1:])), "delta_D_price must rise monotonically toward the higher target over this short horizon"
 
 
 # --- M2b: quantity-space headline decomposition (specs/06 §2 Module 2 part B) ---

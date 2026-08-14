@@ -30,7 +30,6 @@ KNOWN_UNRESOLVED_SOURCES: dict[str, str] = {
     "max_withdrawal_rate": "Almost certainly the same DOE-sourced 4.4 mb/d figure spr_deliverability_nominal cites explicitly, but this legacy (Block-A-sensitivity-only, validation/sensitivity.py) param's own field never names DOE.",
     "futures_anchor_price_0": "No source organization named at all ('Sep-2026 Brent futures settlement, 2026-07-15.') — a citation-hygiene gap surfaced by building the registry.",
     "futures_anchor_price_1": "No source organization named at all ('Close, 2026-07-17, post-Kuwait-strike.') — a citation-hygiene gap surfaced by building the registry.",
-    "P0": "'pre-crisis Brent' — the open-adjudication anchor (specs/06 §7); genuinely unresolved, not merely under-cited.",
     "restart_onset_days": "Cites the Pass-1 research doc (docs/research/2026-08-06-gulf-production-response-hormuz-reopening.md) directly without also naming the underlying primary/press organization — coupling build C2, specs/06 §10 item 3.",
     "shutdown_lag_days": "Cites docs/event_ledger.yaml (Kuwait force-majeure timing) without naming the press/wire organization that reported it — coupling build C2, specs/06 §10 item 3.",
 }

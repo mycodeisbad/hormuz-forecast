@@ -709,6 +709,19 @@ events:
     commit: null
     market_reaction_observed: null
 
+  - id: EV-2026-08-29-01
+    date_occurred: 2026-08-29
+    date_logged: 2026-08-29
+    backfilled: false
+    headline: "v2.0-crisis2 freeze full re-derivation catches escape_date_band_central_day/cumulative_rationing_band_central_mbbl stale relative to the P0 adjudication (commit edceed5, 2026-08-13): that commit landed the same day as, but chronologically after, the build-C3/C4 escape-band derivation (this file's EV-2026-08-13-01/02) and re-anchored P0 ($72->$66.60) without re-running validation/escape_sensitivity.py. Re-derived: escape_date_band_central_day 94.0->93.0 days (2026-10-11->2026-10-10), band [68,147]->[67,144]; cumulative_rationing_band_central_mbbl 265.58->261.33 Mbbl, band [179.46,501.17]->[177.03,492.51]."
+    source: "This freeze's own full re-run (validation/escape_sweep.py, validation/escape_sensitivity.py at HEAD, 2026-08-29), cross-checked against validation/price_feedback.py's independent central-cell computation (also day 93)."
+    source_tier: primary
+    affects: ["escape_date_band_central_day", "cumulative_rationing_band_central_mbbl"]
+    adjudication: UPDATED
+    adjudication_rationale: "STALE-INPUT fix, not a mechanism change or a new falsification — validation/escape_sensitivity.py itself is unchanged; only its P0-dependent input (params.yaml P0) shifted between the two commits and was never propagated back through this sweep. Direction matches the P0 adjudication's own documented bias (a lower P0 widens the P_mkt/P0 ratio, increasing isoelastic demand-destruction headroom, pulling the sustained-escape day earlier). perm_loss=5.0's non-escape finding (EV-2026-08-13-02) is UNCHANGED — no P0 dependence in that mechanism. Separately noted, NOT fixed by this entry (flagged for a future task): src/model.py's own inline 'Branch-d timeline' escape-day print (label 'INTERIM re-pin') uses a bare comparison with no epsilon tolerance and prints day 94 for the same central-cell params validation/escape_sweep.py computes as day 93 (ESCAPE_TOL=1e-9) — a floating-point knife-edge, diagnostic console output only, never propagated to params.yaml or cited elsewhere, but internally inconsistent with the citable 93-day figure within one make run invocation. Full citation and update text: params/params.yaml's escape_date_band_central_day/cumulative_rationing_band_central_mbbl rationale fields, specs/06-us-crisis2-architecture.md §7's UPDATE (v2.0-crisis2 freeze) bullet, CLAUDE.md's v2.0-crisis2 freeze addendum, docs/CLAIMS.md Part IV (D1/D2)."
+    commit: null
+    market_reaction_observed: null
+
 watch_conditions:
   - param: T_now_crisis2
     trigger: "A new VesselTracker/Kpler/Lloyd's List Hormuz volume or transit-count estimate is published (WPSR-adjacent weekly cadence, per this param's own re-source flag). Re-sourced 2026-07-27 (EV-2026-07-27-02) using VOLUME evidence (VesselTracker Gulf export data, decomposed against Yanbu flows) in place of the prior vessel-COUNT read — future re-sources should prefer volume data over transit counts where both are available."
